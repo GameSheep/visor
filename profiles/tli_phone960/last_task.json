@@ -1,0 +1,16 @@
+{
+  "text": "刷一局",
+  "group_id": "刷一局",
+  "group_name": "刷一局",
+  "map": "",
+  "rounds": 1,
+  "pickup": {
+    "mode": "all",
+    "colors": []
+  },
+  "stop": "",
+  "unknowns": [],
+  "reused": false,
+  "source": "text",
+  "plan": "刷一局 · 共 1 局 · 都捡 · 第 1 局结算后停"
+}

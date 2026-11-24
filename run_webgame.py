@@ -132,7 +132,11 @@ def listen(cfg, profile):
                             session.thread.start()
                             log.info("开始采集浏览器区域 %s", region)
                         else:
-                            log.info("请先把游戏浏览器切到最前面，再按 F8")
+                            # 说清"前台现在是谁"：否则用户只看到"请切到浏览器"，
+                            # 不知道该切哪个窗口，也不知道是浏览器没被认出来。
+                            front = desktop.foreground_exe() or "（取不到进程名）"
+                            log.info("请先把游戏浏览器切到最前面，再按 F8"
+                                     "（当前前台：%s）", front)
                 else:
                     user.TranslateMessage(ctypes.byref(msg))
                     user.DispatchMessageW(ctypes.byref(msg))

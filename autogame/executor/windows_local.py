@@ -24,6 +24,22 @@ class Input(ctypes.Structure):
     _fields_ = [("kind", wt.DWORD), ("data", InputData)]
 
 
+#: 认哪些进程是"游戏浏览器"。国内常用的几个也列上 —— 用户装的往往不是
+#: Chrome/Edge，而 F8 只按前台进程名判断，漏一个就会一直提示"请切到浏览器"。
+BROWSER_EXES = {
+    "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "vivaldi.exe",
+    "opera.exe", "chromium.exe",
+    "qqbrowser.exe", "360se.exe", "360chrome.exe", "360chromex.exe",
+    "sogouexplorer.exe", "liebao.exe", "ucbrowser.exe", "maxthon.exe",
+    "thebrowser.exe", "2345explorer.exe", "115chrome.exe",
+}
+
+
+def is_browser(exe: str) -> bool:
+    """进程名是不是浏览器。纯函数，方便单测 —— 不用真的开一个浏览器。"""
+    return Path(str(exe or "")).name.lower() in BROWSER_EXES
+
+
 class Desktop:
     def __init__(self):
         self.user = ctypes.WinDLL("user32", use_last_error=True)
@@ -55,25 +71,26 @@ class Desktop:
             return point.x, point.y, rect.right, rect.bottom
         return None
 
-    def browser(self):
+    def foreground_exe(self):
+        """当前前台窗口的进程名。F8 失败时要说清"现在前台是谁"，不然用户只能猜。"""
         hwnd = self.user.GetForegroundWindow()
         pid = wt.DWORD()
         self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         handle = self.kernel.OpenProcess(0x1000, False, pid.value)
         if not handle:
-            return None
+            return ""
         try:
             buf = ctypes.create_unicode_buffer(32768)
             length = wt.DWORD(len(buf))
             if self.kernel.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(length)):
-                if Path(buf.value).name.lower() in {
-                    "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe",
-                    "vivaldi.exe", "opera.exe", "chromium.exe",
-                }:
-                    return hwnd
+                return Path(buf.value).name
         finally:
             self.kernel.CloseHandle(handle)
-        return None
+        return ""
+
+    def browser(self):
+        hwnd = self.user.GetForegroundWindow()
+        return hwnd if is_browser(self.foreground_exe()) else None
 
     def owns_point(self, hwnd, x, y):
         child = self.user.WindowFromPoint(wt.POINT(x, y))
