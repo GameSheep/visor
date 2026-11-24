@@ -27,6 +27,7 @@ import io
 import logging
 import shutil
 import subprocess
+import threading
 import wave
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,11 @@ log = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 10 * 1024 * 1024
 #: 太短的录音识别出来必然是空的/乱的，直接说"没听清"比返回一串错字好。
 MIN_AUDIO_S = 0.2
+
+# 单进程只保留当前识别器；每段录音单独创建 stream。
+_asr_lock = threading.Lock()
+_asr_key = None
+_asr_recognizer = None
 
 
 class VoiceUnavailable(RuntimeError):
@@ -147,12 +153,20 @@ def transcribe(cfg: Any, audio: bytes) -> str:
             f"录音只有 {len(samples) / max(rate, 1):.2f} 秒，太短了",
             hint="点一下「说话」，说完一整句再点一下")
     try:
-        rec = sherpa.OfflineRecognizer.from_sense_voice(
-            model=str(model), tokens=str(tokens), num_threads=2, use_itn=True)
-        st = rec.create_stream()
-        st.accept_waveform(rate, samples)
-        rec.decode_stream(st)
-        text = (st.result.text or "").strip()
+        global _asr_key, _asr_recognizer
+        with _asr_lock:
+            key = (model.resolve(), model.stat().st_mtime_ns, tokens.stat().st_mtime_ns)
+            if key != _asr_key:
+                # 换模型前释放旧实例，避免板端同时持有两套权重。
+                _asr_recognizer = None
+                _asr_key = None
+                _asr_recognizer = sherpa.OfflineRecognizer.from_sense_voice(
+                    model=str(model), tokens=str(tokens), num_threads=2, use_itn=True)
+                _asr_key = key
+            stream = _asr_recognizer.create_stream()
+            stream.accept_waveform(rate, samples)
+            _asr_recognizer.decode_stream(stream)
+            text = (stream.result.text or "").strip()
     except Exception as e:  # noqa: BLE001
         raise VoiceUnavailable(f"识别失败：{e}") from e
     return text

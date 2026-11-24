@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Any
 
@@ -105,6 +106,10 @@ class Assistant:
         self.patches = PatchStore(profile, cfg, config_path=config_path)
         self._last_patch_id = ""
         self._acl = getattr(cfg, "assistant", None)
+        # 上一句话只差一个没说清的要求时（"只捡值钱的"），把它留在这里：
+        # 玩家下一句回答只用来补那一项，不用把整句话重新说一遍。
+        self._pending_play: str = ""
+        self._desk_cache: Any = None
 
     # ================= 对外入口 =================
 
@@ -138,10 +143,35 @@ class Assistant:
         if ans["matched"] or ans.get("kind") == "expired":
             return self._on_answer(text, ans, source=source)
 
+        # 1.5) 上一句只差一个没说清的要求：这次回答只补那一项，其余照旧。
+        #      顺序放在本地命令**之前** —— "是"在这里是回答颜色，不是泛泛的确认。
+        if self._pending_play:
+            merged = self._merge_answer(self._pending_play, text)
+            if merged:
+                self._pending_play = ""
+                return self._run_group(merged, source=source)
+
+        # 1.6) 正在教的那一课：这句可能是补充、确认或取消
+        lesson_reply = self._lesson_turn(text, source=source)
+        if lesson_reply is not None:
+            return lesson_reply
+
         # 2) 本地命令（不等模型）
         it = li.parse(text)
         if it.is_command:
             return self._on_intent(text, it, source=source)
+
+        # 2.5) 玩法句：认得出是哪一组就直接开跑，不必等模型。
+        #      这一条是"说一句就开跑"在断网时也能成立的关键 —— 模型只是
+        #      理解玩法的辅助，不是启动的前置条件。
+        play = self._try_play(text, source=source)
+        if play is not None:
+            return play
+
+        # 2.7) 现场教学：把"刚才那个是宝箱"变成一条待验证规则
+        teach = self._start_teach(text, source=source)
+        if teach is not None:
+            return teach
 
         # 3) 问模型；不可用则离线回答
         if use_model and self._model_ready():
@@ -247,6 +277,9 @@ class Assistant:
             st = self.set_mode("auto", reason="语音/页面：自动")
             return self._out(text, "切到自动模式，按脚本自己跑。", source="local",
                              intent=it, action={"kind": "auto"}, mode=st)
+
+        if k == li.FINISH_ROUND:
+            return self._finish_round(text, source=source, intent=it)
 
         if k == li.UNDO:
             return self._undo(text, source=source, intent=it)
@@ -491,24 +524,183 @@ class Assistant:
         if self.profile is None:
             return self._out("", "没有绑定 profile。", source="local")
         from .. import groups as gp
-        world = gp.load_world(self.profile)
-        r = gp.route(text, gp.load_groups(self.profile), world)
-        if not r.ok:
-            return self._out("", f"没认出「{text}」是哪一组。", source="local")
-        if self.hub is not None:
-            runner = gp.GroupRunner(r.group, world, self._tpl_dir(),
-                                    executor=self.hub.executor, fsm=self.hub.fsm)
-            self.hub.ui_task = runner
-        return self._out("", f"开始跑「{r.group.name}」。", source="local",
-                         action={"kind": "command", "group": r.group.name})
+        result = gp.start_group(self.profile, self.hub, text)
+        if not result["ok"]:
+            if result.get("ask"):
+                # 「只捡值钱的」：地图和局数已经记住，只问这一项
+                self._pending_play = text
+                return self._out("", result["error"], source="local",
+                                 action={"kind": "command", "need": result.get("need")})
+            return self._out("", result["error"], source="local")
+        return self._out("", result["message"], source="local",
+                         action={"kind": "command", "group": result["group"],
+                                 "rounds": result.get("rounds"),
+                                 "pickup": result.get("pickup")})
 
-    # ================= 小工具 =================
+    def _try_play(self, text: str, *, source: str) -> dict | None:
+        """这句话像不像"开始玩"？像就开跑，不像就返回 None 交给模型。"""
+        if self.profile is None:
+            return None
+        from .. import groups as gp
+        from .. import task as task_mod
+        try:
+            world = gp.load_world(self.profile)
+            groups = gp.load_groups(self.profile)
+        except Exception:  # noqa: BLE001
+            log.exception("读指令组失败，交给模型")
+            return None
+        if not groups:
+            return None
+        spec, match = task_mod.parse_task(text, groups, world,
+                                          last=task_mod.load_last_task(self.profile))
+        if not task_mod.looks_like_play(text, match):
+            return None
+        if spec.stop == "now":
+            # 「现在停」是控制指令，不该被当成开跑
+            return None
+        return self._run_group(text, source=source)
 
-    def _tpl_dir(self):
-        from pathlib import Path
-        if self.profile is not None and getattr(self.profile, "templates_dir", None):
-            return Path(self.profile.templates_dir)
-        return Path("templates")
+    def _merge_answer(self, original: str, answer: str) -> str:
+        """把"值钱是什么"的回答并回原句。认不出回答就返回空串（继续走正常流程）。"""
+        from ..task import colors_in
+        a = str(answer or "").strip()
+        if not a:
+            return ""
+        colors = colors_in(a)
+        if colors:
+            return f"{original}，只捡{'、'.join(colors)}"
+        if a in ("是", "对", "嗯", "是的", "对的对的", "没错", "确认", "可以", "好", "行"):
+            return f"{original}，只捡金色"
+        if a in ("不是", "不对", "不用", "算了"):
+            return f"{original}，都捡"
+        return ""
+
+    # ================= 现场教学 =================
+
+    def _desk(self):
+        """拿到教学门面。hub 有就用 hub 的（页面和对话共用同一课）。"""
+        hub = self.hub
+        if hub is not None and hasattr(hub, "lesson_desk"):
+            desk = hub.lesson_desk()
+            if desk is not None:
+                return desk
+        if self.profile is None:
+            return None
+        if self._desk_cache is None:
+            from ..lesson import LessonDesk
+
+            self._desk_cache = LessonDesk(self.profile)
+        return self._desk_cache
+
+    @staticmethod
+    def _missing_ask(draft: Any, missing: list[str]) -> str:
+        m = missing[0]
+        return {"target": "你说的是哪个东西？指一下画面上的它，或者说出它的名字。",
+                "action": f"看到{draft.target}以后要按什么？按哪个键，还是点它？",
+                "success": f"按下去之后，怎样算{draft.target}真的开了？"}[m]
+
+    def _start_teach(self, text: str, *, source: str) -> dict | None:
+        """「刚才那个是宝箱…」→ 开一堂课。缺哪项只问哪项。"""
+        from ..lesson import looks_like_teaching
+
+        if not looks_like_teaching(text):
+            return None
+        desk = self._desk()
+        if desk is None:
+            return None
+        hub = self.hub
+        frames = hub.keyframes() if hub is not None and hasattr(hub, "keyframes") else []
+        out = desk.start(text, frames=frames)
+        draft = desk.session.draft if desk.session is not None else None
+        if draft is None:
+            return None
+        missing = [m for m in ("target", "action", "success") if not getattr(draft, m)]
+        if missing:
+            return self._out(text, f"记下了：{draft.target or '它'}。"
+                             + self._missing_ask(draft, missing),
+                             source="local", action={"kind": "lesson", "stage": "draft"})
+        if out["need_point"]:
+            return self._out(text, f"我会这样做：{draft.describe()}。刚才的画面上没找到"
+                                   f"{draft.target}，下次它出现时指一下它，我就记住了。",
+                             source="local", action={"kind": "lesson", "stage": "need_point"})
+        return self._out(text, f"我会这样做：{draft.describe()}。指一下刚才画面里的"
+                               f"{draft.target}，我才能记住它长什么样。",
+                         source="local", action={"kind": "lesson", "stage": "point"})
+
+    def _lesson_turn(self, text: str, *, source: str) -> dict | None:
+        """正在教的这一课：补充缺项 / 确认保存 / 取消。"""
+        desk = self._desk()
+        if desk is None or desk.session is None or desk.session.draft is None:
+            return None
+        t = str(text or "").strip()
+        # 确认/取消要**先**判：它们本身就是本地命令，被下面那道"去干别的"拦住
+        # 就会变成"现在没有在等确认的事"，把正在教的一课丢在半路。
+        if t in ("取消", "算了", "不教了", "不用了"):
+            desk.cancel()
+            return self._out(text, "好，这次不教了。", source="local",
+                             action={"kind": "lesson", "stage": "cancel"})
+        if t in ("确认", "确定", "好", "可以", "就这样", "对", "是"):
+            out = desk.confirm()
+            if out.get("ok"):
+                return self._out(text, out["message"], source="local",
+                                 action={"kind": "lesson_confirm",
+                                         "rule": out["rule"]})
+            return self._out(text, out["error"], source="local",
+                             action={"kind": "lesson", "stage": "incomplete"})
+
+        # 玩家改主意去干别的（"停""刷三局"）：这一课留着，先办那件事。
+        # 注意别把"打开"当成"打"—— 教学句里"打开后的箱盖"极常见。
+        playing = ("刷" in t or "搬砖" in t
+                   or re.search(r"打(?:k|K|\d|图|怪|一局|三局|一把|两局)", t) is not None)
+        if li.parse(t).is_command or playing:
+            return None
+
+        from ..lesson import parse_instruction
+
+        draft = desk.session.draft
+        p = parse_instruction(t)
+        if not draft.target and p["target"]:
+            draft.target = p["target"]
+        if not draft.when and p["when"]:
+            draft.when = p["when"]
+        if not draft.success and p["success"]:
+            draft.success = p["success"]
+        if not draft.action and p["action"]:
+            draft.action = p["action"]
+        missing = [m for m in ("target", "action", "success") if not getattr(draft, m)]
+        if missing:
+            return self._out(text, self._missing_ask(draft, missing), source="local",
+                             action={"kind": "lesson", "stage": "draft"})
+        if not draft.samples:
+            return self._out(text, f"我会这样做：{draft.describe()}。先在画面上指一下"
+                                   f"{draft.target}，我才能记住它长什么样。",
+                             source="local", action={"kind": "lesson", "stage": "point"})
+        return self._out(text, f"我会这样做：{draft.describe()}。确认吗？", source="local",
+                         action={"kind": "lesson", "stage": "confirm"})
+
+    def _finish_round(self, text: str, *, source: str, intent: Any = None) -> dict:
+        """「打完这把就停」：允许当前这局打完，结算后不再进下一局。"""
+        hub = self.hub
+        task = getattr(hub, "ui_task", None) if hub is not None else None
+        if task is None:
+            return self._out(text, "现在没有在跑的任务。要开始的话说一句玩法，"
+                                   "比如「刷三局 K7，只捡金色」。",
+                             source="local", intent=intent)
+        finish = getattr(task, "finish_round", None)
+        if finish is None:
+            # 不带局数的任务（单屏配方等）：只能"现在就停"
+            if hub is not None:
+                hub.control("stop")
+            return self._out(text, "这个任务没有局的概念，已经直接停下来了。",
+                             source="local", intent=intent,
+                             action={"kind": "stop"})
+        finish()
+        done = int(getattr(task, "rounds_done", 0) or 0)
+        target = getattr(getattr(task, "spec", None), "rounds", None)
+        tail = f"/{target}" if target else ""
+        return self._out(text, f"好，这局打完就停（已完成 {done}{tail} 局）。",
+                         source="local", intent=intent,
+                         action={"kind": "finish_round", "rounds_done": done})
 
     def _on_mode_change(self, old: Mode, new: Mode) -> None:
         """模式切换的副作用：该停的停、该点亮的点亮。
@@ -541,6 +733,13 @@ class Assistant:
                 fsm.stop()
         except Exception:  # noqa: BLE001
             log.exception("停引擎失败")
+        # 「现在停」优先于教学追问和待验证规则：动作停手，草稿与规则都留着
+        try:
+            lessons = getattr(hub, "lessons", None)
+            if lessons is not None:
+                lessons.halt()
+        except Exception:  # noqa: BLE001
+            log.exception("停教学规则失败")
         try:
             from ..protocol import Command
             ex = getattr(hub, "executor", None)

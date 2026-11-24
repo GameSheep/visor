@@ -107,6 +107,34 @@ def test_unknown_action_is_rejected():
     assert "不在系统能力清单" in why
 
 
+@pytest.mark.parametrize("choice,confidence,expected", [
+    ("attack_nearest", 0.9, "attack_nearest"),
+    ("attack_nearest", 0.1, None),
+    ("others", 0.9, None),
+    ("navigate", 1, None),
+    ("attack_nearest", None, None),
+])
+def test_chinese_decision_choices(tmp_path, monkeypatch, choice, confidence, expected):
+    import httpx
+
+    def respond(client, url, *, json):
+        assert url == "http://local.test/v1/decide"
+        options = json["questions"]["action"]["criteria"]
+        assert "attack_nearest" in options and "others" in options and "navigate" not in options
+        assert "优先攻击" in json["state"]
+        answer = {"type": "choice", "choice": choice, "confidence": confidence}
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"model": "local", "answers": {"action": answer}})
+
+    monkeypatch.setattr(httpx.Client, "post", respond)
+    cfg = _cfg(laya={"provider": "chinese_decision", "base_url": "http://local.test", "model": "local"})
+    arb, _, _, clock = _arb(tmp_path, cfg)
+    probe = _probe(monsters=1)
+    ctx = arb._context("", probe, clock(), "idle", 8, "优先攻击")
+    call = arb._ask_laya(ctx, probe, clock())
+    assert (call.action_id if call else None) == expected
+
+
 def test_coordinate_param_is_rejected():
     """模型最爱的表达就是"往右下走 120px"。这里必须硬挡。"""
     reg = ActionRegistry()
@@ -439,3 +467,55 @@ def test_off_mode_is_zero_cost(tmp_path):
         assert arb.tick(_probe(), clock(), idle_s=30.0) is None
         clock.advance(1.0)
     assert calls == [] and arb.stats["asks"] == 0
+
+
+@pytest.mark.parametrize("slow_model", ["fake-laya", "fake-planner"])
+def test_late_model_reply_is_discarded_after_reset(tmp_path, slow_model):
+    import threading
+
+    entered, release = threading.Event(), threading.Event()
+
+    def reply(cfg, system, user):
+        if cfg.model == slow_model:
+            entered.set()
+            assert release.wait(3)
+        if cfg.model == "fake-laya":
+            return json.dumps({"action": "others", "confidence": 0.1})
+        return json.dumps({"plan": [{"action": "explore", "params": {}}],
+                           "confidence": 0.9})
+
+    arb, kb, calls, clock = _arb(tmp_path, reply=reply)
+    arb.tick(_probe(), clock(), idle_s=5)
+    try:
+        assert entered.wait(2)
+        arb.reset()
+    finally:
+        release.set()
+    _wait_idle(arb)
+    assert arb.snapshot()["queued"] == 0
+    assert kb.stats["remembered"] == 0
+    assert calls == (["fake-laya"] if slow_model == "fake-laya"
+                     else ["fake-laya", "fake-planner"])
+
+
+def test_local_rule_can_act_while_model_is_in_flight(tmp_path, monkeypatch):
+    import threading
+
+    entered, release = threading.Event(), threading.Event()
+
+    def reply(cfg, system, user):
+        entered.set()
+        assert release.wait(3)
+        return json.dumps({"action": "explore", "confidence": 0.9})
+
+    arb, _, calls, clock = _arb(tmp_path, reply=reply)
+    arb.tick(_probe(), clock(), idle_s=5)
+    try:
+        assert entered.wait(2)
+        rule = arb._emit("explore", {}, Stage.RULE, "", "本地规则", clock())
+        monkeypatch.setattr(arb, "_decide_by_rules", lambda *args: rule)
+        assert arb.tick(_probe(), clock(), idle_s=5) is rule
+        assert calls == ["fake-laya"]
+    finally:
+        release.set()
+        _wait_idle(arb)

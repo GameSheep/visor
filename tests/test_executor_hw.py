@@ -241,42 +241,6 @@ def test_rp2040_ack_error_list_is_bounded(fake_serial_module, monkeypatch):
     assert len(ex.ack_errors) == 20, "只留最近 20 条，别让错误列表变成内存泄漏"
 
 
-def test_rp2040_watchdog_release_is_visible(fake_serial_module, monkeypatch):
-    """固件自己松手这件事必须能被看见，否则现场只会看到"莫名少走一步"。
-
-    5 秒没收到命令 → 固件 `release_all()` 并回 `{"ok":false,"error":"watchdog_release"}`。
-    主机如果只把它写进 debug 日志，这个事故就等于隐身。
-    """
-    from autogame.executor import RP2040Executor
-
-    class _WdSerial(_FakeSerial):
-        def readline(self) -> bytes:
-            return b'{"ok":false,"error":"watchdog_release"}\n'
-
-    monkeypatch.setattr(fake_serial_module, "Serial", _WdSerial)
-    cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE", serial_baud=115200)
-    ex = RP2040Executor(cfg)
-    ex.execute(Command(op="key_down", key="w"))
-    assert ex.ack_errors, "固件拒了命令却什么都没留下"
-    assert "watchdog_release" in ex.ack_errors[-1]["ack"]
-    assert ex.ack_errors[-1]["op"] == "key_down"
-
-
-def test_rp2040_ack_error_list_is_bounded(fake_serial_module, monkeypatch):
-    from autogame.executor import RP2040Executor
-
-    class _BadSerial(_FakeSerial):
-        def readline(self) -> bytes:
-            return b'{"ok":false,"error":"unknown key"}\n'
-
-    monkeypatch.setattr(fake_serial_module, "Serial", _BadSerial)
-    cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE", serial_baud=115200)
-    ex = RP2040Executor(cfg)
-    for _ in range(40):
-        ex._write({"op": "key_down", "key": "a"})
-    assert len(ex.ack_errors) == 20, "只留最近 20 条，别让错误列表变成内存泄漏"
-
-
 def test_rp2040_and_hidg_map_a_pixel_to_the_same_place(monkeypatch):
     """两个后端必须把同一份像素坐标落到屏幕的同一个地方。
 
@@ -358,3 +322,148 @@ def test_rp2040_forwards_button_field_verbatim(fake_serial_module):  # noqa: ARG
     assert clicks, f"没有发出点击帧：{ex._ser.lines}"
     assert clicks[0]["button"] == "right"
     ex.close()
+
+
+def test_hid_long_key_hold_wakes_on_stop(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    kb, ms = _FakeHidg(), _FakeHidg()
+    monkeypatch.setattr("builtins.open", lambda path, *a, **kw: kb if "hidg0" in str(path) else ms)
+    ex = RPi5HidgExecutor(ExecutorConfig(backend="rpi5_hidg"))
+    holding = threading.Event()
+    wait = ex._wait_input
+
+    def wait_for_release(seconds):
+        holding.set()
+        wait(seconds)
+
+    monkeypatch.setattr(ex, "_wait_input", wait_for_release)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        action = pool.submit(ex.execute, Command(op="key_tap", key="w", hold_ms=5000))
+        assert holding.wait(2)
+        assert pool.submit(ex.execute, Command(op="stop_all")).result(timeout=1)
+        assert action.result(timeout=1) is False
+    assert kb.written == [build_keyboard_report(0x1a), build_keyboard_report()]
+    assert [entry["op"] for entry in ex.journal] == ["stop_all"]
+
+
+def test_rp2040_old_click_cannot_resume_after_panic_reset(fake_serial_module, monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from autogame.executor import RP2040Executor
+
+    cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE")
+    ex = RP2040Executor(cfg)
+    entered, resume = threading.Event(), threading.Event()
+
+    def interrupt_in_hover(seconds):
+        entered.set()
+        assert resume.wait(2)
+
+    monkeypatch.setattr(ex, "_wait_input", interrupt_in_hover)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        action = pool.submit(ex.execute, Command(op="mouse_click", x=15, y=20))
+        try:
+            assert entered.wait(1)
+            ex.panic()
+            ex.reset()
+        finally:
+            resume.set()
+        assert action.result(timeout=1) is False
+    assert json.loads(ex._ser.lines[-1])["op"] == "stop_all"
+    assert not any(json.loads(line)["op"] == "mouse_click" for line in ex._ser.lines)
+    assert ex.execute(Command(op="key_tap", key="a", hold_ms=50))
+
+
+def test_servo_tap_is_released_by_stop(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from autogame.executor.pca9685 import Pca9685Executor
+
+    cfg = ExecutorConfig(backend="pca9685", pca9685_mock=True,
+                         servo_map={"w": {"ch": 3, "down": 90, "up": 0}})
+    ex = Pca9685Executor(cfg)
+    holding = threading.Event()
+    wait = ex._wait_input
+
+    def wait_for_release(seconds):
+        holding.set()
+        wait(seconds)
+
+    monkeypatch.setattr(ex, "_wait_input", wait_for_release)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        action = pool.submit(ex.execute, Command(op="key_tap", key="w", hold_ms=5000))
+        assert holding.wait(2)
+        assert pool.submit(ex.execute, Command(op="stop_all")).result(timeout=1)
+        assert action.result(timeout=1) is False
+    assert ex._bus.pulses == [(3, 1500.0), (3, 500.0)]
+    assert not ex._pressed
+
+
+def test_hid_stop_still_releases_mouse_if_keyboard_write_fails(monkeypatch):
+    kb, ms = _FakeHidg(), _FakeHidg()
+    monkeypatch.setattr("builtins.open", lambda path, *a, **kw: kb if "hidg0" in str(path) else ms)
+    ex = RPi5HidgExecutor(ExecutorConfig(backend="rpi5_hidg"))
+
+    def disconnected(_data):
+        raise OSError("keyboard offline")
+
+    monkeypatch.setattr(kb, "write", disconnected)
+    assert ex.execute(Command(op="stop_all")) is False
+    assert ms.written == [bytes(6)]
+
+
+def test_servo_partial_release_keeps_failed_channel_for_retry(monkeypatch):
+    from autogame.executor.pca9685 import Pca9685Executor
+
+    cfg = ExecutorConfig(backend="pca9685", pca9685_mock=True,
+                         servo_map={"a": {"ch": 1, "down": 90, "up": 0},
+                                    "w": {"ch": 2, "down": 90, "up": 0}})
+    ex = Pca9685Executor(cfg)
+    assert ex.execute(Command(op="key_down", key="a"))
+    assert ex.execute(Command(op="key_down", key="w"))
+    write = ex._bus.set_pulse
+
+    def release(channel, pulse):
+        if channel == 1:
+            raise OSError("I2C write failed")
+        write(channel, pulse)
+
+    monkeypatch.setattr(ex._bus, "set_pulse", release)
+    assert not ex.execute(Command(op="stop_all"))
+    assert ex._pressed == {"a"}
+    assert (2, 500.0) in ex._bus.pulses
+    monkeypatch.setattr(ex._bus, "set_pulse", write)
+    assert ex.execute(Command(op="stop_all"))
+    assert not ex._pressed
+
+
+def test_stop_invalidates_commands_already_waiting_for_the_executor(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from autogame.executor import DryRunExecutor
+
+    ex = DryRunExecutor(ExecutorConfig())
+    waiting = threading.Event()
+    resume = threading.Event()
+
+    class DelayedAdmission:
+        def __enter__(self):
+            waiting.set()
+            assert resume.wait(2)
+
+        def __exit__(self, *args):
+            pass
+
+    monkeypatch.setattr(ex, "_action_lock", DelayedAdmission())
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        queued = pool.submit(ex.execute, Command(op="key_down", key="w"))
+        try:
+            assert waiting.wait(1)
+            assert ex.execute(Command(op="stop_all"))
+        finally:
+            resume.set()
+        assert queued.result(timeout=1) is False
+    assert [entry["op"] for entry in ex.journal] == ["stop_all"]
+    assert ex.execute(Command(op="key_down", key="a"))

@@ -501,17 +501,6 @@ def create_app(cfg: AppConfig, hub: Hub, dashboard_html: str,
 
     # ---------------- 指令组：喊一句就跑整套 ----------------
 
-    def _group_tpl_dir():
-        """组用哪套模板。有激活代就用代的模板，否则用 profile 的。"""
-        if profile is None:
-            return None
-        from .. import evolve as ev
-
-        gen = ev.active_generation(profile)
-        if gen is not None:
-            return gen.resolved_templates(profile)
-        return Path(profile.templates_dir)
-
     @app.get("/api/groups")
     async def groups_state(request: Request) -> JSONResponse:
         """列出能喊的组、每个缺什么，以及世界层的规模。
@@ -526,7 +515,7 @@ def create_app(cfg: AppConfig, hub: Hub, dashboard_html: str,
 
         def _read():
             world = gp.load_world(profile)
-            tpl = _group_tpl_dir()
+            tpl = gp.group_templates_dir(profile)
             rows, conflicts, orphans = [], [], []
             for g in gp.load_groups(profile):
                 gaps = g.gaps(world, tpl)
@@ -595,7 +584,7 @@ def create_app(cfg: AppConfig, hub: Hub, dashboard_html: str,
             out["routed"] = r.ok
             # 缺口一起带回去：只"听"的时候最该看到的就是"认出来了，但缺什么"，
             # 不然用户点了「开始」才知道跑不了。
-            gaps = r.group.gaps(world, _group_tpl_dir()) if r.group else []
+            gaps = r.group.gaps(world, gp.group_templates_dir(profile)) if r.group else []
             out["gaps"] = gaps
             out["ready"] = bool(r.group) and not gaps
             return out
@@ -621,46 +610,8 @@ def create_app(cfg: AppConfig, hub: Hub, dashboard_html: str,
         if not text:
             return JSONResponse({"ok": False, "error": "命令是空的"})
 
-        world = gp.load_world(profile)
-        all_groups = gp.load_groups(profile)
-        r = gp.route(text, all_groups, world)
-        out = r.to_dict()
-        if not r.ok:
-            out.update({"ok": False, "routed": False,
-                        "error": r.why or "没认出是哪一组"})
-            return JSONResponse(out)
-        tpl_dir = _group_tpl_dir()
-        gaps = r.group.gaps(world, tpl_dir)
-        if gaps and not bool(body.get("force")):
-            # 缺模板还硬跑 = 每一步都点不出去，然后在超时里说"失败"，比不做更糟
-            out.update({"ok": False, "routed": True, "ready": False, "gaps": gaps,
-                        "error": "这一组还缺东西，跑不了：" + "；".join(gaps[:3])})
-            return JSONResponse(out)
-
-        fsm = _HUB.fsm if _HUB else None
-        # 喊一句"刷k7"就是让它开始干活，不该再让人去别的页面点一次「开始」。
-        # 但急停（PANIC）不自动解 —— 那是事故现场，必须人看过再解。
-        if fsm is not None:
-            from ..decision.fsm import State
-
-            if fsm.state == State.PANIC:
-                out.update({"ok": False, "routed": True,
-                            "error": "现在是急停状态，先解除急停再喊"})
-                return JSONResponse(out)
-            if fsm.state == State.PAUSED:
-                fsm.start()
-                log.info("指令组启动前自动恢复运行（原状态 PAUSED）")
-
-        runner = gp.GroupRunner(r.group, world, tpl_dir,
-                                executor=(_HUB.executor if _HUB else None),
-                                fsm=fsm)
-        if _HUB is not None:
-            _HUB.ui_task = runner
-        log.info("指令组启动: %s（%d 步）← %r", r.group.name, len(r.group.steps), text)
-        out.update({"ok": True, "routed": True, "ready": True,
-                    "steps": len(r.group.steps),
-                    "message": f"开始跑「{r.group.name}」，共 {len(r.group.steps)} 步"})
-        return JSONResponse(out)
+        result = gp.start_group(profile, hub, text, force=bool(body.get("force")))
+        return JSONResponse(result)
 
     # ---------------- 对话助手 ----------------
     # 四个入口对应四种东西：说话、切模式、看现场、改规则。
@@ -1318,6 +1269,73 @@ def create_app(cfg: AppConfig, hub: Hub, dashboard_html: str,
         t = hub_.ui_task if hub_ else None
         return JSONResponse({"active": t is not None,
                              "status": t.status() if t else None})
+
+    # ---------------- 现场教学 ----------------
+    #
+    # 玩家说"刚才那个是宝箱"，页面这边要能：开课 → 在冻结的画面上指认 →
+    # 确认 → 看规则列表 → 撤销。四个动作都走同一个 LessonDesk，和对话共用
+    # 同一课 —— 否则在页面上点了箱子，对话里还说"还没指认"。
+
+    def _desk():  # noqa: ANN202
+        hub_ = _HUB
+        desk_ = hub_.lesson_desk() if hub_ is not None else None
+        if desk_ is None:
+            raise HTTPException(status_code=409, detail="没有绑定游戏 profile，无法教学")
+        return desk_
+
+    @app.get("/api/lesson")
+    async def lesson_state(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        return JSONResponse(_desk().snapshot())
+
+    @app.post("/api/lesson/start")
+    async def lesson_start(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        body = await request.json()
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise HTTPException(status_code=400, detail="要说一句在教什么")
+        hub_ = _HUB
+        frames = hub_.keyframes() if hub_ is not None else []
+        spoken = body.get("spoken_at")
+        out = _desk().start(text, spoken_at=float(spoken) if spoken else None,
+                            frames=frames)
+        return JSONResponse(out)
+
+    @app.post("/api/lesson/point")
+    async def lesson_point(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        body = await request.json()
+        rect = body.get("rect")
+        if not rect or len(rect) != 4:
+            raise HTTPException(status_code=400, detail="rect 需要 [x, y, w, h]")
+        return JSONResponse(_desk().point([int(v) for v in rect],
+                                          frame_path=str(body.get("frame") or "")))
+
+    @app.post("/api/lesson/confirm")
+    async def lesson_confirm(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        return JSONResponse(_desk().confirm())
+
+    @app.post("/api/lesson/cancel")
+    async def lesson_cancel(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        _desk().cancel()
+        return JSONResponse({"ok": True})
+
+    @app.get("/api/lesson/rules")
+    async def lesson_rules(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        return JSONResponse({"rules": _desk().rules()})
+
+    @app.post("/api/lesson/undo")
+    async def lesson_undo(request: Request) -> JSONResponse:
+        _require_token_header(request)
+        body = await request.json()
+        rid = str(body.get("id") or "").strip()
+        if not rid:
+            raise HTTPException(status_code=400, detail="要撤销哪一条？给个 id")
+        return JSONResponse(_desk().undo(rid))
 
     @app.exception_handler(Exception)
     async def on_error(request: Request, exc: Exception) -> JSONResponse:

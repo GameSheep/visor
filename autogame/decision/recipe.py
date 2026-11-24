@@ -23,18 +23,14 @@
 from __future__ import annotations
 
 import contextlib
-
-import logging
-import time
 from pathlib import Path
-from typing import Any
 
-import cv2
+import numpy as np
 
 from ..protocol import Command
+from ..vision.imgio import imread_any
 from ..vision.ui_panels import GridConfig, UiSlot, detect_grid_slots, detect_text_rows, match_button
 
-log = logging.getLogger(__name__)
 
 PRESET_RECIPES: dict[str, list[dict]] = {
     "trade_buy": [
@@ -102,7 +98,8 @@ class RecipeRunner:
         self.step_timeout_ms = step_timeout_ms
         self.executor = executor
         self.step_i = 0
-        self.step_started_ms = 0
+        self.step_started_ms: int | None = None
+        self._clicked_xy: set[tuple[int, int]] = set()
         self.done = False
         self.failed = ""
         self.log: list[dict] = []
@@ -115,19 +112,19 @@ class RecipeRunner:
         for p in [self.templates_dir / "ui" / fname if self.templates_dir else None,
                   self.templates_dir / fname if self.templates_dir else None,
                   Path(fname)]:
-            if p and Path(p).exists():
+            if p and p.is_file():
                 return Path(p)
         return None
 
     def missing_templates(self) -> list[str]:
         """预检：返回缺失的模板文件名列表（空=齐备）。"""
-        return [n for n in required_templates(self.steps) if self.template_path(n) is None]
+        return [n for n in required_templates(self.steps) if self._button_template(n) is None]
 
     def _button_template(self, fname: str) -> np.ndarray | None:
         if fname in self._btn_cache:
             return self._btn_cache[fname]
         p = self.template_path(fname)
-        img = cv2.imread(str(p), cv2.IMREAD_COLOR) if p else None
+        img = imread_any(p) if p else None
         self._btn_cache[fname] = img
         return img
 
@@ -136,7 +133,7 @@ class RecipeRunner:
 
     # ------------- 执行 -------------
 
-    def tick(self, frame, ts_ms: int) -> list[dict]:  # noqa: ANN001
+    def tick(self, frame, ts_ms: int) -> list[str]:  # noqa: ANN001
         """每个决策 tick 推进一次；返回本 tick 发出的命令文本。"""
         if self.done:
             return []
@@ -145,7 +142,7 @@ class RecipeRunner:
             self.log.append({"t": ts_ms, "event": "done"})
             return []
         step = self.steps[self.step_i]
-        if self.step_started_ms == 0:
+        if self.step_started_ms is None:
             self.step_started_ms = ts_ms
             self.log.append({"t": ts_ms, "event": "step_start", "step": step})
         if ts_ms - self.step_started_ms > self.step_timeout_ms:
@@ -160,13 +157,8 @@ class RecipeRunner:
             if "expect_panel" in step:
                 anchor = self._panel_anchor(step["expect_panel"])
                 if anchor is None:
-                    # 无锚点模板 → 跳过验证（记录）
-                    self.log.append({"t": ts_ms, "event": "skip_panel_check",
-                                     "panel": step["expect_panel"]})
-                    advanced = True
-                else:
-                    hit = match_button(frame, anchor, None, threshold=0.6)
-                    advanced = hit is not None
+                    raise ValueError(f"无法读取面板模板 panel_{step['expect_panel']}.png")
+                advanced = match_button(frame, anchor, None, threshold=0.6) is not None
             elif "click_slot" in step:
                 flt = step["click_slot"]
                 slots = detect_grid_slots(frame, self.gcfg)
@@ -178,7 +170,7 @@ class RecipeRunner:
             elif "click_row" in step:
                 rows = detect_text_rows(frame, self.rows_roi)
                 idx = int(step["click_row"].get("index", 0))
-                if len(rows) > idx:
+                if 0 <= idx < len(rows):
                     r = rows[idx]
                     cmds.append({"op": "mouse_click", "button": "left",
                                  "x": r["x"], "y": r["y"]})
@@ -186,37 +178,35 @@ class RecipeRunner:
             elif "click_button" in step:
                 tpl = self._button_template(step["click_button"])
                 if tpl is None:
-                    # 无按钮模板 → 无法验证，跳过该步（记录）
-                    self.log.append({"t": ts_ms, "event": "skip_button",
-                                     "button": step["click_button"]})
+                    raise ValueError(f"无法读取按钮模板 {step['click_button']}")
+                hit = match_button(frame, tpl, None, threshold=0.72)
+                if hit is not None:
+                    cmds.append({"op": "mouse_click", "button": "left",
+                                 "x": hit.x, "y": hit.y})
                     advanced = True
-                else:
-                    hit = match_button(frame, tpl, None, threshold=0.72)
-                    if hit is not None:
-                        cmds.append({"op": "mouse_click", "button": "left",
-                                     "x": hit.x, "y": hit.y})
-                        advanced = True
             elif "key" in step:
                 cmds.append({"op": "key_tap", "key": step["key"],
                              "hold_ms": int(step.get("hold_ms", 60))})
                 advanced = True
             elif "wait_ms" in step:
                 advanced = ts_ms - self.step_started_ms >= int(step["wait_ms"])
-        except Exception as e:  # noqa: BLE001
-            self.log.append({"t": ts_ms, "event": "error", "reason": str(e)})
 
-        if cmds and self.executor is not None:
-            # 配方是精确的 UI 操作序列（点槽位/确认买入），多按两下就点错。
-            # 连按是给"打怪"用的，不是给"填表单"用的。
-            pause = getattr(self.executor, "burst_paused", None)
-            ctx = pause() if callable(pause) else contextlib.nullcontext()
-            with ctx:
-                for c in cmds:
-                    self.executor.execute(Command(**c))
+            if cmds and self.executor is not None:
+                # 点击确认或选择槽位时应当只发一次。
+                pause = getattr(self.executor, "burst_paused", None)
+                with pause() if callable(pause) else contextlib.nullcontext():
+                    for cmd in cmds:
+                        if self.executor.execute(Command(**cmd)) is False:
+                            raise RuntimeError("执行器未发送命令")
+        except Exception as exc:
+            self.failed = f"第 {self.step_i + 1} 步执行失败：{exc}"
+            self.done = True
+            self.log.append({"t": ts_ms, "event": "fail", "reason": self.failed})
+            return []
 
         if advanced:
             self.step_i += 1
-            self.step_started_ms = ts_ms
+            self.step_started_ms = None
             self.log.append({"t": ts_ms, "event": "step_done", "step": step,
                              "commands": cmds})
             if self.step_i >= len(self.steps):
@@ -231,18 +221,13 @@ class RecipeRunner:
             highs = [s for s in slots if s.highlighted]
             if not highs:
                 return None
-            if flt.get("next"):
-                # 依次点各高亮槽（天赋连点）：跳过已点过的位置
-                clicked = {(s.get("x"), s.get("y")) for s in self.log
-                           if s.get("event") == "step_done" and s.get("commands")
-                           for s in s["commands"][:0]}  # 占位，实际用 _clicked_xy
-            clicked = getattr(self, "_clicked_xy", set())
-            for s in highs:
-                if (s.x, s.y) not in clicked:
-                    self._clicked_xy = getattr(self, "_clicked_xy", set()) | {(s.x, s.y)}
-                    return s
-            return highs[0]
-        if "index" in flt and flt["index"] < len(slots):
+            for slot in highs:
+                position = (slot.x, slot.y)
+                if not flt.get("next") or position not in self._clicked_xy:
+                    self._clicked_xy.add(position)
+                    return slot
+            return None
+        if "index" in flt and 0 <= flt["index"] < len(slots):
             return slots[flt["index"]]
         return None
 

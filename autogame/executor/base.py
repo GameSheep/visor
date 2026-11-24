@@ -23,7 +23,11 @@ log = logging.getLogger(__name__)
 _SPIN_S = 0.0015
 
 
-def _sleep_until(deadline: float) -> None:
+class _InputCancelled(Exception):
+    """正在执行的输入被 stop_all 作废。"""
+
+
+def _sleep_until(deadline: float, cancelled: threading.Event) -> None:
     """精确睡到 `deadline`（perf_counter 基准）。
 
     实测结论（本机 Windows 11 + Python 3.12，40 次 × 5 档）：
@@ -42,7 +46,8 @@ def _sleep_until(deadline: float) -> None:
         if left <= 0:
             return
         if left > _SPIN_S * 2:
-            time.sleep(left - _SPIN_S)
+            if cancelled.wait(left - _SPIN_S):
+                raise _InputCancelled
         else:
             while time.perf_counter() < deadline:
                 pass
@@ -89,6 +94,10 @@ class BaseExecutor(abc.ABC):
         self._rate_sig = (cfg.min_action_interval_ms, cfg.max_actions_per_sec,
                           getattr(cfg, "rate_floor_jitter", 0.0))
         self._panic = threading.Event()
+        self._action_lock = threading.Lock()
+        self._output_lock = threading.RLock()
+        self._cancel = threading.Event()
+        self._active_cancel = self._cancel
         self.sent = 0
         self.dropped = 0
         self.journal: list[dict] = []  # 最近动作日志（仪表盘/测试断言用）
@@ -151,24 +160,66 @@ class BaseExecutor(abc.ABC):
 
     def panic(self) -> None:
         """急停：立刻置位并输出 stop_all。"""
-        self._panic.set()
-        try:
-            self._emit(Command(op="stop_all"), bypass=True)
-        except Exception:  # noqa: BLE001
-            log.exception("急停输出失败")
+        self._release_all(panic=True)
         log.warning("执行器已急停")
 
     def reset(self) -> None:
-        self._panic.clear()
+        with self._output_lock:
+            self._panic.clear()
         self._limiter.reset()
         log.info("执行器复位")
 
     def execute(self, cmd: Command) -> bool:
-        if self._panic.is_set() and cmd.op != "stop_all":
-            self.dropped += 1
-            return False
-        if cmd.op != "stop_all" and self.action_gate is not None \
-                and not self.action_gate():
+        if cmd.op == "stop_all":
+            return self._release_all(panic=False)
+        with self._output_lock:
+            token = self._cancel
+            if self.panicked:
+                self.dropped += 1
+                return False
+        with self._action_lock:
+            self._active_cancel = token
+            try:
+                self._check_cancelled()
+                return self._execute_action(cmd)
+            except _InputCancelled:
+                self.dropped += 1
+                self.cursor = None
+                return False
+
+    def _release_all(self, *, panic: bool) -> bool:
+        # 松手和一次物理写入互斥，无需等待轨迹、按住时间或连按间隔。
+        with self._output_lock:
+            self._cancel.set()
+            self._cancel = threading.Event()
+            self.cursor = None
+            if panic:
+                self._panic.set()
+            try:
+                stop = Command(op="stop_all")
+                self._emit(stop, bypass=True)
+            except Exception:
+                log.exception("松开输入失败")
+                return False
+            if not panic:
+                self._record(stop, path_len=0, press_ms=0, burst=1)
+            return True
+
+    def _check_cancelled(self) -> None:
+        if self._active_cancel.is_set():
+            raise _InputCancelled
+
+    def _write_input(self, write, *args, **kwargs):
+        with self._output_lock:
+            self._check_cancelled()
+            return write(*args, **kwargs)
+
+    def _wait_input(self, seconds: float) -> None:
+        if self._active_cancel.wait(max(0.0, seconds)):
+            raise _InputCancelled
+
+    def _execute_action(self, cmd: Command) -> bool:
+        if self.action_gate is not None and not self.action_gate():
             # 观察/暂停模式：想动，但不动。丢掉的计数要留着 —— 复盘时要能说
             # "我当时想做 A 但被暂停了"，而不是看起来整段什么都没发生。
             self.suppressed += 1
@@ -181,17 +232,17 @@ class BaseExecutor(abc.ABC):
                 if len(self.journal) > 500:
                     del self.journal[:-300]
             return False
-        if cmd.op != "stop_all":
-            # 限速参数每帧跟随 config（配置页热更新后立即生效，不用重启）
-            rate = (self.cfg.min_action_interval_ms, self.cfg.max_actions_per_sec,
-                    getattr(self.cfg, "rate_floor_jitter", 0.0))
-            if rate != self._rate_sig:
-                self._rate_sig = rate
-                self._limiter.sync(*rate)
-            # 最小间隔：由限速器自己等到可发送（不依赖 sleep 精度，见 acquire 注释）
-            if not self._limiter.acquire(0.25):
-                self.dropped += 1
-                return False
+        # 限速参数每帧跟随 config（配置页热更新后立即生效，不用重启）
+        rate = (self.cfg.min_action_interval_ms, self.cfg.max_actions_per_sec,
+                getattr(self.cfg, "rate_floor_jitter", 0.0))
+        if rate != self._rate_sig:
+            self._rate_sig = rate
+            self._limiter.sync(*rate)
+        # 最小间隔：由限速器自己等到可发送（不依赖 sleep 精度，见 acquire 注释）
+        if not self._limiter.acquire(0.25):
+            self.dropped += 1
+            return False
+        self._check_cancelled()
         # 鼠标类命令先规划人类化轨迹（WindMouse），后端按点输出
         self.last_path = self._plan_mouse_path(cmd)
         # 点击手势参数（悬停/按压）在这里定，后端只管执行 —— 日志才能如实记录
@@ -212,21 +263,30 @@ class BaseExecutor(abc.ABC):
             self._emit(cmd)
             if plan is not None:
                 self._run_burst(cmd, plan)
+        except _InputCancelled:
+            if plan is not None:
+                self.burst_aborted += 1
+            raise
         except Exception:  # noqa: BLE001
             log.exception("执行命令失败 op=%s", cmd.op)
             return False
-        self.sent += 1
-        if self.last_path:
-            self.cursor = (self.last_path[-1].x, self.last_path[-1].y)
+        with self._output_lock:
+            self._check_cancelled()
+            if self.last_path:
+                self.cursor = (self.last_path[-1].x, self.last_path[-1].y)
+            self._record(cmd, len(self.last_path), self.click_press_ms, burst)
+        return True
+
+    def _record(self, cmd: Command, path_len: int, press_ms: int, burst: int) -> None:
         with self._lock:
+            self.sent += 1
             self.journal.append(
                 {"ts": time.time(), "op": cmd.op, "key": cmd.key, "x": cmd.x, "y": cmd.y,
-                 "button": cmd.button, "hold_ms": cmd.hold_ms, "path": len(self.last_path),
-                 "press_ms": self.click_press_ms, "burst": burst}
+                 "button": cmd.button, "hold_ms": cmd.hold_ms, "path": path_len,
+                 "press_ms": press_ms, "burst": burst}
             )
             if len(self.journal) > 500:
                 del self.journal[:-300]
-        return True
 
     # ------------- 连按 / 连点 -------------
 
@@ -285,12 +345,11 @@ class BaseExecutor(abc.ABC):
         now = time.perf_counter()
         for tap in plan.taps:
             now += tap.wait_s
-            _sleep_until(now)
+            _sleep_until(now, self._active_cancel)
             if self._panic.is_set() or (
                     self.action_gate is not None and not self.action_gate()):
                 # 闸门/急停优先于"把这一簇按完"：宁可少按两下，不能多按一下
-                self.burst_aborted += 1
-                return
+                raise _InputCancelled
             sub = cmd.model_copy(update={"hold_ms": tap.hold_ms})
             saved_path = self.last_path
             saved_hover, saved_press = self.click_hover_ms, self.click_press_ms
@@ -313,13 +372,7 @@ class BaseExecutor(abc.ABC):
             self.burst_taps += 1
             now = max(now, time.perf_counter())
 
-        # 收尾停顿（看一眼技能出来没有）。分段睡，急停能立刻打断。
-        end = now + max(0.0, plan.tail_s)
-        while True:
-            left = end - time.perf_counter()
-            if left <= 0 or self._panic.is_set():
-                break
-            time.sleep(min(0.05, left))
+        self._wait_input(plan.tail_s)
 
     # ------------- 人类化鼠标轨迹 -------------
 
@@ -349,7 +402,7 @@ class BaseExecutor(abc.ABC):
         for p in path:
             if p.dt > 0:
                 now += p.dt
-                _sleep_until(now)
+                _sleep_until(now, self._active_cancel)
             move(p.x, p.y)
             # 万一 move 比 dt 还慢（后端卡顿），别把后续点堆成"一次性喷出"
             now = max(now, time.perf_counter())

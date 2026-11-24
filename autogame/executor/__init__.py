@@ -17,7 +17,6 @@ import json
 import logging
 import random
 import threading
-import time
 
 from .base import BaseExecutor, _jitter, build_abs_mouse_report, build_keyboard_report
 from .pca9685 import Pca9685Executor  # noqa: F401 (build_executor 按需构造)
@@ -124,7 +123,11 @@ class RP2040Executor(BaseExecutor):
             ax, ay = self._to_abs(int(payload["x"]), int(payload.get("y") or 0))
             payload = {**payload, "x": ax, "y": ay}
 
-        self._ser.write((json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8"))
+        line_out = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
+        if payload["op"] == "stop_all":
+            self._ser.write(line_out)
+        else:
+            self._write_input(self._ser.write, line_out)
         if not ack:
             self._drain()
             return
@@ -155,18 +158,18 @@ class RP2040Executor(BaseExecutor):
             # 沿人类化轨迹逐点下发；中间点不等回显（串口 115200 下等回显会拖成幻灯片）
             for p in self.last_path[:-1]:
                 if p.dt > 0:
-                    time.sleep(p.dt)
+                    self._wait_input(p.dt)
                 self._write({"op": "mouse_move", "x": p.x, "y": p.y}, ack=False)
             last = self.last_path[-1]
             if last.dt > 0:
-                time.sleep(last.dt)
+                self._wait_input(last.dt)
             if cmd.op == "mouse_move":
                 self._write({"op": "mouse_move", "x": last.x, "y": last.y},
                             ack=not bypass)
             else:
                 # 点击 = 悬停(主机侧) → 按下 → 保持(固件 delay) → 抬起
                 if self.click_hover_ms > 0:
-                    time.sleep(self.click_hover_ms / 1000.0)
+                    self._wait_input(self.click_hover_ms / 1000.0)
                 self._write({"op": "mouse_click", "button": cmd.button,
                              "x": last.x, "y": last.y, "hold_ms": self.click_press_ms},
                             ack=not bypass)
@@ -290,17 +293,17 @@ class RPi5HidgExecutor(BaseExecutor):
             if code is None:
                 raise ValueError(f"未知按键: {cmd.key}")
             hold = _jitter(cmd.hold_ms, 0.15) / 1000.0
-            self._kb.write(build_keyboard_report(code))
-            time.sleep(hold)
-            self._kb.write(build_keyboard_report())
+            self._write_input(self._kb.write, build_keyboard_report(code))
+            self._wait_input(hold)
+            self._write_input(self._kb.write, build_keyboard_report())
         elif cmd.op in ("key_down", "key_up"):
             code = self._KEYMAP.get((cmd.key or "").lower())
             if code is None:
                 raise ValueError(f"未知按键: {cmd.key}")
             if cmd.op == "key_down":
-                self._kb.write(build_keyboard_report(code))
+                self._write_input(self._kb.write, build_keyboard_report(code))
             else:
-                self._kb.write(build_keyboard_report())
+                self._write_input(self._kb.write, build_keyboard_report())
         elif cmd.op == "mouse_move":
             if self.last_path:
                 self._walk_path(self.last_path, self._mouse_abs)
@@ -318,18 +321,20 @@ class RPi5HidgExecutor(BaseExecutor):
                 self._mouse_abs(cx, cy)
             # 点击手势：悬停（先看清）→ 按下 → 保持（真人不会 45ms 就松）→ 抬起
             if self.click_hover_ms > 0:
-                time.sleep(self.click_hover_ms / 1000.0)
+                self._wait_input(self.click_hover_ms / 1000.0)
             btn = 0x01 if cmd.button == "left" else 0x02
-            self._ms.write(build_abs_mouse_report(cx, cy, self.cfg.screen_w,
+            self._write_input(self._ms.write, build_abs_mouse_report(cx, cy, self.cfg.screen_w,
                                                   self.cfg.screen_h, button=btn))
-            time.sleep(max(0.01, self.click_press_ms / 1000.0))
-            self._ms.write(build_abs_mouse_report(cx, cy, self.cfg.screen_w, self.cfg.screen_h))
+            self._wait_input(max(0.01, self.click_press_ms / 1000.0))
+            self._write_input(self._ms.write, build_abs_mouse_report(cx, cy, self.cfg.screen_w, self.cfg.screen_h))
         elif cmd.op == "stop_all":
-            self._kb.write(build_keyboard_report())
-            self._ms.write(build_abs_mouse_report(0, 0, self.cfg.screen_w, self.cfg.screen_h))
+            try:
+                self._kb.write(build_keyboard_report())
+            finally:
+                self._ms.write(build_abs_mouse_report(0, 0, self.cfg.screen_w, self.cfg.screen_h))
 
     def _mouse_abs(self, x: int, y: int) -> None:
-        self._ms.write(build_abs_mouse_report(x, y, self.cfg.screen_w, self.cfg.screen_h))
+        self._write_input(self._ms.write, build_abs_mouse_report(x, y, self.cfg.screen_w, self.cfg.screen_h))
 
     def close(self) -> None:
         for f in (self._kb, self._ms):

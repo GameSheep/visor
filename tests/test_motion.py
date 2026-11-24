@@ -678,3 +678,29 @@ def test_pickup_key_is_never_whitelisted_for_mashing():
     whitelisted = [k.lower() for k in ex.mash.keys]
     assert dec.pickup_key.lower() not in whitelisted, \
         f"拾取键 {dec.pickup_key!r} 出现在连按白名单里：{whitelisted}"
+
+
+def test_stop_wakes_a_burst_before_its_next_tap(monkeypatch):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from autogame.executor import base
+    from autogame.motion import MashPlan, Tap
+    from autogame.protocol import Command
+
+    ex = _burst_exec()
+    plan = MashPlan(first_hold_ms=20, taps=[Tap(wait_s=5, hold_ms=20)], tail_s=0)
+    monkeypatch.setattr(ex, "_plan_mash", lambda cmd: plan)
+    waiting = threading.Event()
+    sleep_until = base._sleep_until
+
+    def wait(deadline, cancelled):
+        waiting.set()
+        sleep_until(deadline, cancelled)
+
+    monkeypatch.setattr(base, "_sleep_until", wait)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        burst = pool.submit(ex.execute, Command(op="key_tap", key="1"))
+        assert waiting.wait(1)
+        assert pool.submit(ex.execute, Command(op="stop_all")).result(timeout=1)
+        assert burst.result(timeout=1) is False
+    assert ex.burst_aborted == 1 and ex.burst_taps == 0

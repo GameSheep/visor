@@ -3,404 +3,582 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>autogame · 控制台</title>
+<title>autogame · 工作室控制台</title>
 <style>
 :root{
-  --bg:#f7f8fa; --panel:#fff; --ink:#18181b; --muted:#71717a; --line:#e4e4e7;
-  --soft:#f4f4f5; --accent:#2563eb; --bad:#dc2626; --r:8px;
+  --bg:#070a12;
+  --panel:#0f172a;
+  --panel-card:#131d33;
+  --panel-hover:#172440;
+  --ink:#f8fafc;
+  --ink-sub:#cbd5e1;
+  --muted:#8494ab;
+  --line:#1e293b;
+  --line-light:#334155;
+  --soft:#11192b;
+  --accent:#38bdf8;
+  --accent-btn:#0284c7;
+  --accent-glow:rgba(56,189,248,0.25);
+  --good:#10b981;
+  --good-bg:rgba(16,185,129,0.12);
+  --warn:#f59e0b;
+  --warn-bg:rgba(245,158,11,0.12);
+  --bad:#ef4444;
+  --bad-bg:rgba(239,68,68,0.14);
+  --r:8px;
+  --r-sm:5px;
 }
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);
-  font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+  background-image:radial-gradient(circle at 50% 0%,#17233e 0%,#070a12 60%);
+  background-attachment:fixed;
+  min-height:100vh;
+}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace}
 .muted{color:var(--muted)}
 button,input,select{font:inherit;color:inherit}
 
-/* ---------- 顶栏 ---------- */
-header{background:var(--panel);border-bottom:1px solid var(--line);padding:0 20px;height:50px;
-  display:flex;align-items:center;gap:22px;position:sticky;top:0;z-index:20}
-.brand{font-weight:600;font-size:13px;letter-spacing:.02em}
-nav{display:flex;gap:2px}
-nav button{background:none;border:0;padding:6px 11px;border-radius:6px;cursor:pointer;
-  color:var(--muted);font-size:13px}
-nav button:hover{background:var(--soft);color:var(--ink)}
-nav button.on{background:var(--soft);color:var(--ink);font-weight:600}
+/* ---------- 顶栏 (Studio Glass Header) ---------- */
+header{
+  background:rgba(15,23,42,0.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);padding:0 24px;height:54px;
+  display:flex;align-items:center;gap:20px;position:sticky;top:0;z-index:40;
+}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:.04em;color:#fff}
+.brand-tag{
+  font-size:10px;font-weight:600;padding:2px 7px;border-radius:4px;
+  background:rgba(56,189,248,0.12);color:var(--accent);border:1px solid rgba(56,189,248,0.3);
+  letter-spacing:.05em;text-transform:uppercase;
+}
+nav{display:flex;gap:4px;background:rgba(7,10,18,0.7);padding:3px;border-radius:8px;border:1px solid var(--line)}
+nav button{
+  background:none;border:0;padding:6px 14px;border-radius:6px;cursor:pointer;
+  color:var(--muted);font-size:12.5px;font-weight:500;transition:all .15s ease;
+}
+nav button:hover{background:var(--panel-hover);color:var(--ink)}
+nav button.on{
+  background:var(--panel-card);color:var(--accent);font-weight:600;
+  box-shadow:0 0 0 1px rgba(56,189,248,0.3), 0 2px 8px rgba(0,0,0,0.4);
+}
 .spacer{flex:1}
-.save-state{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
-.dot{width:6px;height:6px;border-radius:50%;background:#d4d4d8}
-.dot.busy{background:var(--accent)} .dot.ok{background:var(--accent)} .dot.err{background:var(--bad)}
-.token{display:none} .token.on{display:block}
-.token input{width:150px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;
-  background:var(--soft);font-size:12px;outline:none}
 
-.banner{display:none;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 20px;font-size:12.5px;
-  background:#fffaf0;border-bottom:1px solid #f0e2c4;border-left:3px solid #d97706;color:#7a4b06;
-  line-height:1.6}
+/* 实时同步状态指示胶囊 */
+.sync-pill{
+  display:flex;align-items:center;gap:8px;padding:5px 12px;border-radius:20px;
+  background:var(--soft);border:1px solid var(--line);font-size:12px;color:var(--ink-sub);
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.dot{width:7px;height:7px;border-radius:50%;background:#64748b;display:inline-block;transition:all .2s}
+.dot.ok{background:var(--good);box-shadow:0 0 8px var(--good)}
+.dot.busy{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:pulse 1s infinite}
+.dot.err{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(1.2)}}
+
+.token{display:none} .token.on{display:block}
+.token input{
+  width:160px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;
+  background:#090d16;font-size:12px;outline:none;color:var(--ink);
+}
+.token input:focus{border-color:var(--accent)}
+
+/* ---------- 异常断网横幅 ---------- */
+.banner{
+  display:none;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 24px;font-size:12.5px;
+  background:#1e1406;border-bottom:1px solid #78350f;border-left:4px solid var(--warn);color:#fbbf24;
+  line-height:1.6;
+}
 .banner.on{display:flex}
 .banner b{font-weight:600}
 .banner #bannerText{flex:1 1 420px;min-width:0}
-.banner code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  background:#fff;border:1px solid #f0e2c4;border-radius:4px;padding:1px 5px;font-size:12px}
-.banner .go{display:flex;align-items:center;gap:6px;flex:none}
-.banner .go input{width:190px;height:28px;padding:0 9px;border:1px solid #e2cf9f;border-radius:6px;
-  background:#fff;font-size:12px;color:var(--ink);outline:none;font-family:ui-monospace,Menlo,Consolas,monospace}
-.banner .go input::placeholder{color:#b39a6d}
-.banner .go input:focus{border-color:#d97706}
-.banner button{flex:none}
+.banner code{
+  font-family:ui-monospace,Menlo,Consolas,monospace;background:#0d0903;border:1px solid #78350f;
+  border-radius:4px;padding:2px 6px;font-size:12px;color:#fde68a;
+}
+.banner .go{display:flex;align-items:center;gap:8px;flex:none}
+.banner .go input{
+  width:200px;height:30px;padding:0 10px;border:1px solid #78350f;border-radius:6px;
+  background:#0d0903;font-size:12px;color:#fff;outline:none;font-family:ui-monospace,Consolas,monospace;
+}
+.banner .go input:focus{border-color:var(--warn)}
 
-main{max-width:880px;margin:0 auto;padding:20px 20px 50px}
+/* ---------- 页面容器 & 二级嵌套导航 ---------- */
+main{max-width:1080px;margin:0 auto;padding:20px 20px 60px}
 section.page{display:none} section.page.on{display:block}
 
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
-.card+.card{margin-top:12px}
+/* 二级分类导航胶囊 (Sub Navigation) */
+.sub-nav{
+  display:flex;gap:6px;background:rgba(15,23,42,0.7);border:1px solid var(--line);
+  padding:4px;border-radius:8px;margin-bottom:16px;flex-wrap:wrap;align-items:center;
+}
+.sub-nav button{
+  background:none;border:0;padding:6px 15px;border-radius:6px;cursor:pointer;
+  font-size:12.5px;color:var(--muted);font-weight:500;transition:all .15s ease;
+}
+.sub-nav button:hover{color:var(--ink);background:var(--panel-hover)}
+.sub-nav button.on{
+  background:var(--panel-card);color:var(--accent);font-weight:600;
+  border:1px solid rgba(56,189,248,0.3);box-shadow:0 2px 8px rgba(0,0,0,0.4);
+}
+.sub-nav .sub-desc{
+  margin-left:auto;padding-right:10px;font-size:11.5px;color:var(--muted);
+}
+.sub-panel{display:none}
+.sub-panel.on{display:block}
 
-/* ---------- 参数页 ---------- */
-.rowbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.rowbar .lbl{font-size:12px;color:var(--muted);flex:none}
+/* ---------- 卡片与布局 ---------- */
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+  padding:18px 20px;box-shadow:0 4px 20px -2px rgba(0,0,0,0.5);
+  margin-top:14px;
+}
+.card:first-child{margin-top:0}
+.sec-hd{
+  font-size:13px;font-weight:600;letter-spacing:.02em;color:#fff;margin:0 0 14px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.sec-hd span{font-weight:400;color:var(--muted);font-size:12px}
+
+/* 双栏紧凑排布布局 */
+.layout-2col{
+  display:grid;grid-template-columns:1.15fr 0.85fr;gap:16px;align-items:start;
+}
+@media(max-width:880px){.layout-2col{grid-template-columns:1fr}}
+
+/* ---------- 预设与旋钮滑块 ---------- */
+.rowbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.rowbar .lbl{font-size:12px;font-weight:600;color:var(--muted);flex:none;text-transform:uppercase;letter-spacing:.04em}
 .segs{display:flex;gap:6px;flex-wrap:wrap}
-.pitem{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 12px;
-  font-size:12.5px;cursor:pointer;color:var(--ink);line-height:1.45}
-.pitem:hover{border-color:#c4c4c8}
-.pitem.on{border-color:var(--accent);color:var(--accent);background:#eff4ff;font-weight:600}
+.pitem{
+  background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:6px 14px;
+  font-size:12.5px;cursor:pointer;color:var(--ink-sub);line-height:1.45;transition:all .15s ease;
+}
+.pitem:hover{border-color:var(--line-light);color:#fff;background:var(--panel-hover)}
+.pitem.on{
+  border-color:var(--accent);color:var(--accent);background:rgba(56,189,248,0.12);
+  font-weight:600;box-shadow:0 0 10px rgba(56,189,248,0.15);
+}
 .pitem.cur{cursor:default;color:var(--muted)}
 .pitem.cur:hover{border-color:var(--line)}
 .pitem.cur.on{color:var(--accent)}
-.preset-desc{font-size:12px;color:var(--muted);margin:0 0 16px;min-height:18px}
+.preset-desc{
+  font-size:12px;color:var(--muted);margin:0 0 14px;min-height:18px;line-height:1.6;
+}
 
-.knob{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-  padding:12px 16px 11px;margin-top:10px}
-.row-hd{display:flex;align-items:baseline;gap:8px}
-.row-hd .nm{font-weight:600;font-size:13px}
-.row-hd .val{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
-.row-hd .val b{font-size:15px;color:var(--ink);font-weight:600}
-.rng{width:100%;-webkit-appearance:none;appearance:none;height:4px;border-radius:4px;outline:none;
-  background:linear-gradient(90deg,var(--accent) 0%,var(--accent) var(--p,50%),#e4e4e7 var(--p,50%),#e4e4e7 100%);
-  cursor:pointer;display:block;margin:10px 0 0}
-.rng::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
-  background:var(--panel);border:2px solid var(--accent);cursor:grab;box-shadow:0 0 0 1px var(--panel)}
-.rng::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:var(--panel);
-  border:2px solid var(--accent);cursor:grab}
-.rng::-moz-range-track{height:4px;background:transparent}
-.row-ft{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:7px}
-.eff{font-size:11px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
-.eff b{color:var(--ink);font-weight:600}
+.knob{
+  background:var(--panel-card);border:1px solid var(--line);border-radius:var(--r);
+  padding:14px 18px 13px;margin-top:10px;transition:border-color .2s;
+}
+.knob:hover{border-color:var(--line-light)}
+.row-hd{display:flex;align-items:baseline;gap:10px}
+.row-hd .nm{font-weight:600;font-size:13.5px;color:#fff}
+.row-hd .val{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px}
+.row-hd .val b{font-size:18px;color:var(--accent);font-weight:700}
+.rng{
+  width:100%;-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;outline:none;
+  background:linear-gradient(90deg,var(--accent-btn) 0%,var(--accent) var(--p,50%),#1e293b var(--p,50%),#1e293b 100%);
+  cursor:pointer;display:block;margin:12px 0 0;
+}
+.rng::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+  background:#fff;border:3px solid var(--accent-btn);cursor:grab;
+  box-shadow:0 0 10px rgba(56,189,248,0.6);transition:transform .1s ease;
+}
+.rng::-webkit-slider-thumb:hover{transform:scale(1.15)}
+.rng::-moz-range-thumb{
+  width:16px;height:16px;border-radius:50%;background:#fff;
+  border:3px solid var(--accent-btn);cursor:grab;box-shadow:0 0 10px rgba(56,189,248,0.6);
+}
+.rng::-moz-range-track{height:6px;background:transparent}
+.row-ft{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:8px}
+.eff{
+  font-size:11.5px;color:var(--ink-sub);margin-top:6px;font-variant-numeric:tabular-nums;
+  background:rgba(8,12,20,0.5);padding:4px 8px;border-radius:4px;border:1px solid rgba(255,255,255,0.04);
+}
+.eff b{color:var(--accent);font-weight:600}
 
-/* ---------- 更多设置 ---------- */
-.adv-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-  margin-top:10px;overflow:hidden}
-.adv-hd{width:100%;background:none;border:0;padding:11px 16px;display:flex;align-items:center;
-  gap:10px;cursor:pointer;text-align:left}
-.adv-hd:hover{background:var(--soft)}
+/* ---------- 进阶深度设置 (按模块分类) ---------- */
+.adv-card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+  margin-top:12px;overflow:hidden;transition:border-color .2s;
+}
+.adv-card:hover{border-color:var(--line-light)}
+.adv-hd{
+  width:100%;background:none;border:0;padding:12px 18px;display:flex;align-items:center;
+  gap:12px;cursor:pointer;text-align:left;color:inherit;
+}
+.adv-hd:hover{background:var(--panel-hover)}
 .adv-hd .tt{flex:1;min-width:0}
-.adv-hd .tt b{font-size:12.5px;font-weight:600}
-.adv-hd .tt span{font-size:11.5px;color:var(--muted);margin-left:10px}
-.adv-hd .act{font-size:11.5px;color:var(--muted);flex:none}
-.adv-body{display:none;padding:4px 16px 16px;border-top:1px solid var(--line)}
+.adv-hd .tt b{font-size:13px;font-weight:600;color:#fff}
+.adv-hd .tt span{font-size:12px;color:var(--muted);margin-left:12px}
+.adv-hd .act{font-size:12px;color:var(--muted);flex:none}
+.adv-body{display:none;padding:8px 18px 20px;border-top:1px solid var(--line);background:rgba(8,12,20,0.3)}
 .adv-card.open .adv-body{display:block}
-.adv-sub{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em;
-  margin:14px 0 10px}
-.agrid{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
-@media(max-width:620px){.agrid{grid-template-columns:1fr}}
+.adv-sub{
+  font-size:11.5px;font-weight:600;color:var(--accent);letter-spacing:.05em;text-transform:uppercase;
+  margin:18px 0 12px;border-left:2px solid var(--accent);padding-left:8px;
+}
+.agrid{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}
+@media(max-width:680px){.agrid{grid-template-columns:1fr}}
 .af{min-width:0}
 .af.wide{grid-column:1/-1}
-.af>label{display:block;font-size:12px;margin-bottom:4px}
-.af>label .u{color:var(--muted)}
-.af input[type=text],.af input[type=number],.af select{width:100%;padding:6px 8px;
-  border:1px solid var(--line);border-radius:6px;background:var(--panel);outline:none;font-size:12.5px}
-.af input:focus,.af select:focus{border-color:var(--accent)}
-.af .help{font-size:11px;color:var(--muted);margin-top:3px}
-.af .pair{display:flex;align-items:center;gap:6px}
+.af>label{display:block;font-size:12px;margin-bottom:5px;color:var(--ink-sub);font-weight:500}
+.af>label .u{color:var(--muted);font-weight:400}
+.af input[type=text],.af input[type=number],.af select{
+  width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:6px;
+  background:#090d16;outline:none;font-size:12.5px;color:var(--ink);transition:border-color .15s;
+}
+.af input:focus,.af select:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-glow)}
+.af .help{font-size:11px;color:var(--muted);margin-top:4px;line-height:1.5}
+.af .pair{display:flex;align-items:center;gap:8px}
 .af .pair input{width:100%;min-width:0}
 .af .pair span{color:var(--muted);font-size:12px;flex:none}
-.af .swrow{display:flex;align-items:center;gap:8px}
-.af .swrow span{font-size:12px}
+.af .swrow{display:flex;align-items:center;gap:10px}
+.af .swrow span{font-size:12.5px;color:#fff}
 
-/* ---------- 摄像头 ---------- */
-.cam-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}
-@media(max-width:820px){.cam-grid{grid-template-columns:1fr}}
-.video-wrap{background:#111;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;
-  aspect-ratio:16/9}
+/* ---------- 摄像头监视 ---------- */
+.cam-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+@media(max-width:840px){.cam-grid{grid-template-columns:1fr}}
+.video-wrap{
+  background:#050811;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;
+  aspect-ratio:16/9;position:relative;box-shadow:0 4px 20px rgba(0,0,0,0.6);
+}
 .video-wrap img{width:100%;height:100%;object-fit:contain;display:block}
+.video-wrap::after{
+  content:"LIVE STREAM";position:absolute;top:10px;left:10px;font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:4px;background:rgba(239,68,68,0.85);color:#fff;
+  letter-spacing:.05em;pointer-events:none;
+}
 .scoreline{display:flex;align-items:baseline;gap:8px}
-.scoreline .num{font-size:30px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-.scoreline .of{font-size:12px;color:var(--muted)}
-.scoreline .vd{margin-left:auto;font-size:12.5px;font-weight:600}
-.frameinfo{font-size:11.5px;margin:6px 0 14px;font-variant-numeric:tabular-nums}
-.bars{display:grid;gap:7px}
-.bar-row{display:grid;grid-template-columns:56px 1fr 26px;align-items:center;gap:8px;font-size:11.5px}
-.bar-track{height:4px;background:var(--soft);border-radius:4px;overflow:hidden}
-.bar-fill{height:100%;border-radius:4px;background:var(--accent);transition:width .3s ease}
-.bar-row .v{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
-.advice{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:5px}
-.advice li{font-size:12px;color:#3f3f46;padding-left:10px;border-left:2px solid var(--line)}
-.advice li:first-child{border-left-color:var(--accent)}
+.scoreline .num{font-size:36px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;color:#fff}
+.scoreline .of{font-size:13px;color:var(--muted)}
+.scoreline .vd{margin-left:auto;font-size:13px;font-weight:600;padding:2px 8px;border-radius:4px;background:var(--soft)}
+.frameinfo{font-size:12px;margin:8px 0 16px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.bars{display:grid;gap:8px}
+.bar-row{display:grid;grid-template-columns:56px 1fr 28px;align-items:center;gap:10px;font-size:12px}
+.bar-track{height:5px;background:#1e293b;border-radius:5px;overflow:hidden}
+.bar-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent-btn),var(--accent));transition:width .3s ease}
+.bar-row .v{text-align:right;color:var(--accent);font-variant-numeric:tabular-nums;font-weight:600}
+.advice{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:6px}
+.advice li{
+  font-size:12px;color:var(--ink-sub);padding:5px 10px;background:var(--soft);
+  border-radius:4px;border-left:2px solid var(--accent);
+}
 
-.btn{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;
-  cursor:pointer;font-size:12.5px}
-.btn:hover{border-color:#c4c4c8}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.primary:hover{filter:brightness(1.06)}
-.btn:disabled{opacity:.5;cursor:default}
-.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.btn{
+  background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:7px 14px;
+  cursor:pointer;font-size:12.5px;color:var(--ink);font-weight:500;transition:all .15s ease;
+}
+.btn:hover{border-color:var(--line-light);background:var(--panel-hover);color:#fff}
+.btn.primary{background:var(--accent-btn);border-color:var(--accent-btn);color:#fff}
+.btn.primary:hover{background:#0369a1;filter:brightness(1.1)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 
-/* ---------- 告警 ---------- */
-.note{font-size:11.5px;color:#3f3f46;background:var(--panel);border:1px solid var(--line);
-  border-left:2px solid var(--accent);border-radius:6px;padding:9px 12px;margin-bottom:14px;line-height:1.6}
-.field{margin-bottom:12px}
-.field>label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
-.field input[type=text],.field input[type=number],.field select{width:100%;padding:6px 8px;
-  border:1px solid var(--line);border-radius:6px;background:var(--panel);outline:none;font-size:12.5px}
-.field input:focus,.field select:focus{border-color:var(--accent)}
-.switch-row{display:flex;align-items:center;justify-content:space-between;padding-bottom:12px;
-  margin-bottom:4px;border-bottom:1px solid var(--line)}
-.switch-row b{font-size:12.5px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+/* ---------- 告警中心 ---------- */
+.note{
+  font-size:12px;color:var(--ink-sub);background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.25);
+  border-left:3px solid var(--accent);border-radius:6px;padding:10px 14px;margin-bottom:14px;line-height:1.6;
+}
+.field{margin-bottom:14px}
+.field>label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px;font-weight:500}
+.field input[type=text],.field input[type=number],.field select{
+  width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:6px;
+  background:#090d16;outline:none;font-size:12.5px;color:var(--ink);transition:border-color .15s;
+}
+.field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-glow)}
+.switch-row{
+  display:flex;align-items:center;justify-content:space-between;padding-bottom:14px;
+  margin-bottom:8px;border-bottom:1px solid var(--line);
+}
+.switch-row b{font-size:13.5px;color:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}
 @media(max-width:720px){.grid2{grid-template-columns:1fr}}
-.sec-hd{font-size:12px;font-weight:600;margin:0 0 12px}
-.sec-hd span{font-weight:400;color:var(--muted);margin-left:8px;font-size:11.5px}
 
 /* ---------- 上机自检 ---------- */
-.pf-verdict{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;
-  padding:10px 12px;border-radius:var(--r);border:1px solid transparent;
-  font-size:12.5px;line-height:1.5}
-.pf-verdict b{font-size:13.5px}
-.pf-verdict.ok{background:rgba(21,128,61,.07);border-color:rgba(21,128,61,.25);color:#15803d}
-.pf-verdict.dry{background:rgba(180,83,9,.07);border-color:rgba(180,83,9,.25);color:#b45309}
-.pf-verdict.blocked{background:rgba(220,38,38,.07);border-color:rgba(220,38,38,.3);color:var(--bad)}
-.pflist{margin-top:10px}
-.pfitem{display:grid;grid-template-columns:46px 84px 1fr;gap:8px;align-items:start;
-  padding:5px 2px;border-bottom:1px solid var(--line);font-size:12px;line-height:1.45}
+.pf-verdict{
+  display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
+  padding:12px 14px;border-radius:var(--r);border:1px solid transparent;
+  font-size:13px;line-height:1.5;
+}
+.pf-verdict b{font-size:14px}
+.pf-verdict.ok{background:var(--good-bg);border-color:rgba(16,185,129,0.3);color:var(--good)}
+.pf-verdict.dry{background:var(--warn-bg);border-color:rgba(245,158,11,0.3);color:var(--warn)}
+.pf-verdict.blocked{background:var(--bad-bg);border-color:rgba(239,68,68,0.3);color:var(--bad)}
+.pflist{margin-top:12px}
+.pfitem{
+  display:grid;grid-template-columns:52px 90px 1fr;gap:10px;align-items:start;
+  padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;line-height:1.5;
+}
 .pfitem:last-child{border-bottom:0}
-.pfitem .lv{font-size:11px;text-align:center;border-radius:3px;padding:1px 0;font-weight:500}
-.pfitem .lv.ok{background:rgba(21,128,61,.1);color:#15803d}
-.pfitem .lv.warn{background:rgba(180,83,9,.12);color:#b45309}
-.pfitem .lv.fail{background:rgba(220,38,38,.12);color:var(--bad)}
+.pfitem .lv{font-size:11px;text-align:center;border-radius:3px;padding:2px 0;font-weight:600}
+.pfitem .lv.ok{background:var(--good-bg);color:var(--good)}
+.pfitem .lv.warn{background:var(--warn-bg);color:var(--warn)}
+.pfitem .lv.fail{background:var(--bad-bg);color:var(--bad)}
 .pfitem .lv.skip{background:var(--soft);color:var(--muted)}
-.pfitem .nm{font-weight:500}
-.pfitem .dt{color:var(--muted)}
-.pfitem .hint{grid-column:3;color:#b45309;font-size:11.5px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th{text-align:left;color:var(--muted);font-weight:400;font-size:11px;padding:0 8px 6px 0;
-  border-bottom:1px solid var(--line)}
-td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line)}
-td input[type=text],td input[type=number],td select{width:100%;padding:4px 6px;
-  border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:12px;outline:none}
+.pfitem .nm{font-weight:600;color:#fff}
+.pfitem .dt{color:var(--ink-sub)}
+.pfitem .hint{grid-column:3;color:var(--warn);font-size:11.5px}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{
+  text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;padding:6px 10px 8px 0;
+  border-bottom:1px solid var(--line);text-transform:uppercase;letter-spacing:.03em;
+}
+td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line)}
+td input[type=text],td input[type=number],td select{
+  width:100%;padding:5px 8px;border:1px solid var(--line);border-radius:5px;
+  background:#090d16;font-size:12px;outline:none;color:var(--ink);
+}
 td input:focus,td select:focus{border-color:var(--accent)}
-td.num{width:64px} td.ck{width:28px;text-align:center}
-.rule-del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px;padding:0 4px}
+td.num{width:70px} td.ck{width:32px;text-align:center}
+.rule-del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:15px;padding:0 6px}
 .rule-del:hover{color:var(--bad)}
-.hist{list-style:none;padding:0;margin:0;display:grid;gap:0;max-height:180px;overflow:auto}
-.hist li{padding:7px 0;font-size:12px;border-bottom:1px solid var(--line);display:flex;gap:10px}
-.hist li .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums}
-.hist li .m{margin-left:auto;color:var(--muted);font-size:11px;flex:none}
 
-/* ---------- 进化页 ---------- */
-/* 这里的列表项要竖排（条目 + 原因 + 补法三行），不能沿用 .hist li 的横排 flex。
-   混用会变成"为什么"和"怎么补"挤在同一行右侧，读起来像一串注释。 */
-#page-evolve .hist{max-height:none}
+.hist{list-style:none;padding:0;margin:0;display:grid;gap:0;max-height:220px;overflow:auto}
+.hist li{padding:8px 0;font-size:12px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+.hist li .t{color:var(--muted);flex:none;font-variant-numeric:tabular-nums;font-family:ui-monospace,Consolas,monospace}
+.hist li .m{margin-left:auto;color:var(--muted);font-size:11.5px;flex:none}
 
-/* ---------- 放行度 ---------- */
-/* 这张表的信息密度是刻意做高的：用户要在一屏里回答"是哪一条在卡我"，
-   所以每行必须同时给出 名字 / 当前值 / 最松值 / 它在防什么。 */
-.limgroup{margin-top:13px}
-.limgroup .gh{font-size:11px;color:var(--muted);font-weight:600;margin:0 0 2px}
-.limrow{display:grid;grid-template-columns:1fr 58px 58px;gap:10px;align-items:baseline;
-  padding:6px 0;border-bottom:1px solid var(--line)}
+/* ---------- 放行度表 ---------- */
+.limgroup{margin-top:14px}
+.limgroup .gh{font-size:11.5px;color:var(--accent);font-weight:600;margin:0 0 4px;text-transform:uppercase;letter-spacing:.04em}
+.limrow{
+  display:grid;grid-template-columns:1fr 64px 64px;gap:12px;align-items:baseline;
+  padding:7px 0;border-bottom:1px solid var(--line);
+}
 .limrow:last-child{border-bottom:0}
-.limrow .nm{font-size:12.5px}
+.limrow .nm{font-size:12.5px;font-weight:500;color:#fff}
 .limrow .why{font-size:11px;color:var(--muted);line-height:1.55;margin-top:2px}
-.limrow .now{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;text-align:right}
+.limrow .now{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;text-align:right;color:#fff}
 .limrow .best{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted);text-align:right}
-.limrow.loose .now{color:var(--accent)}
-.limhead{display:grid;grid-template-columns:1fr 58px 58px;gap:10px;font-size:11px;
-  color:var(--muted);padding-bottom:4px;border-bottom:1px solid var(--line)}
+.limrow.loose .now{color:var(--good)}
+.limhead{
+  display:grid;grid-template-columns:1fr 64px 64px;gap:12px;font-size:11px;
+  color:var(--muted);padding-bottom:6px;border-bottom:1px solid var(--line);text-transform:uppercase;font-weight:600;
+}
 .limhead div:not(:first-child){text-align:right}
-.ledger{background:var(--soft);border-radius:6px;padding:10px 12px;margin-bottom:14px}
-.ledger .lh{font-size:12px;font-weight:600;margin-bottom:6px}
-.ledger .lh span{font-weight:400;color:var(--muted);margin-left:8px}
-.ledger .sm{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:6px}
-.ledger .lrow{display:flex;gap:10px;font-size:12px;padding:2px 0}
-.ledger .lrow .c{font-variant-numeric:tabular-nums;font-weight:600;min-width:34px}
-.ledger .lrow .w{color:var(--muted);font-size:11px}
+.ledger{background:var(--panel-card);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:16px}
+.ledger .lh{font-size:12.5px;font-weight:600;margin-bottom:8px;color:#fff}
+.ledger .lh span{font-weight:400;color:var(--muted);margin-left:8px;font-size:11.5px}
+.ledger .sm{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:8px}
+.ledger .lrow{display:flex;gap:12px;font-size:12px;padding:3px 0}
+.ledger .lrow .c{font-variant-numeric:tabular-nums;font-weight:600;min-width:34px;color:var(--accent)}
+.ledger .lrow .w{color:var(--muted);font-size:11.5px}
 .ledger .lrow.hot .c{color:var(--bad)}
-/* 自检结论和放行度联动用的提示条：自检过了还留在保守档，是纯浪费。 */
-.tierhint{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#eff4ff;
-  border:1px solid #cddcff;border-radius:6px;padding:8px 11px;margin-bottom:10px;font-size:12px;
-  color:#1e40af;line-height:1.6}
-.tierhint .btn{margin-left:auto;flex:none}
-.tierhint.warn{background:#fffaf0;border-color:#f0e2c4;color:#7a4b06}
 
-details.limsafe{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
-details.limsafe summary{cursor:pointer;font-size:12px;color:var(--muted);outline:none}
-.saferow{padding:7px 0;border-bottom:1px solid var(--line);font-size:12px}
+.tierhint{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:rgba(56,189,248,0.08);
+  border:1px solid rgba(56,189,248,0.25);border-radius:6px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;
+  color:var(--ink);line-height:1.6;
+}
+.tierhint .btn{margin-left:auto;flex:none}
+.tierhint.warn{background:var(--warn-bg);border-color:rgba(245,158,11,0.3);color:#fbbf24}
+
+details.limsafe{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+details.limsafe summary{cursor:pointer;font-size:12px;color:var(--muted);outline:none;font-weight:500}
+.saferow{padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 .saferow:last-child{border-bottom:0}
-.saferow .sn{font-weight:600;font-size:12.5px}
-.saferow .sw{font-size:11px;color:var(--muted);line-height:1.55;margin-top:2px}
-.saferow .sc{font-size:10.5px;color:#a1a1aa;margin-top:2px;font-family:ui-monospace,Menlo,Consolas,monospace}
-#page-evolve .hist li{display:block;line-height:1.55}
-#page-evolve .hist li .m{float:right;margin-left:10px}
-.badge{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:4px;
-  background:var(--soft);color:var(--muted);margin-right:6px;vertical-align:1px}
-.badge.ok{background:rgba(22,163,74,.12);color:#15803d}
-.badge.warn{background:rgba(180,83,9,.12);color:#b45309}
-.badge.bad{background:rgba(220,38,38,.12);color:var(--bad)}
+.saferow .sn{font-weight:600;font-size:12.5px;color:#fff}
+.saferow .sw{font-size:11.5px;color:var(--ink-sub);line-height:1.55;margin-top:2px}
+.saferow .sc{font-size:11px;color:var(--muted);margin-top:3px;font-family:ui-monospace,Menlo,Consolas,monospace}
+
+.badge{
+  display:inline-block;font-size:10.5px;padding:2px 7px;border-radius:4px;
+  background:var(--soft);color:var(--ink-sub);margin-right:6px;font-weight:500;
+}
+.badge.ok{background:var(--good-bg);color:var(--good);border:1px solid rgba(16,185,129,0.3)}
+.badge.warn{background:var(--warn-bg);color:var(--warn);border:1px solid rgba(245,158,11,0.3)}
+.badge.bad{background:var(--bad-bg);color:var(--bad);border:1px solid rgba(239,68,68,0.3)}
 .sub{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.6}
 .sub.fix{color:var(--accent)}
-#page-evolve code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);
-  border-radius:3px;padding:0 4px;font-size:11.5px}
 
-/* 持续学习的状态条：一行字说明"现在在等什么"，比一个灰按钮有用 */
-.learn{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--line);
-  border-radius:6px;background:var(--soft);font-size:12.5px;margin-bottom:8px}
-.learn .lz{display:flex;align-items:center;gap:7px;flex:1;min-width:0;line-height:1.5}
-.learn .lz b{font-weight:600}
-.pulse{width:7px;height:7px;border-radius:50%;background:#a1a1aa;flex:none}
-.pulse.ok{background:#16a34a}
-.pulse.busy{background:var(--accent);animation:pl 1.5s ease-in-out infinite}
-.pulse.warn{background:#d97706}
-.pulse.bad{background:var(--bad)}
+/* ---------- 持续学习状态条 ---------- */
+.learn{
+  display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);
+  border-radius:6px;background:var(--panel-card);font-size:12.5px;margin-bottom:10px;
+}
+.learn .lz{display:flex;align-items:center;gap:8px;flex:1;min-width:0;line-height:1.5}
+.learn .lz b{font-weight:600;color:#fff}
+.pulse{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}
+.pulse.ok{background:var(--good);box-shadow:0 0 6px var(--good)}
+.pulse.busy{background:var(--accent);box-shadow:0 0 6px var(--accent);animation:pl 1.5s ease-in-out infinite}
+.pulse.warn{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.pulse.bad{background:var(--bad);box-shadow:0 0 6px var(--bad)}
 @keyframes pl{0%,100%{opacity:1}50%{opacity:.25}}
-.pend{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:11.5px;
-  color:var(--muted);line-height:1.8}
-.pend .f{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--panel);
-  border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink)}
+.pend{
+  display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-size:11.5px;
+  color:var(--muted);line-height:1.8;
+}
+.pend .f{
+  font-family:ui-monospace,Menlo,Consolas,monospace;background:#090d16;
+  border:1px solid var(--line);border-radius:4px;padding:0 6px;color:var(--accent);
+}
 .pend .k{color:var(--muted);margin-right:2px}
 
-/* 补一条经验：两句话，两个框，不要求懂 markdown */
-.note-form{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
-.note-form .nf{display:flex;flex-direction:column;gap:4px;flex:1;min-width:200px}
-.note-form .nf span{font-size:11.5px;color:var(--muted)}
-.note-form input{padding:7px 9px;border:1px solid var(--line);border-radius:6px;
-  background:var(--panel);font-size:12.5px;outline:none;color:var(--ink)}
+.note-form{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.note-form .nf{display:flex;flex-direction:column;gap:5px;flex:1;min-width:200px}
+.note-form .nf span{font-size:11.5px;color:var(--muted);font-weight:500}
+.note-form input{
+  padding:8px 10px;border:1px solid var(--line);border-radius:6px;
+  background:#090d16;font-size:12.5px;outline:none;color:var(--ink);
+}
 .note-form input:focus{border-color:var(--accent)}
 
-/* ============ 指令组 ============ */
+/* ---------- 指令调度 ---------- */
 .shout{display:flex;gap:8px;align-items:center}
-.shout input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:7px;
-  background:var(--panel);font-size:14px;outline:none;color:var(--ink)}
-.shout input:focus{border-color:var(--accent);box-shadow:0 0 0 3px #eff4ff}
+.shout input{
+  flex:1;padding:10px 14px;border:1px solid var(--line);border-radius:7px;
+  background:#090d16;font-size:13.5px;outline:none;color:#fff;
+}
+.shout input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-glow)}
 .shout .btn{padding:9px 16px;font-size:13px}
-/* 匹配回执：认出来了就一句"为什么"，认不出来就把候选摆出来 */
-.mres{margin-top:10px;padding:9px 12px;border-radius:6px;font-size:12.5px;
-  border:1px solid var(--line);background:var(--soft);line-height:1.7}
-.mres.ok{border-color:#bbf7d0;background:#f0fdf4}
-.mres.bad{border-color:#fecaca;background:#fef2f2}
-.mres.amb{border-color:#fde68a;background:#fffbeb}
-.mres b{font-weight:600}
-.mres .pick{display:inline-block;margin:3px 6px 0 0;padding:2px 9px;border-radius:5px;
-  border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:12px}
+
+.mres{
+  margin-top:10px;padding:10px 14px;border-radius:6px;font-size:12.5px;
+  border:1px solid var(--line);background:var(--soft);line-height:1.7;color:var(--ink);
+}
+.mres.ok{border-color:rgba(16,185,129,0.4);background:var(--good-bg);color:#a7f3d0}
+.mres.bad{border-color:rgba(239,68,68,0.4);background:var(--bad-bg);color:#fca5a5}
+.mres.amb{border-color:rgba(245,158,11,0.4);background:var(--warn-bg);color:#fde68a}
+.mres b{font-weight:600;color:#fff}
+.mres .pick{
+  display:inline-block;margin:4px 6px 0 0;padding:2px 10px;border-radius:5px;
+  border:1px solid var(--line);background:var(--panel-card);cursor:pointer;font-size:12px;color:var(--ink);
+}
 .mres .pick:hover{border-color:var(--accent);color:var(--accent)}
 
-/* 组卡：名字 + 喊法 + 步骤，一行一组，缺东西的整行标黄 */
-.gcard{border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin-bottom:8px}
+.gcard{border:1px solid var(--line);border-radius:7px;padding:12px 14px;margin-bottom:10px;background:var(--panel-card)}
 .gcard:last-child{margin-bottom:0}
-.gcard .gt{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
-.gcard .gn{font-size:13.5px;font-weight:600}
+.gcard .gt{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.gcard .gn{font-size:14px;font-weight:600;color:#fff}
 .gcard .gsay{font-size:11.5px;color:var(--muted);margin-left:2px}
-.gcard .gsay i{font-style:normal;background:var(--soft);border-radius:4px;
-  padding:1px 5px;margin-right:4px}
-.gcard .gsteps{font-size:12px;color:var(--muted);line-height:1.85}
-.gcard .gsteps em{font-style:normal;color:var(--ink);font-family:ui-monospace,Menlo,Consolas,monospace;
-  font-size:11.5px;margin-right:5px}
-.gcard .ggap{font-size:11.5px;color:var(--bad);margin-top:5px;line-height:1.7}
+.gcard .gsay i{font-style:normal;background:var(--soft);border-radius:4px;padding:1px 6px;margin-right:4px}
+.gcard .gsteps{font-size:12px;color:var(--ink-sub);line-height:1.85}
+.gcard .gsteps em{
+  font-style:normal;color:var(--accent);font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:12px;margin-right:6px;font-weight:600;
+}
+.gcard .ggap{font-size:11.5px;color:var(--bad);margin-top:6px;line-height:1.7}
 .gcard .gact{margin-left:auto;display:flex;gap:6px;flex:none}
-.gcard .gact .btn{padding:3px 10px;font-size:11.5px}
-/* 缺东西的组只是左边一道黄边，不整体变淡 —— 变淡会让人以为"这组不能点"，
-   其实它只是缺一张模板，说一声就能补。 */
-.gcard.dim{border-left:3px solid #f59e0b}
+.gcard .gact .btn{padding:4px 10px;font-size:11.5px}
+.gcard.dim{border-left:3px solid var(--warn)}
 
-/* 世界层摘要：四格，一眼看出"共用的是什么" */
-.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-.wcell{border:1px solid var(--line);border-radius:6px;padding:8px 10px;background:var(--soft)}
-.wcell .wk{font-size:11px;color:var(--muted)}
-.wcell .wv{font-size:12.5px;margin-top:3px;line-height:1.65}
-.wcell .wv span{display:inline-block;background:var(--panel);border:1px solid var(--line);
-  border-radius:4px;padding:0 5px;margin:1px 3px 1px 0;font-size:11.5px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.wcell{border:1px solid var(--line);border-radius:6px;padding:10px 12px;background:var(--soft)}
+.wcell .wk{font-size:11px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.wcell .wv{font-size:12.5px;margin-top:4px;line-height:1.7;color:#fff}
+.wcell .wv span{
+  display:inline-block;background:#090d16;border:1px solid var(--line);
+  border-radius:4px;padding:1px 6px;margin:1px 4px 1px 0;font-size:11.5px;
+}
 
-/* switch */
+/* ---------- 统一 Switch 开关 ---------- */
 .switch{position:relative;display:inline-flex;align-items:center;cursor:pointer;flex:none}
 .switch input{position:absolute;opacity:0;width:0;height:0}
-.switch .track{width:34px;height:19px;background:#d4d4d8;border-radius:19px;transition:.15s;display:block}
-.switch .track:after{content:"";position:absolute;width:15px;height:15px;left:2px;top:2px;
-  background:#fff;border-radius:50%;transition:.15s}
-.switch input:checked+.track{background:var(--accent)}
-.switch input:checked+.track:after{transform:translateX(15px)}
+.switch .track{width:36px;height:20px;background:#334155;border-radius:20px;transition:.15s;display:block}
+.switch .track:after{
+  content:"";position:absolute;width:16px;height:16px;left:2px;top:2px;
+  background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,0.4);
+}
+.switch input:checked+.track{background:var(--good)}
+.switch input:checked+.track:after{transform:translateX(16px)}
 
-/* toast */
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(8px);
-  background:#18181b;color:#fff;padding:8px 14px;border-radius:6px;font-size:12.5px;
-  opacity:0;pointer-events:none;transition:.2s;z-index:50}
+/* ---------- 浮动通知 (Toast) ---------- */
+#toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(12px);
+  background:rgba(15,23,42,0.92);backdrop-filter:blur(10px);color:#fff;padding:9px 18px;border-radius:8px;
+  border:1px solid var(--accent);box-shadow:0 6px 24px rgba(0,0,0,0.7);font-size:13px;
+  opacity:0;pointer-events:none;transition:all .2s cubic-bezier(0.16,1,0.3,1);z-index:90;
+}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-#toast.err{background:var(--bad)}
+#toast.err{background:rgba(239,68,68,0.95);border-color:#b91c1c}
 
-/* ===== 对话页 ===== */
-.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
-.modes button{background:var(--soft);border:1px solid var(--line);border-radius:10px;
-  padding:10px 8px;color:var(--muted);cursor:pointer;text-align:left;line-height:1.35}
-.modes button b{display:block;color:var(--ink);font-size:13px}
-.modes button small{font-size:11px;opacity:.75}
-.modes button.on{border-color:var(--good);box-shadow:0 0 0 1px var(--good) inset;background:#0f2a20}
+/* ---------- 对话与控制 ---------- */
+.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:6px}
+@media(max-width:680px){.modes{grid-template-columns:1fr 1fr}}
+.modes button{
+  background:var(--soft);border:1px solid var(--line);border-radius:8px;
+  padding:12px 10px;color:var(--muted);cursor:pointer;text-align:left;line-height:1.4;transition:all .15s;
+}
+.modes button b{display:block;color:#fff;font-size:13.5px}
+.modes button small{font-size:11.5px;opacity:.8}
+.modes button.on{
+  border-color:var(--good);background:var(--good-bg);color:#a7f3d0;
+  box-shadow:0 0 12px rgba(16,185,129,0.2);
+}
 .modes button.on b{color:var(--good)}
-.chatlog{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;
-  padding:6px 2px}
-.msg{max-width:82%;padding:8px 11px;border-radius:10px;white-space:pre-wrap;
-  font-size:13px;line-height:1.6;word-break:break-word}
-.msg.me{align-self:flex-end;background:#1f3a5f;color:#dbeafe}
-.msg.bot{align-self:flex-start;background:var(--soft);color:var(--ink)}
-.msg.sys{align-self:center;background:none;color:var(--muted);font-size:11.5px;padding:2px}
-.msg .who{display:block;font-size:10.5px;opacity:.6;margin-bottom:2px}
-.pendbox{border:1px solid var(--warn);border-radius:10px;padding:10px;margin-top:8px;
-  background:#2a2210}
-.pendbox .q{font-size:13px;margin-bottom:8px}
-.pendbox .opts{display:flex;flex-wrap:wrap;gap:6px}
-.pendbox pre{margin:8px 0 0;max-height:220px;overflow:auto;font-size:11.5px;
-  background:#111;border-radius:8px;padding:8px;color:#bbb;white-space:pre-wrap}
-.timeline{font-size:11.5px;color:var(--muted);max-height:240px;overflow:auto;
-  font-family:ui-monospace,Consolas,monospace;line-height:1.7}
-.timeline .t{color:#6b7280}
-.timeline .k{color:#93c5fd}
-.pitem{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);
-  font-size:12px}
-/* 体检：正常是"没事"，退化是"它自己退过一版"，两种都要看得见但不刺眼 */
-.notice{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:10px;
-  font-size:12px;line-height:1.6;color:var(--muted);background:#151519}
-.notice.ok{border-color:#2b3a2f;background:#131a15;color:#9fd3a8}
-.notice.bad{border-color:var(--warn);background:#2a2210;color:#f0c987}
-.notice b{color:inherit}
+.chatlog{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:8px 4px}
+.msg{
+  max-width:85%;padding:9px 13px;border-radius:10px;white-space:pre-wrap;
+  font-size:13px;line-height:1.6;word-break:break-word;
+}
+.msg.me{align-self:flex-end;background:#0369a1;color:#f0f9ff}
+.msg.bot{align-self:flex-start;background:var(--soft);color:#fff;border:1px solid var(--line)}
+.msg.sys{align-self:center;background:none;color:var(--muted);font-size:11.5px;padding:3px}
+.msg .who{display:block;font-size:10.5px;opacity:.6;margin-bottom:3px}
+.pendbox{border:1px solid var(--warn);border-radius:8px;padding:12px;margin-top:10px;background:var(--warn-bg)}
+.pendbox .q{font-size:13px;margin-bottom:8px;color:#fff;font-weight:600}
+.pendbox .opts{display:flex;flex-wrap:wrap;gap:8px}
+.pendbox pre{
+  margin:10px 0 0;max-height:220px;overflow:auto;font-size:11.5px;
+  background:#090d16;border-radius:6px;padding:10px;color:#cbd5e1;white-space:pre-wrap;
+  border:1px solid var(--line);
+}
+.timeline{
+  font-size:12px;color:var(--ink-sub);max-height:240px;overflow:auto;
+  font-family:ui-monospace,Consolas,monospace;line-height:1.75;
+}
+.timeline .t{color:var(--muted)}
+.timeline .k{color:var(--accent)}
+.notice{
+  border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-top:12px;
+  font-size:12px;line-height:1.6;color:var(--ink-sub);background:var(--soft);
+}
+.notice.ok{border-color:rgba(16,185,129,0.3);background:var(--good-bg);color:#a7f3d0}
+.notice.bad{border-color:rgba(245,158,11,0.3);background:var(--warn-bg);color:#fde68a}
+.notice b{color:#fff}
 .pitem .id{font-family:ui-monospace,Consolas,monospace;color:var(--muted)}
 .pitem .grow{flex:1}
-/* 关键帧：一行图 + 一句"这是哪一刻"，不占地方但能救命 */
-.framebox{margin:6px 0 10px}
-.framebox img{width:100%;max-width:340px;border-radius:8px;border:1px solid var(--line);
-  cursor:zoom-in;display:block;background:#000}
-.framebox .cap{font-size:11px;color:var(--muted);margin-top:5px}
-/* 经验候选：条数不多，但每条都要能看见"凭什么" */
-.expitem{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px}
-.expitem .hd{display:flex;gap:8px;align-items:center;font-size:12.5px}
-.expitem .when{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.6}
-.expitem .why{font-size:11px;color:var(--warn);margin-top:4px}
-.expitem .rule{font-size:11px;color:var(--good);margin-top:4px}
-.expitem .acts{display:flex;gap:6px;margin-top:8px}
+.framebox{margin:8px 0 12px}
+.framebox img{
+  width:100%;max-width:320px;border-radius:8px;border:1px solid var(--line);
+  cursor:zoom-in;display:block;background:#000;
+}
+.framebox .cap{font-size:11.5px;color:var(--muted);margin-top:6px}
+.expitem{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:10px;background:var(--panel-card)}
+.expitem .hd{display:flex;gap:10px;align-items:center;font-size:13px;color:#fff}
+.expitem .when{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
+.expitem .why{font-size:11.5px;color:var(--warn);margin-top:4px}
+.expitem .rule{font-size:11.5px;color:var(--good);margin-top:4px}
+.expitem .acts{display:flex;gap:8px;margin-top:10px}
 .expitem.promoted{opacity:.65}
-.tag{font-size:10.5px;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--muted)}
-.tag.ok{background:#0f2a20;color:var(--good)}
-.tag.no{background:#2a1414;color:var(--bad)}
+.tag{font-size:10.5px;padding:2px 7px;border-radius:4px;background:var(--soft);color:var(--muted)}
+.tag.ok{background:var(--good-bg);color:var(--good)}
+.tag.no{background:var(--bad-bg);color:var(--bad)}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">autogame</div>
+  <div class="brand">
+    <span>autogame</span>
+    <span class="brand-tag">Studio Console</span>
+  </div>
   <nav id="nav">
-    <button data-page="params" class="on">参数</button>
-    <button data-page="chat">对话</button>
-    <button data-page="camera">摄像头</button>
-    <button data-page="alert">告警</button>
-    <button data-page="cmd">指令</button>
-    <button data-page="evolve">进化</button>
+    <button data-page="params" class="on">核心参数</button>
+    <button data-page="camera">视觉监视</button>
+    <button data-page="alert">告警推送</button>
+    <button data-page="cmd">任务口令</button>
+    <button data-page="chat">交互控制</button>
+    <button data-page="evolve">策略进化</button>
   </nav>
   <div class="spacer"></div>
-  <div class="save-state"><span class="dot" id="dot"></span><span id="saveTxt">已就绪</span></div>
-  <div class="token" id="tokenbar"><input id="token" type="password" placeholder="server token"></div>
+  <div class="sync-pill" id="syncPill" title="改动自动保存并实时下发生效">
+    <span class="dot" id="dot"></span>
+    <span id="saveTxt">实时同步已就绪</span>
+  </div>
+  <div class="token" id="tokenbar"><input id="token" type="password" placeholder="Token 鉴权"></div>
 </header>
 
 <div class="banner" id="banner">
@@ -413,157 +591,121 @@ details.limsafe summary{cursor:pointer;font-size:12px;color:var(--muted);outline
 </div>
 
 <main>
-<!-- ============ 参数 ============ -->
+<!-- ============ 核心参数 (分层嵌套结构) ============ -->
 <section class="page on" id="page-params">
-  <div class="card" id="schemeCard" style="display:none">
-    <div class="sec-hd">操作方案<span id="schemeSrc"></span></div>
-    <div id="schemeDesc" class="muted"></div>
-    <div id="schemeTable" style="margin-top:10px"></div>
-    <div id="schemeNotes" style="margin-top:8px"></div>
-    <p class="hint" style="margin:8px 0 0">
-      这里只列「哪个键是干什么的」和「引擎做不做得到」。什么时候允许按不在方案里 ——
-      拾取永远要过场景门 + A框 + 目标存在三道闸，改键位放宽不了任何一条。
-      <b>未学</b>的能力不会去按（宁可不做），要补跑
-      <code>py -3.12 tools/learn_input.py --profile &lt;id&gt; --ask</code>。
-    </p>
+  <div class="sub-nav" id="paramsSubNav">
+    <button class="on" data-target="sub-params-quick">🎯 常用预设与旋钮</button>
+    <button data-target="sub-params-limits">🛡️ 放行度与安全铁律</button>
+    <button data-target="sub-params-scheme">⌨️ 按键与能力方案</button>
+    <button data-target="sub-params-pf">🔍 硬件通信自检</button>
+    <button data-target="sub-params-adv">⚙️ 进阶系统调优</button>
+    <span class="sub-desc">改动实时生效</span>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">上真机前自检<span id="pfWhen">会去问一次硬件；服务在跑时自动跳过串口探活</span></div>
-    <div id="pfBox" class="muted">还没检查 —— 点下面的按钮跑一次</div>
-    <div style="margin-top:10px">
-      <button class="btn primary" id="pfRun">开始自检</button>
+  <!-- 分层 1：日常高频调参 (最核心，默认展示) -->
+  <div class="sub-panel on" id="sub-params-quick">
+    <div class="card">
+      <div class="sec-hd">挂机策略预设<span>一键套用</span></div>
+      <div class="rowbar">
+        <span class="lbl">预设</span>
+        <div class="segs" id="presetList"></div>
+      </div>
+      <p class="preset-desc" id="presetDesc"></p>
+      <div id="knobs"></div>
     </div>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">放行度<span id="limTierNow"></span></div>
-    <div class="rowbar" style="margin-bottom:4px"><div class="segs" id="tierList"></div></div>
-    <div id="tierHint"></div>
-    <p class="preset-desc" id="tierDesc"></p>
-    <div id="limLedger"></div>
-    <div id="limModes" class="segs" style="margin-bottom:12px"></div>
-    <div id="limTable" class="muted">正在读取…</div>
-    <details class="limsafe">
-      <summary>安全铁律 —— 这几条任何档位都不动</summary>
-      <div id="limSafety" style="margin-top:6px"></div>
-    </details>
-  </div>
-
-  <div class="rowbar">
-    <span class="lbl">预设</span>
-    <div class="segs" id="presetList"></div>
-  </div>
-  <p class="preset-desc" id="presetDesc"></p>
-
-  <div id="knobs"></div>
-  <div id="adv"></div>
-</section>
-
-<!-- ============ 摄像头 ============ -->
-<section class="page" id="page-chat">
-  <div class="card">
-    <div class="sec-hd">它在什么状态<span id="chatModeWhy"></span></div>
-    <div class="modes" id="chatModes">
-      <button data-mode="auto"><b>自动</b><small>按脚本自己跑</small></button>
-      <button data-mode="coop" class="on"><b>协作</b><small>边跑边听你说</small></button>
-      <button data-mode="observe"><b>观察</b><small>照常判断，不动手</small></button>
-      <button data-mode="paused"><b>暂停</b><small>停下来，还能聊</small></button>
+  <!-- 分层 2：放行度与限制 -->
+  <div class="sub-panel" id="sub-params-limits">
+    <div class="card">
+      <div class="sec-hd">行为放行度<span id="limTierNow"></span></div>
+      <div class="rowbar" style="margin-bottom:6px"><div class="segs" id="tierList"></div></div>
+      <div id="tierHint"></div>
+      <p class="preset-desc" id="tierDesc"></p>
+      <div id="limLedger"></div>
+      <div id="limModes" class="segs" style="margin-bottom:12px"></div>
+      <div id="limTable" class="muted">正在读取…</div>
+      <details class="limsafe">
+        <summary>安全铁律 —— 这几条任何档位都不动</summary>
+        <div id="limSafety" style="margin-top:8px"></div>
+      </details>
     </div>
-    <p class="hint" style="margin:10px 0 0">
-      观察和暂停都不发动作，区别是观察还会留下"当时想做什么"的记录。
-      这四个按钮和你说「先停下」走的是同一个开关 —— 不经过任何模型。
-    </p>
-    <div id="chatHealth" class="notice" style="display:none"></div>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">说一句<span id="chatMeta"></span></div>
-    <div id="chatLog" class="chatlog"></div>
-    <div id="chatPending" class="pendbox" style="display:none"></div>
-    <div class="shout" style="margin-top:10px">
-      <button class="btn" id="chatMic" title="点一下开始说，说完再点一下">说话</button>
-      <input id="chatText" placeholder="先停下 / 刚才为什么没捡那个 / 遇到没血就先撤" autocomplete="off" spellcheck="false">
-      <button class="btn primary" id="chatSend">说</button>
+  <!-- 分层 3：按键与能力方案 -->
+  <div class="sub-panel" id="sub-params-scheme">
+    <div class="card" id="schemeCard">
+      <div class="sec-hd">操作方案矩阵<span id="schemeSrc"></span></div>
+      <div id="schemeDesc" class="muted"></div>
+      <div id="schemeTable" style="margin-top:10px"></div>
+      <div id="schemeNotes" style="margin-top:8px"></div>
     </div>
-    <div class="hint" id="chatVoiceHint" style="margin:8px 0 0"></div>
-    <p class="hint" style="margin:8px 0 0">
-      短句里的「停 / 暂停十分钟 / 继续 / 只看不操作」不等模型，立刻生效。
-      其余的话会连着最近一分钟的现场一起问模型 —— 它答不上来说"记录里没有"，不会编。
-    </p>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">最近一分钟<span id="chatRecentN"></span></div>
-    <div id="chatFrame" class="framebox" style="display:none"></div>
-    <div id="chatRecent" class="timeline"><div class="muted">读取中…</div></div>
+  <!-- 分层 4：硬件通信自检 -->
+  <div class="sub-panel" id="sub-params-pf">
+    <div class="card">
+      <div class="sec-hd">上真机前自检<span id="pfWhen">服务运行时自动跳过串口独占探活</span></div>
+      <div id="pfBox" class="muted">还没检查 —— 点下方按钮开始硬件与通信自检</div>
+      <div style="margin-top:12px">
+        <button class="btn primary" id="pfRun">开始自检</button>
+      </div>
+    </div>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">攒下来的经验<span id="chatExpN"></span></div>
-    <div id="chatExp"><div class="muted">读取中…</div></div>
-    <p class="hint" style="margin:10px 0 0">
-      体检发现的问题先记成候选，不直接改手册 —— 同一类要复现够了（至少两次、
-      且隔开一段时间）才算规律。够格的点「记进手册」才写，写坏了能在下面退回去。
-      只出现一次的，多半是网络抖了一下。
-    </p>
-  </div>
-
-  <div class="card">
-    <div class="sec-hd">改过的规则<span id="chatPatchN"></span></div>
-    <div id="chatPatches"><div class="muted">还没改过东西</div></div>
-    <p class="hint" style="margin:10px 0 0">
-      每一次改动都留了原件，说「撤销」就能退回去。代码永远不走这条路 ——
-      换代码是整包升级，不是对话。
-    </p>
+  <!-- 分层 5：深度进阶调优 -->
+  <div class="sub-panel" id="sub-params-adv">
+    <div id="adv"></div>
   </div>
 </section>
 
+<!-- ============ 视觉监视 (双栏紧凑排布) ============ -->
 <section class="page" id="page-camera">
-  <div class="cam-grid">
-    <div class="video-wrap"><img id="stream" alt="实时画面"></div>
-    <div>
-      <div class="scoreline">
-        <span class="num" id="overall">0</span><span class="of">/100</span>
-        <span class="vd" id="verdict">读取中…</span>
-      </div>
-      <div class="frameinfo muted" id="frameInfo">—</div>
-      <div class="bars">
-        <div class="bar-row"><span>场景门</span><div class="bar-track"><div class="bar-fill" id="b-gate"></div></div><span class="v" id="v-gate">0</span></div>
-        <div class="bar-row"><span>A框</span><div class="bar-track"><div class="bar-fill" id="b-aframe"></div></div><span class="v" id="v-aframe">0</span></div>
-        <div class="bar-row"><span>清晰度</span><div class="bar-track"><div class="bar-fill" id="b-sharpness"></div></div><span class="v" id="v-sharpness">0</span></div>
-        <div class="bar-row"><span>亮度</span><div class="bar-track"><div class="bar-fill" id="b-brightness"></div></div><span class="v" id="v-brightness">0</span></div>
-        <div class="bar-row"><span>光柱</span><div class="bar-track"><div class="bar-fill" id="b-pillar"></div></div><span class="v" id="v-pillar">0</span></div>
-      </div>
-      <ul class="advice" id="advice"><li>读取中…</li></ul>
-      <div class="btn-row">
-        <button class="btn primary" id="hsvBtn">采样颜色</button>
-        <button class="btn" id="calibBtn">刷新分数</button>
+  <div class="card">
+    <div class="cam-grid">
+      <div class="video-wrap"><img id="stream" alt="实时画面"></div>
+      <div>
+        <div class="scoreline">
+          <span class="num" id="overall">0</span><span class="of">/100</span>
+          <span class="vd" id="verdict">读取中…</span>
+        </div>
+        <div class="frameinfo muted" id="frameInfo">—</div>
+        <div class="bars">
+          <div class="bar-row"><span>场景门</span><div class="bar-track"><div class="bar-fill" id="b-gate"></div></div><span class="v" id="v-gate">0</span></div>
+          <div class="bar-row"><span>A框</span><div class="bar-track"><div class="bar-fill" id="b-aframe"></div></div><span class="v" id="v-aframe">0</span></div>
+          <div class="bar-row"><span>清晰度</span><div class="bar-track"><div class="bar-fill" id="b-sharpness"></div></div><span class="v" id="v-sharpness">0</span></div>
+          <div class="bar-row"><span>亮度</span><div class="bar-track"><div class="bar-fill" id="b-brightness"></div></div><span class="v" id="v-brightness">0</span></div>
+          <div class="bar-row"><span>光柱</span><div class="bar-track"><div class="bar-fill" id="b-pillar"></div></div><span class="v" id="v-pillar">0</span></div>
+        </div>
+        <ul class="advice" id="advice"><li>读取中…</li></ul>
+        <div class="btn-row">
+          <button class="btn primary" id="hsvBtn">采样颜色</button>
+          <button class="btn" id="calibBtn">刷新分数</button>
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ============ 告警 ============ -->
+<!-- ============ 告警推送 ============ -->
 <section class="page" id="page-alert">
   <div class="note">
-    <b>AI 识别触发：</b>游戏内识别到「需要人工判断 / 有目标却长时间没捡到 / 盲按违规」时推送给你，
-    对应下面规则里的 <span class="mono">manual_needed · no_pick_with_targets_s · blind_taps</span>，保持开启即可。
+    <b>AI 智能告警：</b>当检测到需要人工干预、有目标长期未拾取或操作异常时即时推送到通知渠道，参数修改即时自动保存。
   </div>
 
   <div class="card">
     <div class="switch-row">
-      <div><b>启用告警</b> <span class="muted" style="font-size:11.5px">关闭后所有规则与渠道都不工作</span></div>
+      <div><b>全局启用告警</b> <span class="muted" style="font-size:12px">（关闭后停止所有规则与渠道推送）</span></div>
       <label class="switch"><input type="checkbox" id="n_enabled"><span class="track"></span></label>
     </div>
-    <div class="grid2" style="margin-top:12px">
-      <div class="field"><label>Webhook 地址</label><input type="text" id="n_webhook" placeholder="留空=不用"></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="field"><label>Webhook 地址</label><input type="text" id="n_webhook" placeholder="留空则不使用"></div>
       <div class="field"><label>Webhook 格式</label><select id="n_format">
         <option value="generic">通用 JSON</option><option value="wecom">企业微信</option>
         <option value="dingtalk">钉钉</option><option value="slack">Slack</option><option value="bark">Bark</option></select></div>
-      <div class="field"><label>Bark Key（iOS）</label><input type="text" id="n_bark" placeholder="留空=不用"></div>
+      <div class="field"><label>Bark Key（iOS）</label><input type="text" id="n_bark" placeholder="留空则不使用"></div>
       <div class="field"><label>Bark 服务器</label><input type="text" id="n_barkserver" placeholder="https://api.day.app"></div>
-      <div class="field"><label>邮件 SMTP 主机</label><input type="text" id="n_smtp" placeholder="留空=不用邮件"></div>
+      <div class="field"><label>邮件 SMTP 主机</label><input type="text" id="n_smtp" placeholder="留空则不使用邮件"></div>
       <div class="field"><label>邮件端口</label><input type="number" id="n_port" value="465"></div>
       <div class="field"><label>发件账号</label><input type="text" id="n_user"></div>
       <div class="field"><label>密码环境变量名</label><input type="text" id="n_passenv" placeholder="AUTOGAME_SMTP_PASS"></div>
@@ -575,8 +717,8 @@ details.limsafe summary{cursor:pointer;font-size:12px;color:var(--muted);outline
   </div>
 
   <div class="card">
-    <div class="sec-hd">触发规则<span>指标达到阈值提醒一次；勾「重复」则每次都提醒</span></div>
-    <table><thead><tr><th class="ck"></th><th style="width:130px">名称</th><th>识别指标</th>
+    <div class="sec-hd">触发规则<span>达到阈值触发推送，勾选「重复」则每次均提醒</span></div>
+    <table><thead><tr><th class="ck"></th><th style="width:140px">名称</th><th>识别指标</th>
       <th class="num">阈值</th><th style="width:40px">重复</th><th></th></tr></thead>
       <tbody id="rules"></tbody></table>
     <div class="btn-row">
@@ -587,128 +729,155 @@ details.limsafe summary{cursor:pointer;font-size:12px;color:var(--muted);outline
   </div>
 
   <div class="card">
-    <div class="sec-hd">最近告警</div>
+    <div class="sec-hd">告警推送日志</div>
     <ul class="hist" id="hist"><li class="muted">暂无记录</li></ul>
   </div>
 </section>
 
-<!-- ============ 指令组 ============ -->
-<!-- 这一页回答"我教会它的任务，怎么用一句话叫出来"。
-     核心不是按钮多好看，而是：喊完之后它认得出是哪一组、为什么认出来、
-     缺什么就跑不了。认不出比认错好 —— 所以宁可列候选也不猜。 -->
+<!-- ============ 任务口令 (双栏排布) ============ -->
 <section class="page" id="page-cmd">
   <div class="card">
-    <div class="sec-hd">喊一句<span id="cmdState"></span></div>
+    <div class="sec-hd">口令任务调度<span id="cmdState"></span></div>
     <div class="shout">
-      <input id="cmdText" placeholder="刷k7" autocomplete="off" spellcheck="false">
-      <button class="btn" id="cmdTry" title="只试匹配，不动手">只听</button>
-      <button class="btn primary" id="cmdRun">开始</button>
-      <button class="btn" id="cmdStop" title="停下手里的任务，把控制权交回自由模式">停</button>
+      <input id="cmdText" placeholder="输入口令，例如: 刷k7" autocomplete="off" spellcheck="false">
+      <button class="btn" id="cmdTry" title="测试匹配，不执行动作">测试匹配</button>
+      <button class="btn primary" id="cmdRun">立即执行</button>
+      <button class="btn" id="cmdStop" title="紧急停止当前任务">紧急停止</button>
     </div>
     <div id="cmdMatch"></div>
     <div id="cmdNow" style="display:none"></div>
-    <p class="hint" style="margin:10px 0 0">
-      认得出的直接跑；分不清就把候选摆出来让你选，认不出就什么都不做。
-      猜错一次不是多点一下，是好几分钟的错误操作。
-    </p>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">会的任务<span id="cmdCount"></span></div>
-    <div id="cmdGroups"><div class="muted">读取中…</div></div>
-    <p class="hint" style="margin:10px 0 0">
-      每个组只写「先点什么、什么时候算打完、再来一局」；怎么走位、怎么捡、怎么脱困
-      全由引擎负责 —— 所以加一组不会影响别的组，也不会把别组的本事弄丢。
-    </p>
-  </div>
-
-  <div class="card">
-    <div class="sec-hd">它认识的世界<span>所有组共用这一份</span></div>
-    <div id="cmdWorld"></div>
-    <p class="hint" style="margin:10px 0 0">
-      术语、界面、物体、键位、禁忌只有这一份。新教一组只能往这里添，不会另起一套 ——
-      这就是"进了另一组也不会把上一组忘了"的原因：忘不忘取决于认识存在哪，
-      不存在组里就忘不掉。
-    </p>
-  </div>
-
-  <div class="card" id="cmdIssuesCard" style="display:none">
-    <div class="sec-hd">要你定一下</div>
-    <div id="cmdIssues"></div>
+  <div class="layout-2col">
+    <div class="card">
+      <div class="sec-hd">预置任务组<span id="cmdCount"></span></div>
+      <div id="cmdGroups"><div class="muted">读取中…</div></div>
+    </div>
+    <div>
+      <div class="card">
+        <div class="sec-hd">世界共享认知库<span>所有任务组共用</span></div>
+        <div id="cmdWorld"></div>
+      </div>
+      <div class="card" id="cmdIssuesCard" style="display:none">
+        <div class="sec-hd">待确认冲突</div>
+        <div id="cmdIssues"></div>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- ============ 进化 ============ -->
+<!-- ============ 交互控制 ============ -->
+<section class="page" id="page-chat">
+  <div class="card">
+    <div class="sec-hd">运行模式<span id="chatModeWhy"></span></div>
+    <div class="modes" id="chatModes">
+      <button data-mode="auto"><b>自动</b><small>自主运行任务</small></button>
+      <button data-mode="coop" class="on"><b>协作</b><small>边跑边听指挥</small></button>
+      <button data-mode="observe"><b>观察</b><small>只判定，不动手</small></button>
+      <button data-mode="paused"><b>暂停</b><small>紧急停机保持通讯</small></button>
+    </div>
+    <div id="chatHealth" class="notice" style="display:none"></div>
+  </div>
+
+  <div class="layout-2col">
+    <div class="card">
+      <div class="sec-hd">即时交互<span id="chatMeta"></span></div>
+      <div id="chatLog" class="chatlog"></div>
+      <div id="chatPending" class="pendbox" style="display:none"></div>
+      <div class="shout" style="margin-top:12px">
+        <button class="btn" id="chatMic" title="点一下开始，说完再点一下">语音</button>
+        <input id="chatText" placeholder="先停下 / 刚才为什么没捡 / 遇到没血就先撤" autocomplete="off" spellcheck="false">
+        <button class="btn primary" id="chatSend">发送</button>
+      </div>
+      <div class="sub" id="chatVoiceHint" style="margin:8px 0 0"></div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="sec-hd">现场时序回溯<span id="chatRecentN"></span></div>
+        <div id="chatFrame" class="framebox" style="display:none"></div>
+        <div id="chatRecent" class="timeline"><div class="muted">读取中…</div></div>
+      </div>
+      <div class="card">
+        <div class="sec-hd">沉淀经验候选<span id="chatExpN"></span></div>
+        <div id="chatExp"><div class="muted">读取中…</div></div>
+      </div>
+      <div class="card">
+        <div class="sec-hd">变更历史<span id="chatPatchN"></span></div>
+        <div id="chatPatches"><div class="muted">暂无修改记录</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 策略进化 (嵌套分层结构) ============ -->
 <section class="page" id="page-evolve">
-  <div class="card">
-    <div class="sec-hd">当前这一代<span id="evAutoHint"></span></div>
-    <div class="rowbar" style="margin-bottom:8px">
-      <span class="lbl" id="evGen">—</span>
-      <div style="flex:1"></div>
-      <button class="btn" id="evRefresh">刷新</button>
-      <button class="btn" id="evRollback" title="设备上没有 git，学坏了就靠这个回到上一版">退回上一代</button>
-      <button class="btn primary" id="evRun">现在学</button>
-    </div>
-
-    <!-- 持续学习：材料一直会长，所以不是"点一次学一遍"，而是盯着材料自己学 -->
-    <div class="learn" id="evLearner">
-      <div class="lz"><span class="pulse" id="evPulse"></span><span id="evLearnTxt">读取中…</span></div>
-      <label class="switch" title="材料变了就自己学。关掉之后只在点「现在学」时动">
-        <input type="checkbox" id="evAuto"><span class="track"></span></label>
-    </div>
-    <div id="evPending"></div>
-    <p class="hint" style="margin:8px 0 10px">
-      你不用记得点：往手册里补一句、往 refs 里丢张图，安静几十秒它就自己学一遍，
-      过回归才换到新的一代。机器人正在跑的时候不学 —— 不在它手里换配方。
-      不通过就停在原地，并告诉你哪一条退化了；同一份材料不会反复重试，改了才会再试。
-    </p>
-    <div id="evNeeds"></div>
+  <div class="sub-nav" id="evolveSubNav">
+    <button class="on" data-target="sub-ev-status">🧬 代际状态与训练</button>
+    <button data-target="sub-ev-notes">✍️ 人工经验补录</button>
+    <button data-target="sub-ev-engine">📦 演进历史与底层引擎</button>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">补一条经验<span>想到就写，不用等</span></div>
-    <p class="hint" style="margin:0 0 10px">
-      玩的时候想到的，直接写两句话。写进手册之后不用再点「现在学」——
-      材料一变，上面那条自己会学一遍，过回归才生效。
-    </p>
-    <div class="note-form">
-      <label class="nf">
-        <span>什么时候用得上</span>
-        <input id="evNoteWhen" placeholder="例：拾取时提示背包已满">
-      </label>
-      <label class="nf">
-        <span>该怎么做</span>
-        <input id="evNoteTodo" placeholder="例：先回城清包，别继续点拾取">
-      </label>
-      <button class="btn primary" id="evNoteSave">记下来</button>
+  <div class="sub-panel on" id="sub-ev-status">
+    <div class="card">
+      <div class="sec-hd">当前策略代际<span id="evAutoHint"></span></div>
+      <div class="rowbar" style="margin-bottom:8px">
+        <span class="lbl" id="evGen">—</span>
+        <div style="flex:1"></div>
+        <button class="btn" id="evRefresh">刷新</button>
+        <button class="btn" id="evRollback" title="快速回滚至上一代策略">退回上一代</button>
+        <button class="btn primary" id="evRun">立即学习</button>
+      </div>
+
+      <div class="learn" id="evLearner">
+        <div class="lz"><span class="pulse" id="evPulse"></span><span id="evLearnTxt">读取中…</span></div>
+        <label class="switch" title="材料变更时自动学习">
+          <input type="checkbox" id="evAuto"><span class="track"></span></label>
+      </div>
+      <div id="evPending"></div>
+      <div id="evNeeds"></div>
     </div>
-    <div id="evNoteHint"></div>
   </div>
 
-  <div class="card">
-    <div class="sec-hd">它认为还缺什么</div>
-    <ul class="hist" id="evWanted"><li class="muted">暂无信号（说明还没跑够，或日志里没有异常）</li></ul>
-  </div>
-
-  <div class="card">
-    <div class="sec-hd">代数记录</div>
-    <ul class="hist" id="evGens"><li class="muted">还没有任何一代</li></ul>
-  </div>
-
-  <div class="card">
-    <div class="sec-hd">引擎</div>
-    <div class="rowbar" style="margin-bottom:10px">
-      <span class="lbl" id="upVer">—</span>
-      <div style="flex:1"></div>
-      <button class="btn" id="upRefresh">刷新</button>
-      <button class="btn" id="upRollback" title="换回上一版引擎。和上面「退回上一代」是两件事：那个退配方，这个退代码">退回上一版</button>
+  <div class="sub-panel" id="sub-ev-notes">
+    <div class="card">
+      <div class="sec-hd">人工经验补录<span>即时沉淀至知识库</span></div>
+      <div class="note-form">
+        <label class="nf">
+          <span>触发场景 / 条件</span>
+          <input id="evNoteWhen" placeholder="例：拾取时提示背包已满">
+        </label>
+        <label class="nf">
+          <span>执行动作 / 应对</span>
+          <input id="evNoteTodo" placeholder="例：先回城清包，别继续点拾取">
+        </label>
+        <button class="btn primary" id="evNoteSave">保存经验</button>
+      </div>
+      <div id="evNoteHint"></div>
     </div>
-    <p class="hint" style="margin:0 0 8px">
-      上面是<b>配方</b>（规则/模板，设备自己学出来的），这里是<b>引擎</b>（代码）。
-      引擎不能在设备上改：新包先在真实数据上自检，过了才切过去，没过就留在原地。
-      装新包要在命令行做（要 sudo 和重启服务），所以这里只负责「看」和「退」。
-    </p>
-    <div id="upDetail"></div>
+  </div>
+
+  <div class="sub-panel" id="sub-ev-engine">
+    <div class="layout-2col">
+      <div class="card">
+        <div class="sec-hd">代际演进历史</div>
+        <ul class="hist" id="evGens"><li class="muted">暂无历史记录</li></ul>
+        <div style="margin-top:14px">
+          <div class="sec-hd">待补充信号</div>
+          <ul class="hist" id="evWanted"><li class="muted">暂无信号</li></ul>
+        </div>
+      </div>
+      <div class="card">
+        <div class="sec-hd">底层执行引擎</div>
+        <div class="rowbar" style="margin-bottom:10px">
+          <span class="lbl" id="upVer">—</span>
+          <div style="flex:1"></div>
+          <button class="btn" id="upRefresh">刷新</button>
+          <button class="btn" id="upRollback" title="回退至上一版本代码">退回上一版</button>
+        </div>
+        <div id="upDetail"></div>
+      </div>
+    </div>
   </div>
 </section>
 </main>
@@ -725,16 +894,12 @@ let CFG=null;
 
 function token(){return ($("token")&&$("token").value.trim())||localStorage.getItem("ag_token")||"";}
 
-/* 没连到后端时（本地文件 / 静态预览打开），明确提示而不是笼统报错。
-   注意：地址一律从 location 推导，绝不写死 127.0.0.1 —— 部署到 RK3566 之类的小主机后，
-   用户是从自己电脑用设备 IP 访问的，写死本机地址会指错地方。 */
 let NO_BACKEND=false;
 const DEFAULT_PORT=8765;
 
 function isLoopback(h){
   return !h || h==="127.0.0.1" || h==="localhost" || h==="::1" || h==="0.0.0.0";
 }
-/* 猜一个能用的访问地址：能从当前地址推导就只换端口，否则留占位符让用户填 IP */
 function suggestAddr(){
   if(location.protocol==="file:" || isLoopback(location.hostname)){
     return "http://<设备IP>:"+DEFAULT_PORT+"/settings";
@@ -755,15 +920,12 @@ function offBackend(){
   const placeholder=sug.indexOf("<设备IP>")>=0;
 
   $("bannerText").innerHTML=
-    "<b>这个地址连不上 autogame 服务。</b>"+why+
-    " 配置读写要打到服务本身，请改用 <code>"+
+    "<b>无法连接到 autogame 服务。</b>"+why+
+    " 请改用 <code>"+
       sug.replace(/[<>]/g,c=>c==="<"?"&lt;":"&gt;")+"</code>"+
-    (placeholder
-      ? "（把 <code>&lt;设备IP&gt;</code> 换成跑服务那台机器——比如 RK3566——的局域网 IP）"
-      : "")+
-    "，端口见 <code>config.yaml</code> 的 <code>server.port</code>。";
+    (placeholder ? "（替换为服务端设备的实际局域网 IP）" : "")+
+    "，端口默认为 <code>8765</code>。";
 
-  // 地址框：能从当前地址推导就预填主机名，让用户点一下就过去
   const box=$("goAddr");
   if(box && !box.value){
     box.value = (location.protocol==="file:" || isLoopback(location.hostname))
@@ -773,7 +935,7 @@ function offBackend(){
 }
 function openAddr(){
   let a=($("goAddr").value||"").trim();
-  if(!a) return toast("先填设备地址，例如 192.168.1.50:"+DEFAULT_PORT, true);
+  if(!a) return toast("请先输入设备地址，例如 192.168.1.50:"+DEFAULT_PORT, true);
   a=a.replace(/^[a-z]+:\/\//i,"").replace(/\/+$/,"").replace(/\/settings$/i,"");
   if(!/:\d+$/.test(a)) a+=":"+DEFAULT_PORT;
   location.href="http://"+a+"/settings";
@@ -790,7 +952,7 @@ function api(path,opt){
     const isJson=ct.indexOf("json")>=0;
     if(r.status===401){
       $("tokenbar").classList.add("on");
-      throw new Error("需要 token：请在右上角输入框填入 server token");
+      throw new Error("需要 Token：请在右上角输入框填入 server token");
     }
     if(!r.ok){
       if(isJson) return r.json().catch(()=>({})).then(j=>{throw new Error(j.detail||("HTTP "+r.status));});
@@ -813,7 +975,8 @@ function toast(msg,err){
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),2400);
 }
 function saveState(kind,msg){
-  $("dot").className="dot"+(kind?" "+kind:""); $("saveTxt").textContent=msg;
+  $("dot").className="dot"+(kind?" "+kind:" ok");
+  $("saveTxt").textContent=msg;
 }
 function getPath(obj,path){return path.split(".").reduce((o,k)=>(o==null?undefined:o[k]),obj);}
 function unflatten(flat){
@@ -824,41 +987,44 @@ function unflatten(flat){
   }
   return root;
 }
-function deepMerge(base,extra){const o=Object.assign({},base||{});
-  for(const k in (extra||{})){if(extra[k]&&typeof extra[k]==="object"&&!Array.isArray(extra[k])&&o[k]&&typeof o[k]==="object")o[k]=deepMerge(o[k],extra[k]);else o[k]=extra[k];}
-  return o;}
+function deepMerge(base,extra){
+  const o=Object.assign({},base||{});
+  for(const k in (extra||{})){
+    if(extra[k]&&typeof extra[k]==="object"&&!Array.isArray(extra[k])&&o[k]&&typeof o[k]==="object")
+      o[k]=deepMerge(o[k],extra[k]);
+    else o[k]=extra[k];
+  }
+  return o;
+}
 const eq=(a,b)=>(typeof a==="number"&&typeof b==="number")?Math.abs(a-b)<1e-6:JSON.stringify(a)===JSON.stringify(b);
 const r3=x=>Math.round(x*1000)/1000;
 
-/* ============ 0–10 滑块 <-> 真实参数 ============ */
-/* 正向：v>=5 走 hi，v<5 走 lo，以 mid(5档) 为锚点分段线性。
-   反解必须按「hi/lo 相对 mid 的方向」分支，不能只看数值比 mid 大还是小 ——
-   有的参数越大档位越高（如动作间隔 120ms = 10 档），方向和直觉相反。 */
+/* ============ 0–10 旋钮滑块映射 ============ */
 function seg(v,mid,hi,lo){ return v>=5 ? mid+(hi-mid)*(v-5)/5 : mid+(lo-mid)*(5-v)/5; }
 function segInv(val,mid,hi,lo){
   if(Math.abs(val-mid)<1e-9) return 5;
   const d=val-mid;
-  if(hi-mid && d*(hi-mid)>0) return 5+d*5/(hi-mid);   // 来自 v>5 分支
-  if(lo-mid) return 5-d*5/(lo-mid);                   // 来自 v<5 分支
+  if(hi-mid && d*(hi-mid)>0) return 5+d*5/(hi-mid);
+  if(lo-mid) return 5-d*5/(lo-mid);
   return 5;
 }
 
 const KNOBS=[
-  {key:"detect", title:"识别灵敏度", lo:"只认很确定", hi:"宁可多认",
-   hint:"越高越容易把疑似掉落当成目标",
+  {key:"detect", title:"识别灵敏度", lo:"高确信", hi:"高检出",
+   hint:"数值越高目标检出越激进",
    spec:{
      "vision.pillar_min_area":{mid:40,hi:15,lo:90,int:true},
      "vision.scene_gate.threshold":{mid:0.60,hi:0.48,lo:0.80},
      "vision.aframe.template_threshold":{mid:0.72,hi:0.60,lo:0.88},
    }},
-  {key:"speed", title:"执行速度", lo:"最快", hi:"最稳",
-   hint:"越往右动作越从容",
+  {key:"speed", title:"执行速度", lo:"极速", hi:"稳妥",
+   hint:"向右动作更平滑",
    spec:{
      "executor.max_actions_per_sec":{mid:20,hi:5,lo:45,int:true},
      "executor.min_action_interval_ms":{mid:25,hi:120,lo:0,int:true},
    }},
-  {key:"safety", title:"安全兜底", lo:"少干预", hi:"立刻停",
-   hint:"越往右异常时越快自动停机",
+  {key:"safety", title:"安全兜底", lo:"低干预", hi:"即刻停",
+   hint:"异常情况下自动停机灵敏度",
    spec:{
      "watchdog.no_frame_stop_s":{mid:30,hi:10,lo:90},
      "watchdog.no_game_stop_s":{mid:45,hi:12,lo:150},
@@ -892,20 +1058,20 @@ function knobSummary(k,cfg){
             `场景门 <b>${r3(getPath(cfg,"vision.scene_gate.threshold"))}</b>`,
             `A框匹配 <b>${r3(getPath(cfg,"vision.aframe.template_threshold"))}</b>`];
   if(k.key==="speed")
-    return [`每秒最多 <b>${getPath(cfg,"executor.max_actions_per_sec")}</b> 次`,
+    return [`频次上限 <b>${getPath(cfg,"executor.max_actions_per_sec")}</b> 次/秒`,
             `动作间隔 <b>${getPath(cfg,"executor.min_action_interval_ms")}</b> ms`];
-  return [`无画面 <b>${r3(getPath(cfg,"watchdog.no_frame_stop_s"))}</b>s 停机`,
-          `离开游戏 <b>${r3(getPath(cfg,"watchdog.no_game_stop_s"))}</b>s 停机`,
-          `自动停机 <b>${getPath(cfg,"watchdog.auto_stop")?"开":"关"}</b>`];
+  return [`无画面停机 <b>${r3(getPath(cfg,"watchdog.no_frame_stop_s"))}</b>s`,
+          `离开游戏停机 <b>${r3(getPath(cfg,"watchdog.no_game_stop_s"))}</b>s`,
+          `看门狗 <b>${getPath(cfg,"watchdog.auto_stop")?"已启用":"未启用"}</b>`];
 }
 
 const PRESETS=[
   {key:"free", name:"放飞自我", v:1,
-   desc:"识别最宽松、动作最快、几乎不自动停机。做得最多，误检和乱操作风险也最高。"},
+   desc:"识别最宽松、动作最快、极少自动停机。产出效率最高，适合受控环境。"},
   {key:"stable", name:"稳定运行", v:5,
-   desc:"三个维度都在中间档，日常挂机的推荐配置（出厂默认）。"},
+   desc:"均衡拟人与拾取效率，日常长时间挂机推荐配置。"},
   {key:"safe", name:"极致安全", v:10,
-   desc:"只认最确定的目标、动作放慢、一有异常立刻停机。最不容易出岔子，速度最慢。"},
+   desc:"高置信度判定、平滑鼠标轨迹、一有异常立刻停机保护账号。"},
 ];
 function presetPatch(v){
   const out={};
@@ -929,7 +1095,7 @@ function activePreset(){
   return "custom";
 }
 
-/* ============ 渲染 ============ */
+/* ============ 渲染预设与旋钮 ============ */
 function renderPresets(){
   const act=activePreset();
   $("presetList").innerHTML=
@@ -940,8 +1106,10 @@ function renderPresets(){
   });
   const cur=PRESETS.find(p=>p.key===act);
   $("presetDesc").textContent = cur ? cur.desc
-    : "当前滑块与任何预设都不完全一致，所以显示「自定义」。点左侧预设可一键回到预设值。";
+    : "当前参数已进行微调（自定义模式），点击上方按钮可快速套用预设。";
 }
+
+let knobDebounceTimers={};
 
 function renderKnobs(){
   $("knobs").innerHTML=KNOBS.map(k=>{
@@ -961,8 +1129,14 @@ function renderKnobs(){
       el.style.setProperty("--p",(num(el.value)*10)+"%");
       el.closest(".knob").querySelector(".vv").textContent=el.value;
       renderPresets(); renderEff();
+      // 防抖即时保存：拖拽停顿 250ms 即自动下发生效
+      clearTimeout(knobDebounceTimers[k.key]);
+      knobDebounceTimers[k.key]=setTimeout(()=>saveKnob(k,num(el.value)),250);
     });
-    el.addEventListener("change",()=>saveKnob(k,num(el.value)));
+    el.addEventListener("change",()=>{
+      clearTimeout(knobDebounceTimers[k.key]);
+      saveKnob(k,num(el.value));
+    });
   });
   renderEff();
 }
@@ -976,180 +1150,136 @@ function renderEff(){
   });
 }
 
-/* ============ 保存 ============ */
+/* ============ 核心保存逻辑 (改了就生效) ============ */
 function commit(patch,okMsg){
-  saveState("busy","保存中…");
+  saveState("busy","正在下发应用…");
   const tree=unflatten(patch);
   return post("/api/config",{patch:tree}).then(()=>{
     if(CFG) CFG.config=deepMerge(CFG.config,tree);
-    saveState("ok","已生效");
+    saveState("ok","已实时生效");
     if(okMsg) toast(okMsg);
-    setTimeout(()=>saveState("","已就绪"),1500);
+    setTimeout(()=>saveState("","实时同步已就绪"),1800);
     return true;
   }).catch(e=>{
     saveState("err", NO_BACKEND?"未连接服务":"保存失败");
-    toast(NO_BACKEND ? "没连上服务，改动没保存 —— 看顶部提示" : "保存失败："+e.message, true);
+    toast(NO_BACKEND ? "未连接服务，修改未保存" : "保存失败："+e.message, true);
     return false;
   });
 }
 function applyPreset(p){
-  commit(presetPatch(p.v),"已切换到「"+p.name+"」").then(ok=>{
+  commit(presetPatch(p.v),"已切换预设：「"+p.name+"」").then(ok=>{
     if(ok) renderKnobs();
     renderPresets();
   });
 }
 function saveKnob(k,v){
-  commit(knobWrite(k,v),"已保存「"+k.title+"」").then(ok=>{
+  commit(knobWrite(k,v),"已生效「"+k.title+"」").then(ok=>{
     renderPresets(); renderEff();
     if(!ok) renderKnobs();
   });
 }
 
-/* ============ 更多设置 ============ */
-/* 全部在 LIVE_FIELDS 内（decision.* / executor.mouse_path.* / executor.rate_floor_jitter），改完立即生效。 */
+/* ============ 进阶设置 (GROUPS) ============ */
 const GROUPS=[
-  {key:"humanize", title:"拟人度细节",
-   desc:"上面预设已配好一套，这里只做微调",
+  {key:"humanize", title:"拟人化调校",
+   desc:"鼠标轨迹、按键节奏、连点特征与随机性",
    sections:[
-    {title:"行为习惯", fields:[
-      {p:"decision.humanize.enabled", label:"拟人总开关", type:"bool",
-       help:"关掉后动作变成固定节奏"},
-      {p:"decision.humanize.reaction_ms", label:"反应时间", type:"pair", min:30,max:1500,step:10, unit:"ms",
-       help:"看到目标后隔多久出手"},
-      {p:"decision.humanize.reaction_sigma", label:"反应波动", type:"num", min:0.01,max:1.5,step:0.05,
-       help:"每次反应时间的随机幅度"},
-      {p:"decision.jitter_ratio", label:"决策抖动", type:"num", min:0,max:0.5,step:0.01,
-       help:"有多大比例的决定会临时改主意"},
+    {title:"基础拟人", fields:[
+      {p:"decision.humanize.enabled", label:"拟人总开关", type:"bool", help:"关闭后动作采用固定节奏"},
+      {p:"decision.humanize.reaction_ms", label:"反应时间", type:"pair", min:30,max:1500,step:10, unit:"ms", help:"发现目标到出手的间隔"},
+      {p:"decision.humanize.reaction_sigma", label:"反应波动", type:"num", min:0.01,max:1.5,step:0.05, help:"反应时延的随机离散系数"},
+      {p:"decision.jitter_ratio", label:"决策抖动", type:"num", min:0,max:0.5,step:0.01, help:"随机微调决策的概率"},
     ]},
-    {title:"拟人行为", fields:[
-      {p:"decision.humanize.fatigue.enabled", label:"会疲劳", type:"bool", help:"连续动作后变慢"},
-      {p:"decision.humanize.drift.enabled", label:"会走神", type:"bool", help:"偶尔乱走两步"},
-      {p:"decision.humanize.mood.enabled", label:"有情绪偏好", type:"bool", help:"目标优先级会浮动"},
-      {p:"decision.humanize.social.enabled", label:"会打字聊天", type:"bool", help:"需另配聊天语句，默认关"},
-      {p:"decision.walk.enabled", label:"会走位", type:"bool", help:"按方向键走过去而不是直接点"},
+    {title:"拟人动作行为", fields:[
+      {p:"decision.humanize.fatigue.enabled", label:"疲劳机制", type:"bool", help:"连续动作后自动适度放缓"},
+      {p:"decision.humanize.drift.enabled", label:"注意力偶发漂移", type:"bool", help:"偶尔小幅度偏移走位"},
+      {p:"decision.humanize.mood.enabled", label:"情绪波动", type:"bool", help:"目标优先级产生合理浮动"},
+      {p:"decision.humanize.social.enabled", label:"打字社交", type:"bool", help:"需配置话术字典，默认关闭"},
+      {p:"decision.walk.enabled", label:"走位趋近", type:"bool", help:"方向键移动到目标前再动作"},
     ]},
-    {title:"鼠标轨迹", fields:[
-      {p:"executor.mouse_path.enabled", label:"拟人轨迹", type:"bool", help:"走弧线，不是直线瞬移"},
+    {title:"鼠标轨迹模型", fields:[
+      {p:"executor.mouse_path.enabled", label:"模拟真实轨迹", type:"bool", help:"走平滑弧线替代直接瞬移"},
       {p:"executor.mouse_path.model", label:"轨迹模型", type:"select",
-       options:[["kinematic","运动学（推荐）"],["windmouse","WindMouse（旧版）"]],
-       help:"运动学伪造 Fitts 律 / 2-3 幂律 / 亚运动；WindMouse 是公开算法，反作弊有现成指纹"},
-      {p:"executor.mouse_path.bow", label:"轨迹弯曲度", type:"num", min:0,max:0.3,step:0.01,
-       help:"运动学模型的弓形幅度，0 为直线（真人 0.04~0.12）"},
-      {p:"executor.mouse_path.wobble_px", label:"手抖幅度", type:"num", min:0,max:12,step:0.2, unit:"px",
-       help:"低频横向漂移（1/f 平滑），不是白噪声"},
-      {p:"executor.mouse_path.endpoint_jitter_px", label:"落点偏差", type:"num", min:0,max:12,step:1, unit:"px",
-       help:"点击位置随机偏移像素（高斯，不是整数均匀）"},
-      {p:"executor.mouse_path.overshoot_prob", label:"过冲概率", type:"num", min:0,max:0.5,step:0.01,
-       help:"先冲过头再回拉的比例，最大 0.5"},
+       options:[["kinematic","运动学物理模型（推荐）"],["windmouse","WindMouse（经典）"]],
+       help:"运动学模型基于 Fitts 律模拟真实手部运动"},
+      {p:"executor.mouse_path.bow", label:"轨迹弯曲度", type:"num", min:0,max:0.3,step:0.01, help:"弧线弓度，0为直线（真人通常 0.04~0.12）"},
+      {p:"executor.mouse_path.wobble_px", label:"微抖幅度", type:"num", min:0,max:12,step:0.2, unit:"px", help:"1/f 低频平滑横向漂移"},
+      {p:"executor.mouse_path.endpoint_jitter_px", label:"落点散布", type:"num", min:0,max:12,step:1, unit:"px", help:"点击落点高斯分布随机偏移"},
+      {p:"executor.mouse_path.overshoot_prob", label:"过冲回拉概率", type:"num", min:0,max:0.5,step:0.01, help:"移过头再拉回目标的比例"},
     ]},
-    {title:"动作节奏", fields:[
-      {p:"decision.action_desync_ms", label:"相位打散", type:"num", min:0,max:2000,step:50, unit:"ms",
-       help:"点击/按键前随机等这么久，把动作时刻从采集帧边界挪开。关掉后 fps=2 时间隔只剩 500/1000ms 两个值"},
-      {p:"executor.rate_floor_jitter", label:"间隔下界抖动", type:"num", min:0,max:0.5,step:0.01,
-       help:"限速器的最小间隔每次重抽，避免所有动作贴着同一个下界"},
-      {p:"decision.humanize.rhythm.enabled", label:"节奏随机游走", type:"bool",
-       help:"双态（专注/松散）+ 1/f 长程相关 + 长尾打断，替掉固定节拍"},
-      {p:"decision.humanize.rhythm.cv", label:"节奏离散度", type:"num", min:0,max:1,step:0.02,
-       help:"越大越没准头（真人 0.35~0.9）"},
-      {p:"decision.humanize.rhythm.tail_prob", label:"被打断概率", type:"num", min:0,max:0.5,step:0.005,
-       help:"偶尔停一下（喝水/走神），制造右偏长尾"},
+    {title:"动作节奏与去周期化", fields:[
+      {p:"decision.action_desync_ms", label:"相位去周期化", type:"num", min:0,max:2000,step:50, unit:"ms", help:"打散点击时刻避免对齐帧边界"},
+      {p:"executor.rate_floor_jitter", label:"下界随机抖动", type:"num", min:0,max:0.5,step:0.01, help:"限速器每次动作重抽间隔"},
+      {p:"decision.humanize.rhythm.enabled", label:"长程相关节奏", type:"bool", help:"替代固定节拍的拟人随机节奏"},
+      {p:"decision.humanize.rhythm.cv", label:"节奏离散度", type:"num", min:0,max:1,step:0.02, help:"节奏波动性（真人 0.35~0.9）"},
+      {p:"decision.humanize.rhythm.tail_prob", label:"短暂停顿概率", type:"num", min:0,max:0.5,step:0.005, help:"偶尔停顿制造右偏长尾"},
     ]},
-    {title:"连按 / 连点", fields:[
-      {p:"executor.mash.enabled", label:"允许连按", type:"bool",
-       help:"打技能时狂按、鼠标双击/三连点。关掉后每个动作都是孤立的单次事件（旧行为）"},
-      {p:"executor.mash.prob_key", label:"技能键连按率", type:"num", min:0,max:1,step:0.02,
-       help:"按 1/2/3/Q/E 这类键时进入连按的基准概率（兴奋时会翻倍）"},
-      {p:"executor.mash.prob_click", label:"鼠标连点率", type:"num", min:0,max:1,step:0.02,
-       help:"左键连点（双击/三击）的概率"},
-      {p:"executor.mash.count", label:"连按次数", type:"pair", min:1, unit:"下",
-       help:"一簇按几下（左=最少 右=最多）。重尾分布，多数在低位、偶尔到上限"},
-      {p:"executor.mash.interval_ms", label:"连按间隔", type:"pair", min:40, unit:"ms",
-       help:"簇内后续间隔（左=快 右=慢）。真人 95~165ms（约 6~10 次/秒），低于 70ms 物理上做不到"},
-      {p:"executor.mash.first_ms", label:"第一下间隔", type:"pair", min:60, unit:"ms",
-       help:"抬手下一次按键总要慢一点，比后续间隔长才有「按一下→再按」的层次"},
-      {p:"executor.mash.budget_ratio", label:"连按时间占比", type:"num", min:0.02,max:1,step:0.02,
-       help:"窗口内最多有多少时间花在连按上。没有上限会变成「一直狂按同一个键」，比不连按更假"},
-      {p:"executor.mash.tail_ms", label:"按完停顿", type:"pair", min:0, unit:"ms",
-       help:"收尾停一下看技能出来没有，不是按完立刻下一个操作"},
+    {title:"连按与连击 (Mash)", fields:[
+      {p:"executor.mash.enabled", label:"连按连击", type:"bool", help:"释放技能连按与双击/三击"},
+      {p:"executor.mash.prob_key", label:"按键连击率", type:"num", min:0,max:1,step:0.02, help:"技能键进入连按的基础概率"},
+      {p:"executor.mash.prob_click", label:"鼠标连点率", type:"num", min:0,max:1,step:0.02, help:"鼠标连点概率"},
+      {p:"executor.mash.count", label:"连按次数区间", type:"pair", min:1, unit:"次", help:"单次按键簇内的次数"},
+      {p:"executor.mash.interval_ms", label:"连按间隔", type:"pair", min:40, unit:"ms", help:"连按簇内单次击键间隔（通常 95~165ms）"},
+      {p:"executor.mash.first_ms", label:"首击时延", type:"pair", min:60, unit:"ms", help:"首次按键起手时延"},
+      {p:"executor.mash.budget_ratio", label:"连按时间上限比例", type:"num", min:0.02,max:1,step:0.02, help:"窗口内用于连按的时间上限"},
+      {p:"executor.mash.tail_ms", label:"击后停顿", type:"pair", min:0, unit:"ms", help:"按键完毕后的短暂停顿"},
     ]},
    ]},
 
-  {key:"ai", title:"AI 顾问",
-   desc:"卡住时看一眼画面；平时盯着结果有没有变好",
+  {key:"ai", title:"AI 顾问与多模型裁决",
+   desc:"视觉大模型 VLM、决策规划 LLM 与三级仲裁监督",
    sections:[
-    {title:"视觉模型 VLM · 看图", fields:[
-      {p:"decision.vlm.enabled", label:"启用视觉模型", type:"bool", help:"卡住时截图发给模型"},
-      {p:"decision.vlm.provider", label:"接口类型", type:"select",
-       options:[["ollama","Ollama（本机）"],["openai","OpenAI 兼容（远程 / 自建）"]],
-       help:"本机 Ollama 默认 11434 端口"},
-      {p:"decision.vlm.base_url", label:"服务地址", type:"text", wide:true,
-       help:"填「服务端那台机器」看到的地址：模型跑在设备上就是 http://127.0.0.1:11434；模型在别的机器就填那台的 IP"},
-      {p:"decision.vlm.model", label:"模型名", type:"text", wide:true,
-       help:"llava / llava:13b / minicpm-v / qwen2.5vl:7b"},
-      {p:"decision.vlm.api_key_env", label:"密钥环境变量", type:"text",
-       help:"只有远程服务需要，填变量名而不是密钥"},
-      {p:"decision.vlm.min_confidence", label:"置信度门槛", type:"num", min:0,max:1,step:0.05,
-       help:"低于该值只记录建议，不执行"},
-      {p:"decision.vlm.min_interval_s", label:"最小调用间隔", type:"num", min:0.5,max:120,step:0.5, unit:"s"},
-      {p:"decision.vlm.max_calls_per_min", label:"每分钟上限", type:"num", min:1,max:60,step:1, unit:"次"},
+    {title:"视觉大模型 VLM (看图)", fields:[
+      {p:"decision.vlm.enabled", label:"启用 VLM 视觉分析", type:"bool", help:"卡住时将现场截图发给视觉模型分析"},
+      {p:"decision.vlm.provider", label:"接口规范", type:"select",
+       options:[["ollama","Ollama（本地）"],["openai","OpenAI 兼容规范"]], help:"本地 Ollama 默认 11434 端口"},
+      {p:"decision.vlm.base_url", label:"服务 Endpoint", type:"text", wide:true, help:"服务端视角访问地址，如 http://127.0.0.1:11434"},
+      {p:"decision.vlm.model", label:"模型标识", type:"text", wide:true, help:"例如: qwen2.5vl:7b, minicpm-v, llava"},
+      {p:"decision.vlm.api_key_env", label:"密钥环境变量", type:"text", help:"仅远程接口需要"},
+      {p:"decision.vlm.min_confidence", label:"置信度门槛", type:"num", min:0,max:1,step:0.05, help:"低于此阈值仅记录不执行"},
+      {p:"decision.vlm.min_interval_s", label:"最小间隔", type:"num", min:0.5,max:120,step:0.5, unit:"s"},
+      {p:"decision.vlm.max_calls_per_min", label:"每分钟调用上限", type:"num", min:1,max:60,step:1, unit:"次"},
     ]},
-    {title:"决策模型 LLM · 规划", fields:[
-      {p:"decision.llm.enabled", label:"启用决策模型", type:"bool", help:"连续放弃多次后询问下一步"},
-      {p:"decision.llm.base_url", label:"服务地址", type:"text", wide:true,
-       help:"同上：模型在设备本机就填 http://127.0.0.1:11434，在别的机器填那台的 IP"},
-      {p:"decision.llm.model", label:"模型名", type:"text", wide:true,
-       help:"qwen2.5:7b / llama3.1:8b / deepseek-r1:7b"},
-      {p:"decision.llm.trigger_abandons", label:"触发阈值", type:"num", min:1,max:20,step:1, unit:"次",
-       help:"连续放弃多少次后咨询模型"},
+    {title:"决策模型 LLM (规划)", fields:[
+      {p:"decision.llm.enabled", label:"启用 LLM 决策规划", type:"bool", help:"连续受阻时触发决策模型"},
+      {p:"decision.llm.base_url", label:"服务 Endpoint", type:"text", wide:true},
+      {p:"decision.llm.model", label:"模型标识", type:"text", wide:true, help:"例如: qwen2.5:7b, deepseek-r1:7b"},
+      {p:"decision.llm.trigger_abandons", label:"触发阈值", type:"num", min:1,max:20,step:1, unit:"次", help:"连续放弃多少次后咨询模型"},
       {p:"decision.llm.cooldown_s", label:"冷却时间", type:"num", min:0.5,max:600,step:1, unit:"s"},
     ]},
-    {title:"监督层 · 判断结果", fields:[
-      {p:"decision.supervisor.mode", label:"工作方式", type:"select",
-       options:[["off","关闭"],["shadow","只观察（不拦）"],["enforce","真的拦"]],
-       help:"必须从「只观察」开始：先跑几小时看它想拦什么，确认每条都对再放开。直接开「真的拦」等于让一个没验证过的模型管你的号"},
-      {p:"decision.supervisor.base_url", label:"服务地址", type:"text", wide:true,
-       help:"纯文本模型就够（喂的是数字对账，不是截图），可以和上面共用同一个 Ollama"},
-      {p:"decision.supervisor.model", label:"模型名", type:"text", wide:true,
-       help:"qwen2.5:7b / llama3.1:8b"},
-      {p:"decision.supervisor.check_interval_s", label:"体检节拍", type:"num", min:1,max:60,step:1, unit:"s",
-       help:"多久对一次账（纯本地、不花钱）。发现问题才去问模型"},
-      {p:"decision.supervisor.miss_streak_trigger", label:"落空几次就问", type:"num", min:2,max:20,step:1, unit:"次",
-       help:"走位没走近、按了没捡到，连续几次算不正常"},
-      {p:"decision.supervisor.no_progress_trigger_s", label:"空转多久就问", type:"num", min:10,max:600,step:10, unit:"s",
-       help:"一直在动但这么久没捡到东西 —— 最危险的假动作"},
-      {p:"decision.supervisor.takeover_min_confidence", label:"接管要多大把握", type:"num", min:0.5,max:1,step:0.05,
-       help:"低于这个数只能降速/暂停，不许替你按 ESC 或重开关卡"},
-      {p:"decision.supervisor.hold_max_s", label:"单次暂停上限", type:"num", min:1,max:60,step:1, unit:"s",
-       help:"到点自动放行。防止模型误判一次就把你卡死"},
-      {p:"decision.supervisor.min_interval_s", label:"最小调用间隔", type:"num", min:1,max:300,step:1, unit:"s"},
-      {p:"decision.supervisor.max_calls_per_min", label:"每分钟上限", type:"num", min:1,max:30,step:1, unit:"次"},
+    {title:"监督层 (Supervisor)", fields:[
+      {p:"decision.supervisor.mode", label:"运行模式", type:"select",
+       options:[["off","关闭"],["shadow","影子模式（仅观察）"],["enforce","强制介入（阻断生效）"]]},
+      {p:"decision.supervisor.base_url", label:"服务 Endpoint", type:"text", wide:true},
+      {p:"decision.supervisor.model", label:"模型标识", type:"text", wide:true},
+      {p:"decision.supervisor.check_interval_s", label:"体检巡检间隔", type:"num", min:1,max:60,step:1, unit:"s"},
+      {p:"decision.supervisor.miss_streak_trigger", label:"连续落空触发阈值", type:"num", min:2,max:20,step:1, unit:"次"},
+      {p:"decision.supervisor.no_progress_trigger_s", label:"无进展空转超时", type:"num", min:10,max:600,step:10, unit:"s"},
+      {p:"decision.supervisor.takeover_min_confidence", label:"接管把握度门槛", type:"num", min:0.5,max:1,step:0.05},
+      {p:"decision.supervisor.hold_max_s", label:"单次暂停上限", type:"num", min:1,max:60,step:1, unit:"s"},
+      {p:"decision.supervisor.min_interval_s", label:"调用最小间隔", type:"num", min:1,max:300,step:1, unit:"s"},
+      {p:"decision.supervisor.max_calls_per_min", label:"每分钟调用上限", type:"num", min:1,max:30,step:1, unit:"次"},
     ]},
-    {title:"三级裁决 · 决定做什么", fields:[
-      {p:"decision.arbiter.mode", label:"工作方式", type:"select",
-       options:[["off","关闭"],["shadow","只观察（不发命令）"],["enforce","真的执行"]],
-       help:"这和上面的监督层不是一回事：监督层判断「我做的事有没有用」（只会刹车），这里决定「现在该做什么」（会真的发动作）。同样先从「只观察」开始，看 logs/arbiter.jsonl 里它想干什么，确认都对再放开"},
-      {p:"decision.arbiter.laya.model", label:"快选择器模型", type:"text", wide:true,
-       help:"只从「系统已支持的动作清单」里挑一个，小模型就够：qwen2.5:3b / llama3.2:3b"},
-      {p:"decision.arbiter.laya.base_url", label:"快选择器地址", type:"text", wide:true,
-       help:"本机 Ollama 填 http://127.0.0.1:11434；局域网填那台的 IP"},
-      {p:"decision.arbiter.planner.provider", label:"大模型通道", type:"select",
-       options:[["ollama","本机 Ollama"],["openai","OpenAI 兼容接口（云端）"]],
-       help:"清单里都没有时才走这条，频率很低（默认 20 秒最多一次），用得起大模型"},
-      {p:"decision.arbiter.planner.model", label:"大模型名", type:"text", wide:true,
-       help:"deepseek-chat / qwen-max / gpt-4o 之类。它只负责想步骤，不能给坐标"},
-      {p:"decision.arbiter.planner.base_url", label:"大模型地址", type:"text", wide:true},
-      {p:"decision.arbiter.idle_trigger_s", label:"闲着多久才问", type:"num", min:2,max:120,step:1, unit:"s",
-       help:"没有任何目标可做多久之后才去问模型。调小 = 更主动但更费钱"},
-      {p:"decision.arbiter.miss_trigger", label:"落空几次才问", type:"num", min:2,max:20,step:1, unit:"次",
-       help:"连续几个动作没产生效果就说明当前策略不对"},
-      {p:"decision.arbiter.cooldown_s", label:"两次裁决间隔", type:"num", min:1,max:600,step:1, unit:"s"},
-      {p:"decision.arbiter.min_confidence", label:"执行把握门槛", type:"num", min:0,max:1,step:0.05,
-       help:"低于这个数不执行，交给下一级重想。0.55 是保守值"},
-      {p:"decision.arbiter.keepalive_after_s", label:"保命介入阈值", type:"num", min:0.5,max:60,step:0.5, unit:"s",
-       help:"等模型回复时，人物闲着这么久且有怪 → 先砍一刀，别站着挨打"},
+    {title:"三级仲裁决策 (Arbiter)", fields:[
+      {p:"decision.arbiter.mode", label:"仲裁模式", type:"select",
+       options:[["off","关闭"],["shadow","影子模式（仅记录）"],["enforce","真正执行动作"]]},
+      {p:"decision.arbiter.laya.provider", label:"快速选择器接口", type:"select",
+       options:[["chinese_decision","Chinese Decision 单选"],["ollama","Ollama"],["openai","OpenAI 兼容接口"]]},
+      {p:"decision.arbiter.laya.model", label:"快速选择器模型", type:"text", wide:true},
+      {p:"decision.arbiter.laya.base_url", label:"快速选择器 Endpoint", type:"text", wide:true},
+      {p:"decision.arbiter.planner.provider", label:"全局规划通道", type:"select",
+       options:[["ollama","本地 Ollama"],["openai","云端 OpenAI / 兼容通道"]]},
+      {p:"decision.arbiter.planner.model", label:"大模型标识", type:"text", wide:true, help:"例如: qwen-max, gpt-4o, deepseek-chat"},
+      {p:"decision.arbiter.planner.base_url", label:"全局规划 Endpoint", type:"text", wide:true},
+      {p:"decision.arbiter.idle_trigger_s", label:"空闲触发时限", type:"num", min:2,max:120,step:1, unit:"s"},
+      {p:"decision.arbiter.miss_trigger", label:"落空触发阈值", type:"num", min:2,max:20,step:1, unit:"次"},
+      {p:"decision.arbiter.cooldown_s", label:"两次仲裁间隔", type:"num", min:1,max:600,step:1, unit:"s"},
+      {p:"decision.arbiter.min_confidence", label:"执行把控门槛", type:"num", min:0,max:1,step:0.05},
+      {p:"decision.arbiter.keepalive_after_s", label:"保命介入阈值", type:"num", min:0.5,max:60,step:0.5, unit:"s"},
     ]},
    ]},
 ];
+
 const advOpen=new Set();
 const afId=(gk,p)=>"a_"+gk+"_"+p.replace(/\./g,"__");
 
@@ -1236,33 +1366,34 @@ function saveAdv(g,f,id){
   });
 }
 
-/* ============ 摄像头 ============ */
+/* ============ 摄像头实时画面与调校 ============ */
 function startStream(){
   const t=token()?("&token="+encodeURIComponent(token())):"";
   $("stream").src="/api/stream.mjpg?t="+Date.now()+t;
 }
-function verdictOf(n){return n>=80?"可以开跑":n>=60?"能用，看建议":n>=35?"勉强，误检多":"先别跑";}
+function verdictOf(n){return n>=80?"极佳 (适合挂机)":n>=60?"可用 (参考调优)":n>=35?"勉强 (易误检)":"不可用";}
 function refreshCalib(){
   api("/api/calibrate").then(d=>{
     const s=d.scores||{},m=d.metrics||{},o=num(s.overall,0);
     $("overall").textContent=o; $("verdict").textContent=verdictOf(o);
-    $("frameInfo").textContent=(m.frame_w||"?")+"×"+(m.frame_h||"?")+" · 光柱 "+(m.pillars||0)
-      +" · "+(d.frame_age_s==null?"刚更新":d.frame_age_s+"s 前");
+    $("frameInfo").textContent=(m.frame_w||"?")+"×"+(m.frame_h||"?")+" · 目标光柱 "+(m.pillars||0)
+      +" · "+(d.frame_age_s==null?"刚采集":d.frame_age_s+"s 前");
     ["gate","aframe","sharpness","brightness","pillar"].forEach(k=>{
       const v=num(s[k],0);
       if($("b-"+k)) $("b-"+k).style.width=v+"%";
       if($("v-"+k)) $("v-"+k).textContent=v;
     });
-    $("advice").innerHTML=(d.advice&&d.advice.length?d.advice:["各项指标正常。"])
+    $("advice").innerHTML=(d.advice&&d.advice.length?d.advice:["各项画面指标均符合挂机要求。"])
       .map(x=>"<li>"+esc(x)+"</li>").join("");
   }).catch(()=>{});
 }
 
-/* ============ 告警 ============ */
+/* ============ 告警配置 ============ */
 const METRICS=[["rechallenges","重开次数"],["picks","拾取次数"],["runtime_s","运行时长(秒)"],
   ["abandons","放弃次数"],["recoveries","恢复次数"],["manual_needed","需要人工判断 (AI)"],
-  ["no_pick_with_targets_s","有目标却没捡到(秒) (AI)"],["blind_taps","盲按违规 (AI)"],
+  ["no_pick_with_targets_s","有目标未捡起(秒) (AI)"],["blind_taps","盲按违规 (AI)"],
   ["dropped_commands","丢弃指令"]];
+
 function ruleHTML(r){
   const metric=(r&&r.metric)||"manual_needed";
   return `<tr>
@@ -1273,6 +1404,7 @@ function ruleHTML(r){
     <td class="ck"><input type="checkbox" class="r-repeat" title="每次都提醒" ${r&&r.repeat?"checked":""}></td>
     <td><button class="rule-del" title="删除">×</button></td></tr>`;
 }
+
 function saveAlertUI(){
   const n=(CFG&&CFG.config&&CFG.config.notify)||{};
   $("n_enabled").checked=!!n.enabled;
@@ -1288,24 +1420,54 @@ function saveAlertUI(){
   $("n_interval").value=n.min_interval_s||600;
   const rules=(n.rules&&n.rules.length)?n.rules:[{name:"需要人工判断",metric:"manual_needed",threshold:1,enabled:true,repeat:false}];
   $("rules").innerHTML=rules.map(ruleHTML).join("");
-  $$("#rules .rule-del").forEach(b=>b.onclick=()=>b.closest("tr").remove());
+  bindAlertInputs();
 }
+
+let alertAutoSaveTimer=null;
+function triggerAutoSaveAlert(){
+  clearTimeout(alertAutoSaveTimer);
+  alertAutoSaveTimer=setTimeout(()=>{
+    saveState("busy","保存告警中…");
+    const n=collectNotify();
+    post("/api/config",{patch:{notify:n}}).then(()=>{
+      if(CFG) CFG.config.notify=n;
+      saveState("ok","告警已实时生效");
+      setTimeout(()=>saveState("","实时同步已就绪"),1600);
+    }).catch(e=>{
+      saveState("err","保存失败");
+    });
+  },300);
+}
+
+function bindAlertInputs(){
+  $$("#rules .rule-del").forEach(b=>b.onclick=()=>{ b.closest("tr").remove(); triggerAutoSaveAlert(); });
+  $$("#rules input, #rules select").forEach(el=>{
+    el.addEventListener("change",triggerAutoSaveAlert);
+  });
+}
+
 function collectNotify(){
-  return {enabled:$("n_enabled").checked, webhook_url:$("n_webhook").value.trim(),
+  return {
+    enabled:$("n_enabled").checked, webhook_url:$("n_webhook").value.trim(),
     webhook_format:$("n_format").value, bark_key:$("n_bark").value.trim(),
     bark_server:$("n_barkserver").value.trim()||"https://api.day.app",
     smtp_host:$("n_smtp").value.trim(), smtp_port:num($("n_port").value,465),
     smtp_user:$("n_user").value.trim(), smtp_password_env:$("n_passenv").value.trim()||"AUTOGAME_SMTP_PASS",
     smtp_to:$("n_to").value.split(",").map(s=>s.trim()).filter(Boolean),
     min_interval_s:num($("n_interval").value,600),
-    rules:$$("#rules tr").map(tr=>({enabled:tr.querySelector(".r-en").checked,
+    rules:$$("#rules tr").map(tr=>({
+      enabled:tr.querySelector(".r-en").checked,
       name:tr.querySelector(".r-name").value.trim()||"未命名规则",
-      metric:tr.querySelector(".r-metric").value, threshold:num(tr.querySelector(".r-th").value,1),
-      repeat:tr.querySelector(".r-repeat").checked}))};
+      metric:tr.querySelector(".r-metric").value,
+      threshold:num(tr.querySelector(".r-th").value,1),
+      repeat:tr.querySelector(".r-repeat").checked
+    }))
+  };
 }
+
 function refreshAlerts(){
   api("/api/alerts").then(d=>{
-    if(!d.history||!d.history.length){$("hist").innerHTML='<li class="muted">暂无记录</li>';return;}
+    if(!d.history||!d.history.length){$("hist").innerHTML='<li class="muted">暂无告警记录</li>';return;}
     $("hist").innerHTML=d.history.slice().reverse().map(x=>
       `<li><span class="t">${new Date(x.ts*1000).toLocaleString("zh-CN",{hour12:false})}</span>
        <span><b>${esc(x.rule)}</b> — ${esc(x.text)}</span>
@@ -1313,72 +1475,68 @@ function refreshAlerts(){
   }).catch(()=>{});
 }
 
-
 /* ============ 指令组 ============ */
-/* 这一页回答"我教会它的任务，怎么用一句话叫出来"。
-   两件事不能含糊：认出来是哪一组、为什么认出来；缺什么就跑不了。
-   认不出时给候选不猜 —— 猜错的代价是几分钟错误操作，句号。 */
 let CMD=null, CMD_BUSY=false, CMD_TIMER=null;
 
 function cmdStepLine(s,i){
-  const kind={click:"点",key:"按",wait:"等",delegate:"交引擎",unknown:"?"}[s.kind]||s.kind;
+  const kind={click:"点击",key:"按键",wait:"等待",delegate:"委托引擎",unknown:"?"}[s.kind]||s.kind;
   let t=s.target||"";
-  if(s.kind==="delegate") t=s.until?("直到 "+s.until):"跑到底";
+  if(s.kind==="delegate") t=s.until?("直到 "+s.until):"执行至结束";
   else if(s.kind==="click"||s.kind==="key") t=s.target||"";
   else if(s.kind==="wait") t=s.until||"";
-  const j=s.jump?` <span class="muted">· 回第 ${s.jump} 步</span>`:"";
+  const j=s.jump?` <span class="muted">· 跳转至第 ${s.jump} 步</span>`:"";
   return `<div><em>${i}.</em>${esc(kind)} ${esc(t)}${j}</div>`;
 }
 
 function refreshCmd(){
-  $("cmdGroups").innerHTML='<div class="muted">读取中…</div>';
+  $("cmdGroups").innerHTML='<div class="muted">正在加载任务列表…</div>';
   api("/api/groups").then(d=>{
     if(!d.ok){ $("cmdGroups").innerHTML=`<div class="muted">${esc(d.error||"不可用")}</div>`; return; }
     CMD=d;
     const gs=d.groups||[];
     const ready=gs.filter(g=>g.ready).length;
-    $("cmdCount").textContent=gs.length?`${gs.length} 组 · ${ready} 组能跑`:"";
+    $("cmdCount").textContent=gs.length?`（共 ${gs.length} 组 · ${ready} 组可执行）`:"";
     $("cmdGroups").innerHTML=gs.length?gs.map(g=>{
       const say=[g.name].concat(g.say||[]).filter((v,i,a)=>a.indexOf(v)===i);
       return `<div class="gcard${g.ready?"":" dim"}">
         <div class="gt">
           <span class="gn">${esc(g.name)}</span>
-          ${g.ready?'<span class="badge ok">能跑</span>':'<span class="badge warn">缺东西</span>'}
+          ${g.ready?'<span class="badge ok">可执行</span>':'<span class="badge warn">缺少依赖</span>'}
           <span class="gsay">${say.slice(1).map(s=>`<i>${esc(s)}</i>`).join("")}</span>
           <span class="gact">
-            <button class="btn" data-say="${esc(g.name)}">试</button>
-            <button class="btn" data-forget="${esc(g.id)}" title="从会做的列表里去掉。学习过程不会自己删组">忘掉</button>
+            <button class="btn" data-say="${esc(g.name)}">试跑</button>
+            <button class="btn" data-forget="${esc(g.id)}" title="移除任务组">移除</button>
           </span>
         </div>
         <div class="gsteps">${(g.steps||[]).map((s,i)=>cmdStepLine(s,i+1)).join("")}</div>
         ${(g.gaps||[]).length?`<div class="ggap">${g.gaps.map(esc).join("<br>")}</div>`:""}
       </div>`;
-    }).join(""):'<div class="muted">还不会任何任务。在手册里写一段「指令组 · 刷k7」，或者上「进化」页补描述。</div>';
+    }).join(""):'<div class="muted">尚未配置任务组，可在策略手册中添加「指令组 · 刷k7」等定义。</div>';
 
     $$("[data-say]").forEach(b=>b.onclick=()=>{ $("cmdText").value=b.dataset.say; tryCmd(false); });
     $$("[data-forget]").forEach(b=>b.onclick=()=>{
-      if(!confirm("忘掉这一组？（文件会删掉，手册里还能重新学回来）")) return;
+      if(!confirm("确定移除此任务组？")) return;
       api("/api/groups/"+encodeURIComponent(b.dataset.forget),{method:"DELETE"})
-        .then(()=>{ toast("已忘掉"); refreshCmd(); }).catch(e=>toast(e.message,true));
+        .then(()=>{ toast("已移除任务组"); refreshCmd(); }).catch(e=>toast(e.message,true));
     });
 
     const w=d.world||{};
     $("cmdWorld").innerHTML=`<div class="wgrid">
-      <div class="wcell"><div class="wk">界面</div><div class="wv">${
-        (w.scenes||[]).length?(w.scenes||[]).map(s=>`<span>${esc(s)}</span>`).join(""):'<span class="muted">还没有</span>'}</div></div>
-      <div class="wcell"><div class="wk">物体</div><div class="wv">${
-        (w.objects||[]).length?(w.objects||[]).map(s=>`<span>${esc(s)}</span>`).join(""):'<span class="muted">还没有</span>'}</div></div>
-      <div class="wcell"><div class="wk">键位</div><div class="wv">${
-        Object.keys(w.keys||{}).length?Object.entries(w.keys).map(([k,v])=>`<span>${esc(k)}: ${esc(v)}</span>`).join(""):'<span class="muted">还没有</span>'}</div></div>
-      <div class="wcell"><div class="wk">术语 / 禁忌</div><div class="wv">${num(w.terms)} 条 · ${num(w.taboos)} 条</div></div>
+      <div class="wcell"><div class="wk">场景界面</div><div class="wv">${
+        (w.scenes||[]).length?(w.scenes||[]).map(s=>`<span>${esc(s)}</span>`).join(""):'<span class="muted">暂无</span>'}</div></div>
+      <div class="wcell"><div class="wk">识别目标</div><div class="wv">${
+        (w.objects||[]).length?(w.objects||[]).map(s=>`<span>${esc(s)}</span>`).join(""):'<span class="muted">暂无</span>'}</div></div>
+      <div class="wcell"><div class="wk">映射键位</div><div class="wv">${
+        Object.keys(w.keys||{}).length?Object.entries(w.keys).map(([k,v])=>`<span>${esc(k)}: ${esc(v)}</span>`).join(""):'<span class="muted">暂无</span>'}</div></div>
+      <div class="wcell"><div class="wk">术语 / 禁忌</div><div class="wv">${num(w.terms)} 项 · ${num(w.taboos)} 项</div></div>
     </div>`;
 
     const issues=[];
     (d.orphans||[]).forEach(id=>issues.push(
       `<div class="gcard"><div class="gt"><span class="gn">${esc(id)}</span>
-        <span class="badge warn">手册里没了</span>
-        <span class="gact"><button class="btn" data-forget="${esc(id)}">删掉</button></span></div>
-        <div class="gsteps muted">文件还在，也还能跑 —— 手册改了一句话不该让一个能跑的任务凭空消失。</div></div>`));
+        <span class="badge warn">手册中未定义</span>
+        <span class="gact"><button class="btn" data-forget="${esc(id)}">清理</button></span></div>
+        <div class="gsteps muted">文件仍然存在且可运行。</div></div>`));
     (d.conflicts||[]).forEach(c=>issues.push(
       `<div class="gcard"><div class="gt"><span class="gn">${esc(c.key||"")}</span>
         <span class="badge bad">${esc(c.kind||"冲突")}</span></div>
@@ -1387,9 +1545,9 @@ function refreshCmd(){
     $("cmdIssuesCard").style.display=issues.length?"":"none";
     $("cmdIssues").innerHTML=issues.join("");
     $$("#cmdIssues [data-forget]").forEach(b=>b.onclick=()=>{
-      if(!confirm("删掉这一组？")) return;
+      if(!confirm("确定清理此条目？")) return;
       api("/api/groups/"+encodeURIComponent(b.dataset.forget),{method:"DELETE"})
-        .then(()=>{ toast("已删掉"); refreshCmd(); }).catch(e=>toast(e.message,true));
+        .then(()=>{ toast("已清理"); refreshCmd(); }).catch(e=>toast(e.message,true));
     });
   }).catch(e=>{
     $("cmdGroups").innerHTML=`<div class="muted">${esc(e.message)}</div>`;
@@ -1400,29 +1558,26 @@ function cmdShowMatch(d,kind){
   const el=$("cmdMatch");
   if(!d.ok&&!d.routed){
     el.className="mres bad";
-    el.innerHTML=`<b>没听懂</b>：${esc(d.why||"")}<br>
-      <span class="muted">什么都没做。说准一点点，或者下面挑一个。</span>`+
+    el.innerHTML=`<b>未能识别口令</b>：${esc(d.why||"")}<br>
+      <span class="muted">未执行任何动作，请确认口令或从候选列表中选择。</span>`+
       ((d.candidates||[]).length?`<div>${d.candidates.map(c=>
         `<span class="pick" data-p="${esc(c.name)}">${esc(c.name)}</span>`).join("")}</div>`:"");
   }else if(d.ambiguous){
     el.className="mres amb";
-    el.innerHTML=`<b>都像</b>：${esc(d.why||"")}<div>${(d.candidates||[]).map(c=>
+    el.innerHTML=`<b>存在多项匹配候选</b>：${esc(d.why||"")}<div>${(d.candidates||[]).map(c=>
       `<span class="pick" data-p="${esc(c.name)}">${esc(c.name)}</span>`).join("")}</div>`;
   }else if(d.ready===false){
-    // 认出来了但缺东西：和"没听懂"是两件事，措辞必须分开
     el.className="mres amb";
     el.innerHTML=`<b>${esc(d.group)}</b> · ${esc(d.why||"")}<br>
-      还跑不了：${(d.gaps||[]).map(esc).join("；")}`;
+      前置条件未满足：${(d.gaps||[]).map(esc).join("；")}`;
   }else{
     el.className="mres ok";
     el.innerHTML=`<b>${esc(d.group)}</b> · ${esc(d.why||"")}`+
-      (kind==="try"?`<br><span class="muted">点「开始」就跑这一组</span>`:`<br><span class="muted">已开始</span>`);
+      (kind==="try"?`<br><span class="muted">匹配成功，点击「立即执行」开始任务</span>`:`<br><span class="muted">任务已开始执行</span>`);
   }
   $$("#cmdMatch .pick").forEach(b=>b.onclick=()=>{ $("cmdText").value=b.dataset.p; tryCmd(false); });
 }
 
-/* 当前任务进度。组跑起来以后人最想知道的就是"到第几步了"，
-   不给看的话只能盯着画面猜，或者去翻日志。 */
 function refreshNow(){
   const el=$("cmdNow"); if(!el) return;
   api("/api/groups").then(d=>{
@@ -1431,38 +1586,33 @@ function refreshNow(){
     el.style.display="";
     el.className="mres"+(t.failed?" bad":"");
     const i=Math.min(num(t.step,0)+1, num(t.total_steps,1));
-    el.innerHTML=(t.failed?"停下":"在跑")+` <b>${esc(t.name)}</b> · 第 ${i}/${num(t.total_steps,1)} 步`+
+    el.innerHTML=(t.failed?"已停止":"正在执行")+` <b>${esc(t.name)}</b> · 步骤 ${i}/${num(t.total_steps,1)}`+
       (t.current?` · ${esc(t.current)}`:"")+
       (t.failed?`<br><span class="muted">${esc(t.failed)}</span>`:"");
-    $("cmdState").textContent=t.failed?"已停":"在跑";
+    $("cmdState").textContent=t.failed?"（已停止）":"（正在执行）";
   }).catch(()=>{});
 }
 
 function tryCmd(run){
   const text=($("cmdText").value||"").trim();
-  if(!text){ toast("先说一句",true); return; }
+  if(!text){ toast("请输入调度口令",true); return; }
   if(CMD_BUSY) return;
   CMD_BUSY=true;
   const btn=run?$("cmdRun"):$("cmdTry");
-  const old=btn.textContent; btn.disabled=true; btn.textContent="…";
+  const old=btn.textContent; btn.disabled=true; btn.textContent="处理中…";
   const p=run?post("/api/command",{text}):post("/api/groups/route",{text});
   p.then(d=>{
     cmdShowMatch(d,run?"run":"try");
-    if(run&&d.ok){ saveState("ok","已开始："+d.group); toast(d.message||"开始跑"); refreshNow(); }
-    else if(run) saveState("warn","没开始");
+    if(run&&d.ok){ saveState("ok","已启动任务："+d.group); toast(d.message||"任务已启动"); refreshNow(); }
+    else if(run) saveState("warn","未启动");
   }).catch(e=>{ toast(e.message,true); $("cmdMatch").className="mres bad";
     $("cmdMatch").innerHTML=esc(e.message); })
    .finally(()=>{ btn.disabled=false; btn.textContent=old; CMD_BUSY=false; });
 }
 
-
-/* ============ 二次进化 ============ */
-/* 这一页回答四个问题：我现在是第几代、它自己有没有在学、材料够不够、学坏了怎么退。
-   刻意不在这里放"手改阈值"——那是参数页的事。 */
+/* ============ 策略进化 ============ */
 let EV=null, EV_TIMER=null, EV_RUNNING=false;
 
-/* 状态条里的"还有 32 秒"会过时，所以停在这一页时轮询一次。
-   20 秒是拿捏过的：比自动学习的 15 秒间隔略长，够看到变化，又不至于每几秒打一次后端。 */
 function startEvTimer(){
   stopEvTimer();
   EV_TIMER=setInterval(()=>{ if(!EV_RUNNING) refreshEvolve(); },20000);
@@ -1477,23 +1627,20 @@ function fmtAgo(s){
   return Math.round(s/86400)+" 天前";
 }
 
-/* 待学清单：告诉人"我还没看你给的哪几个文件"。
-   比指纹友好得多——指纹变了不是人话，"refs/bag.png 还没看"才是。 */
 function evPending(l){
   const d=l.delta||{};
   if(!d.n_files) return "";
-  // 上一代没存材料清单时，"新增"其实是"全部"，列出来只有噪音，直接说清楚口径。
   if(!d.tracked){
-    return `<div class="pend"><span class="k">上一代没记材料清单，先按全部 ${d.n_files} 个文件算；这一代起会记</span></div>`;
+    return `<div class="pend"><span class="k">上一代未跟踪材料清单，共计 ${d.n_files} 个文件</span></div>`;
   }
   if(d.empty) return "";
   const grp=(label,arr)=>{
     if(!arr||!arr.length) return "";
     const head=arr.slice(0,5).map(f=>`<span class="f">${esc(f)}</span>`).join("");
-    const tail=arr.length>5?`<span>… 共 ${arr.length} 个</span>`:"";
+    const tail=arr.length>5?`<span>… 共 ${arr.length} 项</span>`:"";
     return `<span class="k">${label}</span>${head}${tail}`;
   };
-  const s=grp("新增",d.added)+grp("改了",d.changed)+grp("删了",d.removed);
+  const s=grp("新增",d.added)+grp("修改",d.changed)+grp("删除",d.removed);
   return s?`<div class="pend">${s}</div>`:"";
 }
 
@@ -1505,40 +1652,38 @@ function evLearner(l){
   $("evPulse").className="pulse "+cls;
   let txt=esc(l.text||"");
   if(l.last_ts){
-    const res={promoted:"已上线",rejected:"未上线",error:"出错",
-               skipped:"没出代",duplicate:"没出代"}[l.last_result]||l.last_result||"";
-    txt+=` <span style="color:var(--muted)">· 上次${esc(fmtAgo(l.last_ago_s))}${res?`，${esc(res)}`:""}</span>`;
+    const res={promoted:"已上线",rejected:"未通过",error:"异常",
+               skipped:"无产出",duplicate:"无变化"}[l.last_result]||l.last_result||"";
+    txt+=` <span style="color:var(--muted)">· 上次学习${esc(fmtAgo(l.last_ago_s))}${res?`（${esc(res)}）`:""}</span>`;
   }
   if(l.code==="tried_out"){
     const why=(l.tried&&l.tried.message)||l.last_message;
-    if(why) txt+=`<div class="sub">上次没过：${esc(why)}</div>`;
+    if(why) txt+=`<div class="sub">未通过原因：${esc(why)}</div>`;
   }
   $("evLearnTxt").innerHTML=txt;
   $("evAuto").checked=!!l.enabled;
   $("evPending").innerHTML=evPending(l);
   $("evAutoHint").textContent=l.enabled
-    ? `每 ${Math.round(l.interval_s||15)} 秒看一眼材料` : "自动学习已关";
+    ? `（巡检周期 ${Math.round(l.interval_s||15)}s）` : "（自动学习已暂停）";
 }
 
 function evNeeds(audit){
   const rows=(audit.needs||[]).map(n=>{
     const ok=n.ok;
-    const tag=ok?'<span class="badge ok">够</span>'
-      :(n.blocking?'<span class="badge bad">缺</span>':'<span class="badge">可选</span>');
+    const tag=ok?'<span class="badge ok">完备</span>'
+      :(n.blocking?'<span class="badge bad">缺失</span>':'<span class="badge">可选</span>');
     return `<li>${tag} <b>${esc(n.what)}</b>
-      <span class="m">有 ${n.have} / 需 ${n.need}</span>
+      <span class="m">拥有 ${n.have} / 需求 ${n.need}</span>
       ${ok?'':`<div class="sub">${esc(n.why)}</div><div class="sub fix">→ ${esc(n.fix)}</div>`}</li>`;
   }).join("");
   let extra="";
   if((audit.unused_images||[]).length){
-    extra+=`<li><span class="badge">注意</span> <b>有 ${audit.unused_images.length} 张图手册没引用</b>
-      <div class="sub">这些图程序不会看。在手册里写 <code>- 图: refs/名字</code> 并给判定，才会进教学范围。</div>
+    extra+=`<li><span class="badge">提示</span> <b>存在 ${audit.unused_images.length} 张图片未在手册中引用</b>
       <div class="sub">${audit.unused_images.slice(0,6).map(esc).join("、")}${audit.unused_images.length>6?" …":""}</div></li>`;
   }
   if((audit.duplicates||[]).length){
-    extra+=`<li><span class="badge">注意</span> <b>${audit.duplicates.length} 组图看起来重复</b>
-      <div class="sub">${audit.duplicates.slice(0,3).map(esc).join("；")}</div>
-      <div class="sub">同一帧截两次不算"两张不同样本"。</div></li>`;
+    extra+=`<li><span class="badge">提示</span> <b>存在 ${audit.duplicates.length} 组高相似样本</b>
+      <div class="sub">${audit.duplicates.slice(0,3).map(esc).join("；")}</div></li>`;
   }
   $("evNeeds").innerHTML=`<ul class="hist">${rows}${extra}</ul>`;
 }
@@ -1546,39 +1691,31 @@ function evNeeds(audit){
 function refreshEvolve(){
   if(!EV) $("evGen").textContent="读取中…";
   api("/api/evolve").then(d=>{
-    if(!d.ok){ $("evGen").textContent="不可用"; toast(d.error||"没有绑定 profile",true); return; }
+    if(!d.ok){ $("evGen").textContent="不可用"; toast(d.error||"未绑定 Profile",true); return; }
     EV=d;
     const cur=(d.generations||[]).find(g=>g.status==="active");
     $("evGen").innerHTML=(d.active
-      ? `当前 <b>${esc(d.active)}</b>　·　${esc(d.audit_summary)}`
-      : `还没进化过　·　${esc(d.audit_summary)}`);
+      ? `当前版本 <b>${esc(d.active)}</b> · ${esc(d.audit_summary)}`
+      : `未初始化代际 · ${esc(d.audit_summary)}`);
     evNeeds(d.audit||{});
     evLearner(d.learner);
-    // 手册改了但没多认任何东西：说明格式没被认出来（比如术语写成了 `- 别名:`，
-    // 它只认表格）。不说的话，用户会以为"我补了描述，它已经会了"。
     if(cur&&cur.delta&&cur.delta.blind){
       $("evPending").innerHTML+=`<div class="pend" style="color:var(--bad)">
-        上次改了手册，但没有新增或改动任何认识 —— 多半是格式没被认出来。
-        界面/物体条目要写「- 图:」「- 判定:」，术语要写成表格。</div>`;
+        手册已修改但未能解析出新知识条目，请确认遵循标准 Markdown 语法规范。</div>`;
     }
-    // 手动那一下不该被材料状态卡住：人点了就是想跑（比如刚换了模型想重跑一次回归）。
-    // 材料不够时仍然拦住 —— 那种情况跑了一定白跑。
     $("evRun").disabled=EV_RUNNING||!(d.audit&&d.audit.ready);
-    $("evRun").title=!d.audit||!d.audit.ready?"材料还不够，先按上面的提示补齐"
-      :"马上跑一次（不等自动学习的节奏）";
+    $("evRun").title=!d.audit||!d.audit.ready?"前置样本不足，请先按提示补齐":"立即执行一次回归训练";
     $("evRollback").disabled=!(d.generations||[]).some(g=>g.status==="active"&&g.parent);
 
     $("evWanted").innerHTML=(d.wanted&&d.wanted.length)
-      ? d.wanted.map(x=>`<li><span class="m">建议</span> <span>${esc(x)}</span></li>`).join("")
-      : '<li class="muted">暂无信号（说明还没跑够，或日志里没有异常）</li>';
+      ? d.wanted.map(x=>`<li><span class="m">建议补充</span> <span>${esc(x)}</span></li>`).join("")
+      : '<li class="muted">暂无待补充信号</li>';
 
     $("evGens").innerHTML=(d.generations||[]).length
       ? d.generations.slice().reverse().map(g=>{
           const sc=g.score||{};
           const frac=sc.strict_total?`${sc.strict_pass}/${sc.strict_total}`:"未验证";
-          const st={active:"在用",rejected:"被拒",retired:"已退役",candidate:"待验证",baseline:"基线"}[g.status]||g.status;
-          // 这一代吃了什么、知识变了什么：持续学习最需要的不是"第几代"，
-          // 而是"这次比上次多认了什么、少认了什么"。
+          const st={active:"生效中",rejected:"已驳回",retired:"已退役",candidate:"待验证",baseline:"基线版本"}[g.status]||g.status;
           const dd=g.delta||{};
           const bits=[];
           if(dd.ma||dd.mc||dd.mr){
@@ -1586,61 +1723,58 @@ function refreshEvolve(){
           }
           if(dd.ka||dd.kr) bits.push(`知识 +${dd.ka||0}${dd.kr?` / -${dd.kr}`:""}`);
           return `<li><span class="t">${esc(g.id)}</span>
-            <span><b>${esc(st)}</b>　台账 ${esc(frac)}${g.rules_source==="model"?"　· 有规则":""}${
+            <span><b>${esc(st)}</b>　台账验证 ${esc(frac)}${g.rules_source==="model"?" · 规则生成":""}${
               bits.length?`　<span class="badge">${esc(bits.join("　"))}</span>`:""}</span>
             <span class="m">${esc((g.note||"").slice(0,60))}</span></li>`;
         }).join("")
-      : '<li class="muted">还没有任何一代</li>';
-  }).catch(e=>{ $("evGen").textContent="读不到"; toast(e.message,true); });
+      : '<li class="muted">暂无历史代际</li>';
+  }).catch(e=>{ $("evGen").textContent="读取失败"; toast(e.message,true); });
 }
 
 function evBusy(on,text){
   EV_RUNNING=!!on;
-  const b=$("evRun"); b.disabled=on; b.textContent=on?(text||"正在学…"):"现在学";
+  const b=$("evRun"); b.disabled=on; b.textContent=on?(text||"训练中…"):"立即学习";
 }
 
 $("evRefresh").onclick=refreshEvolve;
-
-/* 指令页：回车就等于"只听"，看清楚再点"开始"。手滑回车就跑起来太危险。 */
 $("cmdTry").onclick=()=>tryCmd(false);
 $("cmdRun").onclick=()=>tryCmd(true);
 $("cmdStop").onclick=()=>{
   post("/api/task/stop",{}).then(r=>{
-    toast(r.stopped?("已停："+r.stopped):"手里没有在跑的任务");
-    saveState("","已停");
-    $("cmdMatch").className="mres"; $("cmdMatch").innerHTML="已停下，引擎也一起停了。";
+    toast(r.stopped?("已紧急停止："+r.stopped):"当前无运行中的任务");
+    saveState("","已停机");
+    $("cmdMatch").className="mres"; $("cmdMatch").innerHTML="任务与底层引擎已全面停机。";
     refreshNow();
   }).catch(e=>toast(e.message,true));
 };
 $("cmdText").addEventListener("keydown",e=>{
   if(e.key==="Enter"){ e.preventDefault(); tryCmd(false); }
 });
-/* 开关：写进数据根的 learner.json，重启和换引擎都不丢。 */
+
 $("evAuto").onchange=e=>{
   const on=e.target.checked;
   post("/api/evolve/auto",{enabled:on}).then(r=>{
-    if(!r.ok){ toast(r.error||"改不了",true); e.target.checked=!on; return; }
-    toast(on?"自动学习已打开：材料变了就自己学":"自动学习已关：只在点「现在学」时动",false);
+    if(!r.ok){ toast(r.error||"修改失败",true); e.target.checked=!on; return; }
+    toast(on?"自动学习已开启":"自动学习已关闭",false);
     refreshEvolve();
   }).catch(err=>{ toast(err.message,true); e.target.checked=!on; });
 };
 
 $("evRun").onclick=()=>{
-  evBusy(true,"体检 + 回归中…（几十秒）");
-  saveState("","正在跑回归");
+  evBusy(true,"体检回归中…");
+  saveState("","正在执行回归");
   post("/api/evolve/run",{}).then(r=>{
     const kind=r.kind||"";
     if(kind==="promoted"){
       const sc=r.score||{};
-      toast(`已上线：台账 ${sc.strict_pass}/${sc.strict_total}`,false);
+      toast(`新策略已上线（台账 ${sc.strict_pass}/${sc.strict_total}）`,false);
     }else if(kind==="rejected"){
-      toast("未上线："+(r.message||"回归没过"),true);
+      toast("回归测试未通过："+(r.message||"指标不达标"),true);
     }else{
-      toast(r.message||"没出代",true);
+      toast(r.message||"未产出新代际",true);
     }
-    if((r.fail||[]).length) console.warn("回归失败项",r.fail);
     saveState(kind==="promoted"?"ok":"warn",
-      kind==="promoted"?"已换到新的一代":"停在原地");
+      kind==="promoted"?"新版本已生效":"维持当前版本");
     refreshEvolve();
   }).catch(e=>{ toast(e.message,true); saveState("err","失败"); })
     .finally(()=>evBusy(false));
@@ -1649,84 +1783,73 @@ $("evRun").onclick=()=>{
 $("evNoteSave").onclick=()=>{
   const when=($("evNoteWhen").value||"").trim();
   const todo=($("evNoteTodo").value||"").trim();
-  if(when.length<2||todo.length<2){ toast("两句话都要写，各自至少两个字",true); return; }
-  const b=$("evNoteSave"); b.disabled=true; b.textContent="记下…";
+  if(when.length<2||todo.length<2){ toast("场景与应对动作均至少需输入 2 个字符",true); return; }
+  const b=$("evNoteSave"); b.disabled=true; b.textContent="保存中…";
   post("/api/evolve/note",{when,todo}).then(r=>{
-    if(!r.ok){ toast(r.error||"没写进去",true); return; }
+    if(!r.ok){ toast(r.error||"保存失败",true); return; }
     $("evNoteWhen").value=""; $("evNoteTodo").value="";
-    $("evNoteHint").innerHTML=`<div class="sub fix">已写进 ${esc(r.file)}。
-      材料变了，它会自己学一遍；想过回归才生效，不过就停在原地。</div>`;
-    toast("记下了：材料变了，它自己会学",false);
+    $("evNoteHint").innerHTML=`<div class="sub fix">已沉淀至 ${esc(r.file)}，系统将在材料更新后自动执行回归。</div>`;
+    toast("经验条目已沉淀至知识库",false);
     refreshEvolve();
   }).catch(e=>toast(e.message,true))
-    .finally(()=>{ b.disabled=false; b.textContent="记下来"; });
+    .finally(()=>{ b.disabled=false; b.textContent="保存经验"; });
 };
 
 $("evRollback").onclick=()=>{
-  if(!confirm("退回上一代？上一代的规则和模板会立刻接管，运行中的程序不用重启。")) return;
+  if(!confirm("确定回退至上一代策略？将即时生效且无需重启服务。")) return;
   post("/api/evolve/rollback",{}).then(r=>{
-    toast(r.message||(r.ok?"已退回":"退回失败"),!r.ok);
+    toast(r.message||(r.ok?"已回退至上一代":"回退失败"),!r.ok);
     refreshEvolve();
   }).catch(e=>toast(e.message,true));
 };
 
-/* ============ 引擎版本 ============ */
-/* 和上面那页的区别就一句话：上面退配方，这里退代码。
-   引擎升级不在网页上做 —— 装包要 sudo、要重启进程，网页点一下最多只能"切指针"，
-   而用户会以为已经换好了。宁可不给这个按钮，也不给一个骗人的按钮。 */
+/* ============ 引擎版本与维护 ============ */
 function refreshUpgrade(){
   $("upVer").textContent="读取中…";
   api("/api/upgrade").then(d=>{
     const running=d.running||"?";
     const ptr=d.engine_version;
     $("upVer").innerHTML= ptr
-      ? `引擎 <b>${esc(running)}</b>　·　数据 schema ${esc(d.data_schema)}`
-        + (d.pending?`　<span style="color:var(--warn,#b45309)">已切到 ${esc(ptr)}，重启后生效</span>`:"")
-      : `引擎 <b>${esc(running)}</b>　·　目录直跑（没有 release 指针）`;
+      ? `引擎核心 <b>${esc(running)}</b> · Schema ${esc(d.data_schema)}`
+        + (d.pending?` <span style="color:var(--warn)">已切至 ${esc(ptr)}（重启后生效）</span>`:"")
+      : `引擎核心 <b>${esc(running)}</b> · 源码直跑模式`;
 
     let rows="";
     if(d.pending){
-      rows+=`<li><span class="badge">待重启</span> 指针已经是 ${esc(ptr)}，
-        但正在跑的还是 ${esc(running)}。执行 <code>sudo systemctl restart autogame</code> 生效。</li>`;
+      rows+=`<li><span class="badge">待重启</span> 指针已指向 ${esc(ptr)}，请重启服务进程生效。</li>`;
     }
     if((d.releases||[]).length){
-      rows+=`<li><span class="badge">已装</span> `+(d.releases||[]).map(r=>
+      rows+=`<li><span class="badge">已安装版本</span> `+(d.releases||[]).map(r=>
         `<code>${esc(r.version)}</code>${r.version===ptr?"（在用）":""}`).join("　")+`</li>`;
     }
     if(d.verify){
       rows+= d.verify.ok
-        ? `<li><span class="badge ok">一致</span> 引擎 ${d.verify.count} 个文件与发布清单完全一致</li>`
-        : `<li><span class="badge bad">被改过</span> ${(d.verify.modified||[]).length} 个文件与清单不一致
-             <div class="sub">设备上的引擎本该只读。这些改动在下次升级时会被覆盖 —— 要留就先提交到仓库再发包。</div></li>`;
-    }
-    if((d.snapshots||[]).length){
-      rows+=`<li><span class="badge">快照</span> ${esc((d.snapshots||[]).slice(0,3).map(s=>s.name).join("　"))}</li>`;
+        ? `<li><span class="badge ok">完整性一致</span> 核心 ${d.verify.count} 个文件与发布校验清单完全一致</li>`
+        : `<li><span class="badge bad">存在改动</span> ${(d.verify.modified||[]).length} 个文件与清单校验不符</li>`;
     }
     $("upDetail").innerHTML=rows?`<ul class="hist">${rows}</ul>`:"";
     $("upRollback").disabled=!d.can_rollback;
-    $("upRollback").title=d.can_rollback
-      ? `退回到 ${d.previous}。重启服务后生效。`
-      : "没有上一版可退";
-  }).catch(e=>{ $("upVer").textContent="读不到引擎版本"; });
+    $("upRollback").title=d.can_rollback ? `回退至 ${d.previous}` : "无上一版代码可回退";
+  }).catch(e=>{ $("upVer").textContent="引擎版本读取失败"; });
 }
 
 $("upRefresh").onclick=refreshUpgrade;
 $("upRollback").onclick=()=>{
-  if(!confirm("退回上一版引擎？切完要重启服务才生效。配方（学出来的规则和模板）不受影响。")) return;
+  if(!confirm("确定回退至上一版引擎代码？重启服务后生效。")) return;
   post("/api/upgrade/rollback",{}).then(r=>{
-    toast(r.ok?("已切回 "+r.version+"，重启服务后生效"):(r.error||"退回失败"),!r.ok);
+    toast(r.ok?("已切回 "+r.version+"，重启后生效"):(r.error||"回退失败"),!r.ok);
     refreshUpgrade();
   }).catch(e=>toast(e.message,true));
 };
 
-/* ============ 对话页 ============ */
-let CHAT_TIMER=null, CHAT_PENDING=null, CHAT_SPEECH=null, CHAT_READY=false, CHAT_REC=null, CHAT_REC_T=null;
+/* ============ 对话控制台 ============ */
+let CHAT_TIMER=null, CHAT_PENDING=null, CHAT_SPEECH=null, CHAT_REC=null, CHAT_REC_T=null;
 
 function chatMsg(who,text){
   const box=$("chatLog"); if(!text) return;
   const d=document.createElement("div");
   d.className="msg "+who;
-  const w=who==="me"?"你":(who==="sys"?"":"它");
+  const w=who==="me"?"你":(who==="sys"?"系统":"助手");
   d.innerHTML=(w?'<span class="who">'+w+'</span>':"")+escapeHtml(text);
   box.appendChild(d); box.scrollTop=box.scrollHeight;
 }
@@ -1735,7 +1858,7 @@ function escapeHtml(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&
 function chatSpeak(text){
   if(!text) return;
   try{
-    if(!window.speechSynthesis){ return; }
+    if(!window.speechSynthesis) return;
     const u=new SpeechSynthesisUtterance(String(text).slice(0,120));
     u.lang="zh-CN"; u.rate=1.05;
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
@@ -1757,7 +1880,7 @@ function paintPending(p){
   const opts=(p.options&&p.options.length)?p.options:["确认","取消"];
   html+='<div class="opts">'+opts.map((o,i)=>
     '<button class="btn" data-opt="'+i+'">'+escapeHtml(o)+'</button>').join("")+
-    '<button class="btn" data-opt="cancel">算了</button></div>';
+    '<button class="btn" data-opt="cancel">取消</button></div>';
   const pv=p.payload&&p.payload.preview;
   if(pv&&pv.diff){ html+='<pre>'+escapeHtml(pv.diff)+'</pre>'; }
   box.innerHTML=html;
@@ -1770,19 +1893,21 @@ function paintPending(p){
 
 function chatRender(res){
   if(!res) return;
-  if(res.heard) chatMsg("sys","听到："+res.heard);
-  if(res.reply){ chatMsg("bot",res.reply); }
+  if(res.heard) chatMsg("sys","识别输入："+res.heard);
+  if(res.reply) chatMsg("bot",res.reply);
   paintMode(res.mode);
   if(res.pending) paintPending(res.pending); else paintPending(null);
   if(res.patch&&res.patch.checks){
     const bad=res.patch.checks.filter(c=>!c.ok);
-    if(bad.length) chatMsg("sys","没通过："+bad.map(c=>c.name+"（"+c.detail+"）").join("；"));
+    if(bad.length) chatMsg("sys","校验未通过："+bad.map(c=>c.name+"（"+c.detail+"）").join("；"));
   }
-  if(res.applied){ chatMsg("sys","已写入 "+res.applied.target);
-    if(res.applied.live) chatMsg("sys",res.applied.live); }
-  if(res.source==="offline") $("chatMeta").textContent="· 离线回答（没连上模型）";
-  else if(res.source==="local") $("chatMeta").textContent="· 本地立即执行";
-  else $("chatMeta").textContent="· 模型";
+  if(res.applied){
+    chatMsg("sys","已写入 "+res.applied.target);
+    if(res.applied.live) chatMsg("sys",res.applied.live);
+  }
+  if(res.source==="offline") $("chatMeta").textContent="· 离线回答（未连接外部模型）";
+  else if(res.source==="local") $("chatMeta").textContent="· 本地执行指令";
+  else $("chatMeta").textContent="· 模型决策生成";
   if(res.speak&&res.speak!==res.reply) chatSpeak(res.speak); else chatSpeak(res.reply);
 }
 
@@ -1793,106 +1918,95 @@ function chatSend(text){
   $("chatText").value="";
   $("chatSend").disabled=true;
   post("/api/assistant/ask",{text:t}).then(r=>{
-    if(!r.ok){ chatMsg("sys",r.error||"没听懂"); return; }
+    if(!r.ok){ chatMsg("sys",r.error||"无法解析指令"); return; }
     chatRender(r); refreshChatPatches();
-  }).catch(e=>chatMsg("sys","出错了："+e.message))
+  }).catch(e=>chatMsg("sys","请求异常："+e.message))
    .finally(()=>{$("chatSend").disabled=false; $("chatText").focus();});
 }
 
 function chatMic(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   const btn=$("chatMic");
-  if(!SR){
-    // 没有浏览器识别就走服务端：录一段 webm 传上去。多数板子没装 sherpa，
-    // 服务端会回 unsupported，这里如实说，而不是假装听懂了。
-    return chatRecord();
-  }
+  if(!SR) return chatRecord();
   if(CHAT_SPEECH){ try{CHAT_SPEECH.stop();}catch(e){} CHAT_SPEECH=null; btn.classList.remove("primary"); return; }
   CHAT_SPEECH=new SR(); CHAT_SPEECH.lang="zh-CN"; CHAT_SPEECH.interimResults=false;
   CHAT_SPEECH.onresult=e=>{
     const t=Array.from(e.results).map(x=>x[0].transcript).join("");
-    if(t) chatSend(t); else toast("没听清，再说一遍",true);
+    if(t) chatSend(t); else toast("未识别到语音输入，请重试",true);
   };
-  CHAT_SPEECH.onerror=e=>toast("识别失败："+(e.error||""),true);
+  CHAT_SPEECH.onerror=e=>toast("语音识别失败："+(e.error||""),true);
   CHAT_SPEECH.onend=()=>{CHAT_SPEECH=null; btn.classList.remove("primary");};
   try{ CHAT_SPEECH.start(); btn.classList.add("primary"); }
-  catch(e){ CHAT_SPEECH=null; toast("麦克风打不开："+e.message,true); }
+  catch(e){ CHAT_SPEECH=null; toast("无法打开麦克风："+e.message,true); }
 }
 
 function chatRecord(){
-  // 再点一次 = 停。以前这里每次都 new 一个 MediaRecorder，
-  // 于是"停录"按钮实际是"再录一段"，旧那路一直录到 6 秒超时才停。
   if(CHAT_REC){ try{ CHAT_REC.stop(); }catch(e){} return; }
   if(!navigator.mediaDevices||!window.MediaRecorder){
-    return toast("这个浏览器既不能识别也不能录音，打字也一样",true);
+    return toast("当前浏览器环境不支持音频采集",true);
   }
   navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
     const rec=new MediaRecorder(stream); const parts=[];
     CHAT_REC=rec;
-    const btn=$("chatMic"); btn.classList.add("primary"); btn.textContent="停录";
+    const btn=$("chatMic"); btn.classList.add("primary"); btn.textContent="停止录音";
     rec.ondataavailable=e=>{ if(e.data&&e.data.size) parts.push(e.data); };
     rec.onstop=()=>{
       CHAT_REC=null; if(CHAT_REC_T){ clearTimeout(CHAT_REC_T); CHAT_REC_T=null; }
       stream.getTracks().forEach(t=>t.stop());
-      btn.classList.remove("primary"); btn.textContent="说话";
+      btn.classList.remove("primary"); btn.textContent="语音";
       const blob=new Blob(parts,{type:rec.mimeType||"audio/webm"});
-      if(!blob.size) return toast("没录到声音",true);
+      if(!blob.size) return toast("未采集到有效声音",true);
       api("/api/assistant/voice",{method:"POST",headers:{"Content-Type":blob.type},body:blob})
-        .then(r=>{ if(!r.ok||r.unsupported){ toast((r.error||"识别不了")+(r.hint?"；"+r.hint:""),true); return; } chatRender(r); })
+        .then(r=>{ if(!r.ok||r.unsupported){ toast((r.error||"服务端无法解析")+(r.hint?"；"+r.hint:""),true); return; } chatRender(r); })
         .catch(e=>toast("上传失败："+e.message,true));
     };
     rec.start();
-    // 上限：忘了点停也不会无限录（服务端也有大小限制，这只是省流量）
     CHAT_REC_T=setTimeout(()=>{ try{rec.stop();}catch(e){} },8000);
-  }).catch(e=>toast("麦克风打不开："+e.message,true));
+  }).catch(e=>toast("无法访问麦克风设备："+e.message,true));
 }
 
 function refreshChatPatches(){
   api("/api/assistant/history?limit=8").then(d=>{
     const rows=(d.patches||[]).slice().reverse();
-    $("chatPatchN").textContent=rows.length?("· 最近 "+rows.length+" 条"):"";
-    if(!rows.length){ $("chatPatches").innerHTML='<div class="muted">还没改过东西</div>'; return; }
+    $("chatPatchN").textContent=rows.length?("（最近 "+rows.length+" 项变更）"):"";
+    if(!rows.length){ $("chatPatches").innerHTML='<div class="muted">暂无修改记录</div>'; return; }
     $("chatPatches").innerHTML=rows.map(p=>
       '<div class="pitem"><span class="id">'+p.id+'</span>'+
       '<span class="tag '+(p.status==="applied"?"ok":"no")+'">'+(p.status==="applied"?"生效中":"已回滚")+'</span>'+
       '<span class="grow">'+escapeHtml(p.note||p.kind)+'</span>'+
-      '<button class="btn" data-diff="'+p.id+'">看改动</button>'+
-      '<button class="btn" data-back="'+p.id+'">退回</button></div>'+
+      '<button class="btn" data-diff="'+p.id+'">查看 Diff</button>'+
+      '<button class="btn" data-back="'+p.id+'">回滚</button></div>'+
       '<pre class="pdiff" id="diff-'+p.id+'" style="display:none;max-height:220px;overflow:auto;'+
-      'font-size:11.5px;background:#111;border-radius:8px;padding:8px;color:#bbb;white-space:pre-wrap"></pre>').join("");
+      'font-size:11.5px;background:#090d16;border-radius:6px;border:1px solid var(--line);padding:10px;color:#cbd5e1;white-space:pre-wrap"></pre>').join("");
     $("chatPatches").querySelectorAll("button[data-back]").forEach(b=>b.onclick=()=>{
       post("/api/assistant/patch/rollback",{id:b.dataset.back}).then(r=>{
-        toast(r.ok?("已退回"+(r.live?"；"+r.live:"")):("退回失败："+(r.error||"")),!r.ok);
+        toast(r.ok?("已回退"+(r.live?"；"+r.live:"")):("回退失败："+(r.error||"")),!r.ok);
         refreshChatPatches();
       }).catch(e=>toast(e.message,true));
     });
-    // "看改动"：单独取这一条的完整记录（含 diff）。列表里不带 diff，
-    // 是为了不让 8 条历史一次拉几百行下来。
     $("chatPatches").querySelectorAll("button[data-diff]").forEach(b=>b.onclick=()=>{
       const box=$("diff-"+b.dataset.diff); if(!box) return;
       if(box.style.display!=="none"){ box.style.display="none"; return; }
       api("/api/assistant/patch/"+encodeURIComponent(b.dataset.diff)).then(r=>{
-        if(!r.ok){ toast(r.error||"读不到",true); return; }
-        box.textContent=(r.patch&&r.patch.diff)||"（这条没有 diff）";
+        if(!r.ok){ toast(r.error||"无法读取",true); return; }
+        box.textContent=(r.patch&&r.patch.diff)||"（无 diff 内容）";
         box.style.display="";
       }).catch(e=>toast(e.message,true));
     });
   }).catch(()=>{});
 }
 
-/* 体检：它自己有没有变慢/卡住，以及有没有因为它自己退了回去。
-   这一块只显示结论，不做操作 —— 回滚是程序自己判断的，人看到要能复核。 */
 function paintHealth(h){
   const box=$("chatHealth"); if(!box) return;
   if(!h){ box.style.display="none"; return; }
   box.style.display="";
   if(h.rollback_reason){
     box.className="notice bad";
-    box.innerHTML="<b>自动退回过一版配方</b> —— 触发原因：<b>"+
-      escapeHtml(h.rollback_reason==="repeat"?"卡住了":
-                 h.rollback_reason==="slow"?"变慢了":
-                 h.rollback_reason==="model_burn"?"在烧模型":"恢复空转")+
-      "</b>。原始记录在 profiles/&lt;游戏&gt;/health/incidents.jsonl，看清楚了再决定要不要重做那一版。";
+    box.innerHTML="<b>系统已自动回滚策略</b> —— 触发原因：<b>"+
+      escapeHtml(h.rollback_reason==="repeat"?"重复动作卡死":
+                 h.rollback_reason==="slow"?"执行显著变慢":
+                 h.rollback_reason==="model_burn"?"模型过度消耗":"无进展空转")+
+      "</b>。详细记录已保存至 health/incidents.jsonl。";
     return;
   }
   const f=h.findings||[];
@@ -1902,13 +2016,11 @@ function paintHealth(h){
   }else{
     box.className="notice ok";
     box.textContent=h.baseline_ready
-      ? "体检正常：和基线比没有变慢、没有被拦下、没有反复发同一个动作。"
-      : "还在采基线 —— 再跑一分钟才分得出「快了还是慢了」。";
+      ? "运行指标健康：与基线相比未检测到变慢、异常拦截或无效重复击键。"
+      : "正在建立性能基线中…";
   }
 }
 
-/* 关键帧：让"刚才那一帧"真能点开。
-   存的是画面变化点，不是每一帧 —— 一小时 1Hz 全存能把 eMMC 写穿。 */
 function paintFrame(fr){
   const box=$("chatFrame"); if(!box) return;
   if(!fr||!fr.path){ box.style.display="none"; box.innerHTML=""; return; }
@@ -1918,36 +2030,31 @@ function paintFrame(fr){
   box.style.display="";
   box.innerHTML='<a href="'+q+'" target="_blank" rel="noopener">'+
     '<img src="'+q+'&t='+Date.now()+'" alt="关键帧"></a>'+
-    '<div class="cap">最近一张关键帧 · '+(ago<=1?"刚刚":ago+" 秒前")+
-    (fr.size&&fr.size[0]?(" · "+fr.size[0]+"×"+fr.size[1]):"")+' · 点开看大图</div>';
+    '<div class="cap">最近关键帧 · '+(ago<=1?"刚刚":ago+" 秒前")+
+    (fr.size&&fr.size[0]?(" · "+fr.size[0]+"×"+fr.size[1]):"")+' · 点击查看大图</div>';
 }
 
-/* 经验候选：体检发现问题只记账，够格了才允许人点"记进手册"。
-   这里不做自动晋升 —— 一次发作就改规则，等于在噪声上训练。 */
-const FACT_CN={in_game:"在游戏画面里",gate:"门禁结论",pillars:"掉落光柱",monsters:"怪物数",
-  aframe:"脚下有拾取框",ground_labels:"地面标签",intent:"意图",miss_streak:"连续落空",
-  repeat:"同一动作最近 5 秒重复",repeat_key:"重复的那个动作",recoveries:"最近一分钟进恢复",
-  picks_delta:"这个窗口捡到",no_progress_for:"没进展持续",intent_churn:"意图来回切",
-  cmds:"这个窗口发命令"};
-const OP_CN={"==":"是","!=":"不是",">=":"≥","<=":"≤",">":"大于","<":"小于",
-  "in":"属于","not_in":"不属于"};
-const ACT_CN={explore:"走开换个位置重新找目标",pickup:"捡起来",
-  approach_nearest:"靠近最近的目标",attack_nearest:"先打最近的怪",
-  navigate:"按路线走过去",rechallenge:"重开当前关卡",esc:"按 ESC 关掉可疑界面",
-  wait:"先等一帧",reset_stage:"重开这一局"};
+const FACT_CN={in_game:"游戏画面中",gate:"门禁状态",pillars:"目标光柱",monsters:"怪物数量",
+  aframe:"脚下拾取框",ground_labels:"地面标签",intent:"当前意图",miss_streak:"连续落空次数",
+  repeat:"5秒内高频重复动作",repeat_key:"重复按键",recoveries:"1分钟内恢复次数",
+  picks_delta:"窗口拾取增量",no_progress_for:"无进展持续时长",intent_churn:"意图频繁翻转",
+  cmds:"命令下发数"};
+const OP_CN={"==":"是","!=":"不是",">=":"≥","<=":"≤",">":"大于","<":"小于","in":"属于","not_in":"不属于"};
+const ACT_CN={explore:"换位重新寻敌",pickup:"执行拾取",approach_nearest:"靠近最近目标",
+  attack_nearest:"攻击最近怪物",navigate:"沿路径寻路",rechallenge:"重开当前副本",
+  esc:"按 ESC 关闭浮窗",wait:"等待一帧",reset_stage:"重置本轮"};
+
 function ruleText(r){
   if(!r||!r.when) return "";
   const one=c=>{
     if(!c) return "";
-    if(c.all) return (c.all||[]).map(one).filter(Boolean).join("，且");
-    if(c.any) return (c.any||[]).map(one).filter(Boolean).join("，或");
+    if(c.all) return (c.all||[]).map(one).filter(Boolean).join(" 且 ");
+    if(c.any) return (c.any||[]).map(one).filter(Boolean).join(" 或 ");
     const f=FACT_CN[c.fact]||c.fact, op=c.op||"==";
     const v=Array.isArray(c.value)?c.value.join("/"):String(c.value);
-    /* 布尔写成"…成立"，数字写成"…等于 N"：直接套比较符会出现
-       "在游戏画面里 是 true" 这种半截人话，用户还得自己翻译一遍。 */
     if(typeof c.value==="boolean"){
-      if(op==="==") return f+(c.value?"":"不")+"成立";
-      if(op==="!=") return f+(c.value?"不":"")+"成立";
+      if(op==="==") return f+(c.value?" 满足":" 不满足");
+      if(op==="!=") return f+(c.value?" 不满足":" 满足");
     }
     if(op==="==") return f+" 等于 "+v;
     if(op==="!=") return f+" 不等于 "+v;
@@ -1958,8 +2065,6 @@ function ruleText(r){
   return "当 "+(cond||"?")+" → "+(ACT_CN[act]||act||"?");
 }
 
-/* 配置补丁打平成 "decision.arbiter.cooldown_s = 60" —— 给人看的是字段全名，
-   因为人下一步要去 config.runtime.yaml 里核对或删掉它。 */
 function cfgText(o,p){
   const out=[];
   Object.keys(o||{}).forEach(k=>{
@@ -1970,14 +2075,11 @@ function cfgText(o,p){
   return out.filter(Boolean).join("，");
 }
 
-// ---------- 上真机前自检 ----------
-// 结论分三档，而且**必须分开显示**：dryrun 跑通不等于真机验证过，
-// 把两者都画成一个绿色"通过"正是"以为在跑"的来源。
+/* ---------- 上机自检逻辑 ---------- */
 const PF_LV={ok:"通过",warn:"注意",fail:"失败",skip:"跳过"};
-const PF_VD={ok:["可以上真机","ok"],dry:["能跑，但不会真的动手","dry"],
-             blocked:["不能上机","blocked"]};
+const PF_VD={ok:["可以上真机","ok"],dry:["试跑模式（不输出动作）","dry"],blocked:["检查未通过","blocked"]};
+let PF_LAST=null;
 
-let PF_LAST=null;   // 最近一次自检结论（放行度提示要用它判断"该不该放开"）
 function paintPreflight(d){
   PF_LAST=d;
   const box=$("pfBox"); if(!box) return;
@@ -1996,29 +2098,25 @@ function paintPreflight(d){
     (rows?'<div class="pflist">'+rows+'</div>':"");
   if(d.at){
     const ago=Math.max(0,Math.round(Date.now()/1000-d.at));
-    $("pfWhen").textContent="· 刚检查"+(ago>2?("（"+ago+" 秒前）"):"");
+    $("pfWhen").textContent="· 上次检查 "+(ago>2?("（"+ago+" 秒前）"):"刚刚");
   }
   paintTierHint();
 }
 
-/* 自检结论 × 当前档位 → 一句该怎么做的话。
-   两种情况必须说清：全绿还留在保守档（纯浪费），或者自检没过（这时候放开只会错得更快）。 */
 function paintTierHint(){
   const el=$("tierHint"); if(!el) return;
   const tier=LIMITS&&LIMITS.tier, v=PF_LAST&&PF_LAST.verdict;
   let html="", warn=false;
   if(v==="ok"&&tier==="strict"){
-    html='自检全绿，但你现在还是「保守」档：采集 2fps、单次鼠标轨迹 450ms。'+
-      '画面/坐标/执行器都对上了，这份余量已经没必要了。';
+    html='硬件自检已全部通过，当前仍为「保守」放行档，建议切换为「平衡」或「搬砖」以发挥完整挂机效率。';
   }else if(v==="ok"&&tier==="normal"){
-    html='自检全绿，当前「平衡」档。要按真实速度跑，可以再切「搬砖」。';
+    html='硬件自检通过，当前为「平衡」档。如需极速搬砖，可一键切至「搬砖」档。';
   }else if(v==="dry"){
     warn=true;
-    html='自检结论是「不会动手」（执行器还是 dryrun）。这时候切档只能看到决策变快，'+
-      '真实收益要等执行器换成 rp2040 才看得出来。';
+    html='当前为 dryrun 执行器模式，底层不会向游戏发送真实硬件 HID 动作。';
   }else if(v==="blocked"){
     warn=true;
-    html='自检没通过。先按上面的失败项把配置改对 —— 这时候放开限制，只会让错误发生得更快。';
+    html='硬件检查未全部通过，请优先修复上方标注失败的项目。';
   }
   el.innerHTML=html?('<div class="tierhint'+(warn?" warn":"")+'">'+html+
     (v==="ok"&&tier!=="unleashed"?'<button class="btn primary" id="tierGo">切到「搬砖」</button>':"")+
@@ -2028,8 +2126,6 @@ function paintTierHint(){
 }
 
 /* ============ 放行度 ============ */
-/* 这一块回答的是"跑得慢，到底是哪一条在卡我"。三个数字必须有：
-   当前值 / 最松值 / 这条限制在防什么 —— 缺任何一个，用户都只能靠猜。 */
 let LIMITS=null;
 const LIM_KIND_ORDER=["pace","chain","persona","autonomy","model"];
 
@@ -2052,28 +2148,25 @@ function renderLimits(d){
     $$("#tierList button").forEach(b=>b.onclick=()=>setTier(b.dataset.tier));
   }
   const cur=(d.tiers||[]).find(t=>t.id===d.tier)||{};
-  if($("tierDesc")) $("tierDesc").textContent=(cur.summary||"")+(cur.cost?("　代价："+cur.cost):"");
+  if($("tierDesc")) $("tierDesc").textContent=(cur.summary||"")+(cur.cost?(" · 特性："+cur.cost):"");
   if($("limTierNow")) $("limTierNow").textContent=
-    "· 当前 "+d.tier_title+"，共 "+((d.limits||[]).length)+" 项可调";
+    " · 当前: "+d.tier_title+"（"+((d.limits||[]).length)+" 项限制）";
 
-  /* 对账：只有真被拦过的才值得占版面。全 0 时给一句话，不留一片空白。 */
   const lg=d.ledger||{}, hit=((lg.rows||[]).filter(r=>r.count>0)).sort((a,b)=>b.count-a.count);
   const box=$("limLedger");
   if(box){
-    let h='<div class="ledger"><div class="lh">被拦对账<span>本次运行累计</span></div>';
+    let h='<div class="ledger"><div class="lh">拦截频次统计<span>本次会话累计</span></div>';
     if(hit.length){
       h+=hit.map(r=>'<div class="lrow'+(r.count>=20?" hot":"")+'"><span class="c">'+r.count+
         '</span><span>'+escapeHtml(r.label)+'</span><span class="w">'+escapeHtml(r.why)+'</span></div>').join("");
     }else{
-      h+='<div class="lrow"><span class="w">还没有动作被拦。</span></div>';
+      h+='<div class="lrow"><span class="w">未产生任何拦截动作。</span></div>';
     }
     h+='<div class="sm">'+escapeHtml(lg.summary||"")+
-       (lg.sent!=null?("　已发出 "+lg.sent+" 个动作。"):"")+'</div></div>';
+       (lg.sent!=null?(" · 已安全下发 "+lg.sent+" 项动作"):"")+'</div></div>';
     box.innerHTML=h;
   }
 
-  /* 自治开关：不是快慢，是"谁做决定"。只展示，不替他按 ——
-     enforce 需要先跑影子期，关拟人化是策略选择，都不该混在"一键变快"里。 */
   const mbox=$("limModes");
   if(mbox){
     mbox.innerHTML=(d.modes||[]).map(m=>{
@@ -2083,8 +2176,6 @@ function renderLimits(d){
     }).join("");
   }
 
-  /* 限制表：按类别分组。当前已经是本档最松的用强调色标出来，
-     省得用户对着一列数字猜"还能不能再松"。 */
   const list=d.limits||[], byKind={};
   list.forEach(r=>{ (byKind[r.kind]=byKind[r.kind]||[]).push(r); });
   const kinds=(d.kinds||{});
@@ -2093,7 +2184,7 @@ function renderLimits(d){
   const tb=$("limTable");
   if(tb){
     tb.className="";
-    tb.innerHTML='<div class="limhead"><div>限制</div><div>现在</div><div>最松</div></div>'+
+    tb.innerHTML='<div class="limhead"><div>限制规则</div><div>当前值</div><div>最宽松</div></div>'+
       order.map(k=>'<div class="limgroup"><div class="gh">'+escapeHtml(kinds[k]||k)+'</div>'+
         byKind[k].map(r=>'<div class="limrow'+(r.relaxed?" loose":"")+'">'+
           '<div><div class="nm">'+escapeHtml(r.label)+'</div>'+
@@ -2110,13 +2201,13 @@ function renderLimits(d){
       '<div class="sw">'+escapeHtml(s.what)+'</div>'+
       '<div class="sc">'+escapeHtml(s.where)+'</div></div>').join("");
   }
-  paintTierHint();   // 档位可能变了，提示条要跟着改
+  paintTierHint();
 }
 
 function loadLimits(){
   return api("/api/limits").then(renderLimits).catch(e=>{
     const tb=$("limTable");
-    if(tb){ tb.className="muted"; tb.textContent="读不到放行度："+(e&&e.message||e); }
+    if(tb){ tb.className="muted"; tb.textContent="放行度读取失败："+(e&&e.message||e); }
   });
 }
 
@@ -2127,9 +2218,9 @@ function setTier(t){
   post("/api/limits/"+encodeURIComponent(t)).then(r=>{
     if(!r.ok) throw new Error(r.error||"切换失败");
     if(r.state) renderLimits(r.state);
-    toast("已切到 "+(r.state&&r.state.tier_title||t)+"，生效 "+((r.changed||[]).length)+" 项");
+    toast("已切换至 "+(r.state&&r.state.tier_title||t)+"，共更新 "+((r.changed||[]).length)+" 项规则");
     if((r.restart_required||[]).length)
-      toast("有 "+r.restart_required.length+" 项要重启服务才生效",true);
+      toast("其中有 "+r.restart_required.length+" 项需重启服务生效",true);
   }).catch(e=>{ toast(e.message,true); loadLimits(); })
     .then(()=>{ btns.forEach(b=>b.disabled=false); });
 }
@@ -2138,16 +2229,16 @@ function runPreflight(){
   const box=$("pfBox"); if(!box) return;
   const btn=$("pfRun");
   box.className="muted";
-  box.innerHTML="正在检查…";
+  box.innerHTML="正在执行硬件与通信检测…";
   if(btn){ btn.disabled=true; btn.textContent="检查中…"; }
   return api("/api/preflight").then(d=>{
     paintPreflight(d);
   }).catch(e=>{
     box.className="";
-    box.innerHTML='<div class="pf-verdict blocked"><b>检查失败</b><span>'+
+    box.innerHTML='<div class="pf-verdict blocked"><b>自检异常</b><span>'+
       escapeHtml(e&&e.message||String(e))+'</span></div>';
   }).then(()=>{
-    if(btn){ btn.disabled=false; btn.textContent="重新检查"; }
+    if(btn){ btn.disabled=false; btn.textContent="重新自检"; }
   });
 }
 
@@ -2156,75 +2247,71 @@ function refreshExperience(){
     const box=$("chatExp"); if(!box) return;
     if(!d.ok){
       $("chatExpN").textContent="";
-      box.innerHTML='<div class="muted">'+escapeHtml(d.error||"读不到")+'</div>';
+      box.innerHTML='<div class="muted">'+escapeHtml(d.error||"读取失败")+'</div>';
       return;
     }
     const items=d.items||[], ready=(d.summary&&d.summary.ready)||[];
     const learned=(d.rules||[]).length;
-    const head=learned?("· 已经会自己做 "+learned+" 件事"):(items.length?("· "+items.length+" 条，够格 "+ready.length):"");
+    const head=learned?("（已固化 "+learned+" 项规则）"):(items.length?("（共 "+items.length+" 条，具备采纳条件 "+ready.length+" 条）"):"");
     $("chatExpN").textContent=head;
     if(!items.length){
-      box.innerHTML='<div class="muted">还没有 —— 体检发现问题才会攒候选</div>';
+      box.innerHTML='<div class="muted">暂无待处理候选经验</div>';
       return;
     }
     box.innerHTML=items.map(e=>{
       const st=e.status;
-      const tag=st==="promoted"?'<span class="tag ok">已写进手册</span>':
-                st==="rejected"?'<span class="tag no">已驳回</span>':'<span class="tag">候选</span>';
+      const tag=st==="promoted"?'<span class="tag ok">已固化进手册</span>':
+                st==="rejected"?'<span class="tag no">已驳回</span>':'<span class="tag">候选规则</span>';
       const ev=(e.evidence||[]).slice(-1)[0];
       const why=(st==="candidate"&&e.blocked_by)?
         '<div class="why">'+escapeHtml(e.blocked_by)+'</div>':"";
-      /* 规则这一行是"记住"和"会用"的分界：写得出规则的，下一次同样的局面它自己换招；
-         写不出的要把原因摆出来，不然用户会以为漏做了。 */
       let ruleLine="";
       const hasCfg=!!(e.config&&Object.keys(e.config).length);
       if(e.rule&&e.rule.when){
         const okRule=st==="promoted"?!!e.rule_patch_id:true;
-        ruleLine='<div class="rule">'+(okRule?"会这样做：":"会写成规则：")+
+        ruleLine='<div class="rule">'+(okRule?"固化规则：":"拟定规则：")+
           escapeHtml(ruleText(e.rule))+'</div>';
       }else if(e.rule_blocked&&!hasCfg){
-        ruleLine='<div class="when">只记进手册，不写成规则：'+escapeHtml(e.rule_blocked)+'</div>';
+        ruleLine='<div class="when">仅记入经验手册：'+escapeHtml(e.rule_blocked)+'</div>';
       }
       if(st==="promoted"&&e.rule_error)
-        ruleLine+='<div class="why">规则没生效：'+escapeHtml(e.rule_error)+'</div>';
-      /* 治"负担"的结论改的是系统参数，不是动作。分开显示，别让人以为
-         点一下它就会自动学会某个动作。 */
+        ruleLine+='<div class="why">规则未生效：'+escapeHtml(e.rule_error)+'</div>';
       let cfgLine="";
       if(hasCfg){
-        cfgLine='<div class="rule">'+(st==="promoted"?"已经改了配置：":"会改配置：")+
+        cfgLine='<div class="rule">'+(st==="promoted"?"已调整参数：":"推荐调整参数：")+
           escapeHtml(cfgText(e.config))+'</div>'+
           (e.config_why?'<div class="when">'+escapeHtml(e.config_why)+'</div>':"");
       }else if(e.config_blocked){
-        cfgLine='<div class="when">不改配置：'+escapeHtml(e.config_blocked)+'</div>';
+        cfgLine='<div class="when">不修改配置：'+escapeHtml(e.config_blocked)+'</div>';
       }
       if(st==="promoted"&&e.config_error)
-        cfgLine+='<div class="why">配置没生效：'+escapeHtml(e.config_error)+'</div>';
+        cfgLine+='<div class="why">配置异常：'+escapeHtml(e.config_error)+'</div>';
       const acts=st==="candidate"?('<div class="acts">'+
-        '<button class="btn primary" data-exp-ok="'+e.id+'"'+(e.ready?"":" disabled")+'>记进手册</button>'+
-        '<button class="btn" data-exp-no="'+e.id+'">不采纳</button></div>'):"";
+        '<button class="btn primary" data-exp-ok="'+e.id+'"'+(e.ready?"":" disabled")+'>记入策略手册</button>'+
+        '<button class="btn" data-exp-no="'+e.id+'">驳回</button></div>'):"";
       return '<div class="expitem'+(st==="promoted"?" promoted":"")+'">'+
         '<div class="hd">'+tag+'<b>'+escapeHtml(e.label)+'</b>'+
-        '<span class="t">出现 '+e.seen+' 次</span></div>'+
+        '<span class="t">频次: '+e.seen+' 次</span></div>'+
         '<div class="when">'+escapeHtml(e.when||"")+'</div>'+
         ruleLine+cfgLine+
-        (ev&&ev.detail?'<div class="when">最近一次：'+escapeHtml(ev.detail)+'</div>':"")+
+        (ev&&ev.detail?'<div class="when">采样记录：'+escapeHtml(ev.detail)+'</div>':"")+
         why+acts+'</div>';
     }).join("");
     box.querySelectorAll("button[data-exp-ok]").forEach(b=>b.onclick=()=>{
       b.disabled=true;
       post("/api/experience/promote",{id:b.dataset.expOk}).then(r=>{
-        toast(r.ok?(r.message||"已写进手册"):(r.error||"写不进去"),!r.ok);
+        toast(r.ok?(r.message||"已记入策略手册"):(r.error||"保存失败"),!r.ok);
         refreshExperience(); refreshChatPatches();
       }).catch(e=>{ b.disabled=false; toast(e.message,true); });
     });
     box.querySelectorAll("button[data-exp-no]").forEach(b=>b.onclick=()=>{
-      post("/api/experience/reject",{id:b.dataset.expNo,why:"页面上不采纳"}).then(r=>{
-        toast(r.ok?"已驳回，同类不再自动提":(r.error||"失败"),!r.ok);
+      post("/api/experience/reject",{id:b.dataset.expNo,why:"人工驳回"}).then(r=>{
+        toast(r.ok?"已驳回":(r.error||"操作失败"),!r.ok);
         refreshExperience();
       }).catch(e=>toast(e.message,true));
     });
   }).catch(e=>{
-    const box=$("chatExp"); if(box) box.innerHTML='<div class="muted">读不到：'+escapeHtml(e.message)+'</div>';
+    const box=$("chatExp"); if(box) box.innerHTML='<div class="muted">读取失败：'+escapeHtml(e.message)+'</div>';
   });
 }
 
@@ -2232,32 +2319,28 @@ function refreshChat(){
   return api("/api/assistant").then(d=>{
     paintMode(d.mode);
     if(d.dialog&&d.dialog.pending) paintPending(d.dialog.pending); else paintPending(null);
-    $("chatMeta").textContent=d.model_ready?"":"· 没配模型，只会本地执行 + 离线回答";
+    $("chatMeta").textContent=d.model_ready?"":"· 本地离线执行模式";
     const items=(d.recent&&d.recent.items)||[];
-    $("chatRecentN").textContent=items.length?("· "+items.length+" 条"):"";
+    $("chatRecentN").textContent=items.length?("（共 "+items.length+" 条时序）"):"";
     $("chatRecent").innerHTML=items.length?items.slice(-40).map(it=>{
       const kv=Object.keys(it.data||{}).map(k=>k+"="+it.data[k]).join(" ");
       return '<div><span class="t">t'+(-it.ago_s).toFixed(1)+'s</span> '+
              '<span class="k">'+escapeHtml(it.kind)+'</span> '+escapeHtml(it.text)+
              (kv?' <span class="t">'+escapeHtml(kv)+'</span>':"")+'</div>';
-    }).join(""):'<div class="muted">最近一分钟没有任何记录 —— 没在跑，或者帧流断了</div>';
+    }).join(""):'<div class="muted">最近一分钟暂无时序记录</div>';
     const sup=d.suppressed||0;
     if(sup>0&&d.mode&&!d.mode.allows_action)
-      $("chatModeWhy").textContent="· 已经拦下 "+sup+" 个动作";
+      $("chatModeWhy").textContent="· 已拦截动作 "+sup+" 次";
     paintHealth(d.health);
     paintFrame(d.recent&&d.recent.frame);
-    // 经验候选变得慢，但也不该只靠切页时刷一次 —— 15 秒顺手带一下
     if(Date.now()-(window._expAt||0)>15000){ window._expAt=Date.now(); refreshExperience(); }
     const v=d.voice||{};
     const SR=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
     $("chatVoiceHint").textContent = SR
-      ? "说话用浏览器自带的识别（不占板子、不用装模型）。点一下开始，说完再点一下。"
-      : (v.server_asr
-        ? "这个浏览器不能识别，会录一段上传给服务端识别。点一下开始，说完再点一下。"
-        : "这个浏览器不能识别，服务端也没装 sherpa"+(v.ffmpeg?"":"、没有 ffmpeg")+
-          " —— 现在只能打字。装上以后才能录音上传。");
+      ? "支持浏览器原生语音输入，点击「语音」开始说话。"
+      : (v.server_asr ? "通过服务端 ASR 执行语音识别。" : "当前环境仅支持键盘文字输入。");
     return d;
-  }).catch(e=>{ $("chatRecent").innerHTML='<div class="muted">读不到：'+escapeHtml(e.message)+'</div>'; });
+  }).catch(e=>{ $("chatRecent").innerHTML='<div class="muted">读取失败：'+escapeHtml(e.message)+'</div>'; });
 }
 
 $("chatSend").onclick=()=>chatSend($("chatText").value);
@@ -2266,19 +2349,19 @@ $("chatMic").onclick=chatMic;
 $$("#chatModes button").forEach(b=>b.onclick=()=>{
   post("/api/assistant/mode",{mode:b.dataset.mode}).then(r=>{
     if(!r.ok) return toast(r.error||"切换失败",true);
-    paintMode(r.mode); toast("已切到"+r.mode.label); chatMsg("sys","模式："+r.mode.label);
+    paintMode(r.mode); toast("已切换模式至「"+r.mode.label+"」"); chatMsg("sys","当前模式："+r.mode.label);
   }).catch(e=>toast(e.message,true));
 });
 
-/* ============ 页面切换 / 启动 ============ */
-let PF_DONE=false;   // 参数页第一次进来自动跑一次自检（之后靠按钮）
+/* ============ 页面切换与启动 ============ */
+let PF_DONE=false;
 function switchPage(p){
   $$("#nav button").forEach(x=>x.classList.toggle("on",x.dataset.page===p));
   $$("section.page").forEach(s=>s.classList.remove("on"));
   const el=$("page-"+p); if(el)el.classList.add("on");
   if(p==="camera"){startStream();refreshCalib();}
   if(p==="params"&&!PF_DONE){PF_DONE=true;runPreflight();}
-  if(p==="params")loadLimits();   // 每次进参数页都刷（值会被预设/经验补丁改掉）
+  if(p==="params")loadLimits();
   if(p==="alert")refreshAlerts();
   if(p==="cmd"){refreshCmd();refreshNow();if(!CMD_TIMER)CMD_TIMER=setInterval(refreshNow,3000);}
   else if(CMD_TIMER){clearInterval(CMD_TIMER);CMD_TIMER=null;}
@@ -2292,51 +2375,92 @@ function switchPage(p){
 $$("#nav button").forEach(b=>b.onclick=()=>switchPage(b.dataset.page));
 window.addEventListener("hashchange",()=>switchPage((location.hash||"#params").slice(1)||"params"));
 
+// 注册二级嵌套导航标签切换逻辑
+function setupSubNav(navId, panelPrefix){
+  const nav=$(navId); if(!nav) return;
+  nav.querySelectorAll("button[data-target]").forEach(btn=>{
+    btn.onclick=()=>{
+      nav.querySelectorAll("button").forEach(b=>b.classList.remove("on"));
+      btn.classList.add("on");
+      const target=btn.dataset.target;
+      const parent=nav.closest("section.page");
+      if(parent){
+        parent.querySelectorAll(".sub-panel").forEach(p=>p.classList.remove("on"));
+        const tp=$(target);
+        if(tp) tp.classList.add("on");
+      }
+    };
+  });
+}
+setupSubNav("paramsSubNav");
+setupSubNav("evolveSubNav");
+
 if($("pfRun"))$("pfRun").onclick=()=>runPreflight();
 
-$("hsvBtn").onclick=()=>{const b=$("hsvBtn");b.disabled=true;b.textContent="采样中…";
-  post("/api/calibrate/hsv").then(r=>{toast(r.ok?"已采样颜色阈值":"采样失败："+(r.reason||"无画面"),!r.ok);refreshCalib();})
-  .catch(e=>toast("采样失败："+e.message,true)).finally(()=>{b.disabled=false;b.textContent="采样颜色";});};
+$("hsvBtn").onclick=()=>{
+  const b=$("hsvBtn");b.disabled=true;b.textContent="采样中…";
+  post("/api/calibrate/hsv").then(r=>{toast(r.ok?"颜色阈值采样成功":"采样失败："+(r.reason||"无画面"),!r.ok);refreshCalib();})
+  .catch(e=>toast("采样失败："+e.message,true)).finally(()=>{b.disabled=false;b.textContent="采样颜色";});
+};
 $("calibBtn").onclick=refreshCalib;
-$("addRule").onclick=()=>$("rules").insertAdjacentHTML("beforeend",
-  ruleHTML({name:"新规则",metric:"manual_needed",threshold:1,enabled:true,repeat:false}));
-$("saveAlert").onclick=()=>{saveState("busy","保存中…");
+
+$("addRule").onclick=()=>{
+  $("rules").insertAdjacentHTML("beforeend",
+    ruleHTML({name:"新规则",metric:"manual_needed",threshold:1,enabled:true,repeat:false}));
+  bindAlertInputs();
+  triggerAutoSaveAlert();
+};
+
+$("saveAlert").onclick=()=>{
+  saveState("busy","保存中…");
   const n=collectNotify();
   post("/api/config",{patch:{notify:n}}).then(()=>{
-    if(CFG)CFG.config.notify=n;saveState("ok","已生效");toast("告警配置已保存");
-    setTimeout(()=>saveState("","已就绪"),1600);}).catch(e=>{saveState("err","保存失败");toast("保存失败："+e.message,true);});};
-$("testAlert").onclick=()=>post("/api/alerts/test").then(()=>{toast("测试告警已发送");refreshAlerts();}).catch(e=>toast("发送失败："+e.message,true));
+    if(CFG) CFG.config.notify=n;
+    saveState("ok","告警已实时生效");
+    toast("告警配置已保存并实时生效");
+    setTimeout(()=>saveState("","实时同步已就绪"),1600);
+  }).catch(e=>{saveState("err","保存失败");toast("保存失败："+e.message,true);});
+};
+
+$("testAlert").onclick=()=>post("/api/alerts/test").then(()=>{toast("测试告警已下发");refreshAlerts();}).catch(e=>toast("发送失败："+e.message,true));
 $("token").addEventListener("change",()=>{localStorage.setItem("ag_token",$("token").value.trim());startStream();loadConfig();});
 
+// 监听告警设置变化以实现改了就自动生效
+["n_enabled","n_webhook","n_format","n_bark","n_barkserver","n_smtp","n_port","n_user","n_passenv","n_to","n_interval"].forEach(id=>{
+  const el=$(id);
+  if(el){
+    el.addEventListener("change",triggerAutoSaveAlert);
+  }
+});
+
 function renderScheme(){
-  // 操作方案：这款游戏"哪个键是干什么的" + "引擎做不做得到"。
-  // 数据来自 /api/config 的 input_report（服务端算好的能力表），前端只负责显示 ——
-  // 支持度判断依赖引擎能力，不能让前端凭键名猜"应该能用"。
   const card=$("schemeCard"), r=CFG&&CFG.input_report;
   if(!r){ if(card)card.style.display="none"; return; }
   card.style.display="";
-  $("schemeSrc").textContent = r.source==="legacy" ? "（从旧配置推断，建议用向导过一遍）"
-    : r.source==="preset" ? "（内置预设）" : r.source==="learned" ? "（向导学过）" : "";
+  $("schemeSrc").textContent = r.source==="legacy" ? "（根据现有键位推断）"
+    : r.source==="preset" ? "（预置方案）" : r.source==="learned" ? "（自动向导已学习）" : "";
   $("schemeDesc").textContent = r.describe||"";
-  const mk={ready:["OK","ok"],unknown:["未学","warn"],partial:["部分","warn"],
+  const mk={ready:["正常","ok"],unknown:["未学","warn"],partial:["部分支持","warn"],
             unsupported:["不支持","warn"],blocked:["冲突","bad"]};
-  const esc=s=>String(s==null?"":s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-  $("schemeTable").innerHTML = "<table><tr><th>能力</th><th style=\"width:64px\">状态</th>"+
-    "<th style=\"width:110px\">按键</th><th>说明</th></tr>"+
+  $("schemeTable").innerHTML = "<table><tr><th>动作能力</th><th style=\"width:80px\">支持状态</th>"+
+    "<th style=\"width:120px\">绑定按键</th><th>行为说明</th></tr>"+
     r.capabilities.map(c=>{const [t,k]=mk[c.state]||[c.state,""];
-      return "<tr><td>"+esc(c.name)+"</td><td><span class=\"badge "+k+"\">"+t+"</span></td>"+
-        "<td>"+esc(c.binding||"-")+"</td><td class=\"muted\">"+esc(c.consequence||"")+"</td></tr>";
+      return "<tr><td><b>"+esc(c.name)+"</b></td><td><span class=\"badge "+k+"\">"+t+"</span></td>"+
+        "<td><code class=\"mono\">"+esc(c.binding||"-")+"</code></td><td class=\"muted\">"+esc(c.consequence||"")+"</td></tr>";
     }).join("")+"</table>";
   const notes=(r.conflicts||[]).map(c=>
     "<div class=\"sub"+(c.severity==="error"?" fix":"")+"\">"+
-    (c.severity==="error"?"必须改：":"注意：")+esc(c.message)+
-    (c.fix?" —— "+esc(c.fix):"")+"</div>").join("");
+    (c.severity==="error"?"【必须修复】":"【提示】")+esc(c.message)+
+    (c.fix?" → "+esc(c.fix):"")+"</div>").join("");
   $("schemeNotes").innerHTML=notes;
 }
 
-function loadConfig(){return api("/api/config").then(d=>{
-  CFG=d; renderKnobs(); renderPresets(); renderAdv(); saveAlertUI(); renderScheme();
-}).catch(e=>{ if(!NO_BACKEND) toast("配置读取失败："+e.message,true); });}
+function loadConfig(){
+  return api("/api/config").then(d=>{
+    CFG=d; renderKnobs(); renderPresets(); renderAdv(); saveAlertUI(); renderScheme();
+  }).catch(e=>{ if(!NO_BACKEND) toast("配置读取失败："+e.message,true); });
+}
+
 $("retryBtn").onclick=()=>{ clearBackend(); saveState("busy","重连中…"); loadConfig(); refreshAlerts(); };
 $("goBtn").onclick=openAddr;
 $("goAddr").addEventListener("keydown",e=>{ if(e.key==="Enter") openAddr(); });

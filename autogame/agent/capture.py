@@ -55,6 +55,10 @@ class MsseCapture(BaseCapture):
         return np.ascontiguousarray(frame)
 
 
+    def close(self) -> None:
+        self._sct.close()
+
+
 class DxcamCapture(BaseCapture):
     """dxcam 捕获（Windows, DXGI 桌面复制, GPU 加速）。"""
 

@@ -54,6 +54,9 @@ class Hub:
         self._frame_seq: int = 0
         self._processed_seq: int = 0
         self._dropped_stale: int = 0   # 入口丢弃的过期帧（积压保护，见 on_frame）
+        self._scenes_replaced = 0
+        self._scenes_before_input = 0
+        self._scenes_expired = 0
         self._history: deque[dict] = deque(maxlen=cfg.server.history_size)
         self._lock = threading.Lock()
         self._decide_event = asyncio.Event()
@@ -89,6 +92,8 @@ class Hub:
         # 没装配就是 None，这两个方法什么都不做 —— 不装助手也要能跑。
         self.recent: Any | None = None
         self.modes: Any | None = None
+        # 现场教学（"刚才那个是宝箱"）：第一次用到时才建 —— 没绑 profile 就没有它
+        self.lessons: Any | None = None
         self._last_scene_key: tuple | None = None
         # 上线后的体检（卡住/变慢/烧模型/空转）+ 自动退化回滚。
         # profile 由装配方挂上；没有 profile 时监控照样算，只是回滚无处可回。
@@ -205,6 +210,26 @@ class Hub:
             except OSError:
                 pass
 
+    def keyframes(self) -> list[dict]:
+        """最近的关键帧清单（按时间升序）。
+
+        教学要说"刚才那个"，就得按**开口时间**回查画面 —— 只给"最近一张"
+        不够，晚到几秒的转写会把它指到错误的画面上。
+        """
+        try:
+            files = list(self._frame_dir.glob("f-*.jpg"))
+        except OSError:
+            return []
+        out: list[dict] = []
+        for p in files:
+            try:
+                ts = int(p.name.split("-")[1]) / 1000.0
+            except (IndexError, ValueError):
+                continue
+            out.append({"path": str(p), "ts": ts})
+        out.sort(key=lambda f: f["ts"])
+        return out
+
     def keyframe(self, ts: float | None = None) -> Path | None:
         """取离 `ts` 最近的一张关键帧；不传就是最近一张。
 
@@ -270,10 +295,6 @@ class Hub:
         # 急停/卡死这类事故不设最小间隔：可能几帧连着发生，每一帧都是证据
         self.save_keyframe(name, force=name in ("panic", "supervisor_panic",
                                                  "degrade_rollback"))
-
-    def _drain_event_log(self) -> None:
-        """兼容保留：事件已通过 on_event 回调直写，无需再排空。"""
-        return
 
     # ------------- 代理帧入口（WS handler 线程调用） -------------
 
@@ -512,15 +533,24 @@ class Hub:
             return True
 
     async def decision_loop(self) -> None:
-        """决策循环：每个新帧 tick 一次 FSM（默认 1Hz 由代理 fps 决定）。
+        """视觉和动作分别串行处理，二者之间只保留最新的完整识别结果。"""
+        scenes = asyncio.Queue(maxsize=1)
+        workers = [asyncio.create_task(self._vision_loop(scenes), name="vision"),
+                   asyncio.create_task(self._action_loop(scenes), name="actions")]
+        try:
+            await asyncio.gather(*workers)
+        finally:
+            for worker in workers:
+                worker.cancel()
+            await asyncio.gather(*workers, return_exceptions=True)
 
-        FSM 在线程池中执行：串口/HID 输出可能阻塞数百毫秒，不能卡事件循环。
-        """
+    async def _vision_loop(self, scenes: asyncio.Queue) -> None:
         while True:
             await self._decide_event.wait()
             self._decide_event.clear()
             with self._lock:
                 pending = self._pending
+                sequence = self._frame_seq
                 self._pending = None      # 取走最新那格；后面到的新帧会覆盖它
             if pending is None:
                 continue
@@ -532,41 +562,57 @@ class Hub:
             t0 = time.perf_counter()
             # 解码 + 检测在这里做（线程池）：WS 读线程只管收，不会因为检测慢而积压。
             jpeg, ts = pending
-            scene = await loop.run_in_executor(None, self.process_pending, jpeg, ts)
-            if scene is None:
-                continue
-            self._note_scene(scene)
+            task = self.ui_task
             try:
-                if self.ui_task is not None:
+                scene = await loop.run_in_executor(None, self.process_pending, jpeg, ts)
+                if scene is None:
+                    continue
+                self._note_scene(scene)
+            except Exception:
+                log.exception("视觉检测失败，等待下一帧")
+                continue
+            if scenes.full():
+                scenes.get_nowait()
+                self._scenes_replaced += 1
+            scenes.put_nowait((scene, self._last_bgr, t0, task, sequence))
+
+    async def _action_loop(self, scenes: asyncio.Queue) -> None:
+        loop = asyncio.get_running_loop()
+        last_input_sequence = -1
+        while True:
+            scene, frame, t0, task, sequence = await scenes.get()
+            # 核实动作结果时，必须使用指令完成后才收到的帧。
+            if sequence <= last_input_sequence:
+                self._scenes_before_input += 1
+                continue
+            if not self._may_decide() or self.ui_task is not task:
+                continue
+            scene.age_ms = round(frame_age_ms(scene.ts_ms), 1)
+            if scene.age_ms > self.cfg.capture.max_frame_age_ms:
+                self._scenes_expired += 1
+                continue
+            sent_before = self.executor.sent
+            try:
+                if task is not None:
                     # UI 任务激活：配方引擎接管（FSM 暂停），解码最新帧推进
-                    task = self.ui_task
-                    with self._lock:
-                        jpeg = self._latest_jpeg
-                    if jpeg is not None:
-                        buf = np.frombuffer(jpeg, dtype=np.uint8)
-                        fimg = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-                        if fimg is not None:
-                            # 指令组要整帧场景（它要在"打一圈"时把控制权交回 FSM，
-                            # 交回的那一刻需要有 scene）。配方只要图。
-                            if getattr(task, "wants_scene", False):
-                                await loop.run_in_executor(None, task.tick_frame, scene, fimg)
-                            else:
-                                await loop.run_in_executor(None, task.tick, fimg, scene.ts_ms)
+                    # 使用刚刚完成场景检测的同一帧；采集端此时可能已经送来了下一帧。
+                    if getattr(task, "wants_scene", False):
+                        await loop.run_in_executor(None, task.tick_frame, scene, frame)
+                    else:
+                        await loop.run_in_executor(None, task.tick, frame, scene.ts_ms)
                     if task.done or task.failed:
                         end = {"event": "ui_task_end", "name": task.name,
                                "failed": task.failed, "step": task.step_i,
                                "total_steps": len(task.steps)}
                         self.ui_task_ends.append(end)
                         self._emit_event_log(end)
-                        self.ui_task = None
+                        if self.ui_task is task:
+                            self.ui_task = None
                 else:
-                    # 检测完到这里又过了一会儿，按"现在"再算一次年龄：
-                    # 按键闸门要的是"证据到现在多久"，不是"检测开始时多久"。
-                    scene.age_ms = round(frame_age_ms(scene.ts_ms), 1)
                     player = self.agent_player()
                     if player is not None:
                         evs = await loop.run_in_executor(
-                            None, player.on_scene, scene, None, self._last_bgr)
+                            None, player.on_scene, scene, None, frame)
                         for e in evs or ():
                             # 只把"决策级"的事件写进历史/审计：目标是新加的、
                             # 技能结束要能复盘、被挡下要能看见原因。
@@ -578,11 +624,27 @@ class Hub:
             except Exception:  # noqa: BLE001
                 log.exception("决策 tick 异常")
             finally:
-                self._drain_event_log()
+                if self.executor.sent != sent_before:
+                    with self._lock:
+                        last_input_sequence = self._frame_seq
                 # 体检放在 finally 里：tick 抛异常的那几帧恰恰最该被算进"变慢"
                 self.health_tick(time.perf_counter() - t0)
 
     # ------------- 游戏者 -------------
+
+    def lesson_desk(self):
+        """现场教学的门面（"刚才那个是宝箱"）。
+
+        和 agent_player 一样**懒构建**：规则要落在 profile 的教学目录里，
+        而 profile 是 create_app 时才挂上来的。
+        """
+        if self.profile is None:
+            return None
+        if self.lessons is None:
+            from ..lesson import LessonDesk
+
+            self.lessons = LessonDesk(self.profile)
+        return self.lessons
 
     def agent_player(self):
         """拿到游戏者实例；没开/没知识/构建失败都返回 None（退回 FSM）。
@@ -743,6 +805,9 @@ class Hub:
             # 到货就过期被丢掉的帧：这个数一直涨 = 机器/链路跟不上采集，
             # 不是"策略保守"。页面要能看到，否则只会觉得"它怎么不动"。
             "dropped_stale": self._dropped_stale,
+            "scenes_replaced": self._scenes_replaced,
+            "scenes_before_input": self._scenes_before_input,
+            "scenes_expired": self._scenes_expired,
             "latest_ts": self._latest_ts,
             "frame_gap_s": (round(time.time() - self._latest_ts, 1)
                             if self._latest_ts else None),
@@ -1010,10 +1075,28 @@ class Hub:
             self._last_pick_ts = 0.0
             self._no_pick_since = 0.0
         elif action == "stop":
-            self.ui_task = None      # 正在跑的指令组也要停，否则它还能继续点
+            # 正在跑的指令组也要停，否则它还能继续点。带局数的任务先记下
+            # "停在哪一局"，页面上"已停止，完成 1/3 局"才有据可依。
+            task = self.ui_task
+            finish = getattr(task, "finish_now", None)
+            if finish is not None:
+                finish("用户喊停（页面）")
+            self.ui_task = None
             if self.modes is not None:
                 self.modes.pause(reason="页面：暂停")
             self.fsm.stop()
+            # 「现在停」优先于教学追问和待验证规则：教学草稿留着，动作停手
+            if self.lessons is not None:
+                self.lessons.halt()
+        elif action in ("finish_round", "finish-round"):
+            # 「打完这把就停」：允许当前这局打完，结算后不再进下一局。
+            # 没有任务时明确拒绝，而不是静默成功 —— 静默成功会让人以为
+            # 已经安排好了停手，其实什么都没发生。
+            task = self.ui_task
+            finish = getattr(task, "finish_round", None)
+            if finish is None:
+                raise ValueError("现在没有带局数的任务在跑，没法「打完这把停」")
+            return {"ok": True, "state": self.fsm.state.value, **finish()}
         elif action == "panic":
             self.ui_task = None
             if self.modes is not None:

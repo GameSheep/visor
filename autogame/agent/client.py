@@ -76,12 +76,14 @@ class AgentClient:
             # 接收服务端消息（配置更新等）的后台任务
             rx_task = asyncio.create_task(self._rx_loop(ws))
             try:
-                interval = 1.0 / max(0.5, self.cfg.capture.fps)
                 last = 0.0
                 while not self._stop.is_set():
+                    interval = 1.0 / max(0.5, self.cfg.capture.fps)
                     now = time.monotonic()
-                    if now - last < interval:
-                        await asyncio.sleep(interval - (now - last))
+                    # 处理一帧已超预算时也让接收任务有机会应用新配置。
+                    await asyncio.sleep(max(0.0, interval - (now - last)))
+                    if self._stop.is_set():
+                        break
                     last = time.monotonic()
                     frame = cap.grab()
                     if frame is None:

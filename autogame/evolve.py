@@ -1128,7 +1128,9 @@ def draft_rules_with_model(profile: Any, cfg: Any, *, timeout_s: float = 60.0) -
         return [], [], "手册里没有『流程/禁忌/界面』条目，没有可翻译的规则素材"
 
     arb = getattr(getattr(cfg, "decision", None), "arbiter", None)
-    model_cfg = getattr(arb, "laya", None) or getattr(arb, "planner", None)
+    model_cfg = getattr(arb, "laya", None)
+    if model_cfg is None or getattr(model_cfg, "provider", "") == "chinese_decision":
+        model_cfg = getattr(arb, "planner", None)
     if model_cfg is None:
         return [], [], "没有配置模型（decision.arbiter.laya / planner 都为空）"
 

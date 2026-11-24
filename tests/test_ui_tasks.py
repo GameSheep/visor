@@ -220,3 +220,152 @@ def test_no_missing_when_all_present(tmp_path):
                           templates_dir=tmp_path)
     assert runner.missing_templates() == []
     assert runner.template_path("sort.png") is not None
+
+
+def test_corrupt_template_blocks_recipe(tmp_path):
+    (tmp_path / "confirm.png").write_bytes(b"broken")
+    runner = RecipeRunner("确认", [{"click_button": "confirm.png"}], GRID, tmp_path)
+    assert runner.missing_templates() == ["confirm.png"]
+    assert runner.tick(_mk_trade_panel(), 0) == []
+    assert runner.done and runner.failed and runner.step_i == 0
+
+
+def test_recipe_rejected_action_stays_on_failed_step(tmp_path):
+    ex = DryRunExecutor(ExecutorConfig())
+    ex.action_gate = lambda: False
+    runner = RecipeRunner("测试", [{"key": "d"}], GRID, tmp_path, executor=ex)
+    assert runner.tick(None, 0) == []
+    assert runner.done and runner.failed and runner.step_i == 0
+
+
+def test_recipe_wait_can_start_at_timestamp_zero(tmp_path):
+    runner = RecipeRunner("等待", [{"wait_ms": 500}], GRID, tmp_path)
+    runner.tick(None, 0)
+    runner.tick(None, 500)
+    assert runner.done and not runner.failed
+
+
+def test_recipe_next_slot_waits_for_a_different_highlight(tmp_path):
+    panel = _mk_trade_panel()
+    steps = [{"click_slot": {"highlighted": True}},
+             {"click_slot": {"highlighted": True, "next": True}}]
+    runner = RecipeRunner("选天赋", steps, GRID, tmp_path)
+    assert runner.tick(panel, 0)
+    assert runner.tick(panel, 100) == []
+    assert runner.step_i == 1
+    assert runner.tick(_mk_trade_panel(highlight_idx=7), 200)
+    assert runner.done and not runner.failed
+
+
+async def test_ui_task_uses_the_frame_that_produced_its_scene(tmp_path, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from autogame.config import AppConfig
+    from autogame.server.hub import Hub
+    from autogame.vision.pipeline import VisionPipeline
+
+    cfg = AppConfig()
+    cfg.server.event_log = str(tmp_path / "events.jsonl")
+    hub = Hub(cfg, DryRunExecutor(cfg.executor), VisionPipeline(cfg.vision))
+    panel = _mk_trade_panel()
+    jpeg = cv2.imencode(".jpg", panel)[1].tobytes()
+    newer = cv2.imencode(".jpg", np.zeros_like(panel))[1].tobytes()
+    received = []
+    successor = object()
+
+    def tick(scene, frame):
+        received.append((scene.ts_ms, frame))
+        hub.ui_task = successor
+
+    hub.ui_task = SimpleNamespace(wants_scene=True, tick_frame=tick, done=True,
+                                  failed="", name="test", step_i=1, steps=[{}])
+    # 模拟新帧恰好在视觉检测结束、UI 任务执行之前抵达。
+    monkeypatch.setattr(hub, "_note_scene", lambda scene: setattr(hub, "_latest_jpeg", newer))
+    completed = asyncio.Event()
+    monkeypatch.setattr(hub, "health_tick", lambda elapsed: completed.set())
+    import time
+    captured_ts = int(time.time() * 1000) & 0xFFFFFFFF
+    hub._pending = (jpeg, captured_ts)
+    hub._decide_event.set()
+    worker = asyncio.create_task(hub.decision_loop())
+    try:
+        await asyncio.wait_for(completed.wait(), timeout=5)
+    finally:
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker
+    ts, frame = received[0]
+    assert ts == captured_ts
+    assert np.array_equal(frame, cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR))
+    assert hub.ui_task is successor
+
+
+@pytest.mark.parametrize("sends_input", [False, True])
+async def test_slow_action_keeps_seeing_frames_and_skips_superseded_results(
+        tmp_path, monkeypatch, sends_input):
+    import asyncio
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from autogame.config import AppConfig
+    from autogame.server.hub import Hub
+    from autogame.vision.pipeline import VisionPipeline
+
+    cfg = AppConfig()
+    cfg.server.event_log = str(tmp_path / "events.jsonl")
+    hub = Hub(cfg, DryRunExecutor(cfg.executor), VisionPipeline(cfg.vision))
+    loop = asyncio.get_running_loop()
+    started, finished, first_done = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    release = threading.Event()
+    observed = asyncio.Queue()
+    acted = []
+    timestamp = int(time.time() * 1000) & 0xFFFFFFFF
+
+    def recognize(frame, ts):
+        hub._last_bgr = frame
+        return SimpleNamespace(ts_ms=ts)
+
+    def tick(scene, frame):
+        acted.append((scene.ts_ms, frame))
+        if len(acted) == 1:
+            loop.call_soon_threadsafe(started.set)
+            release.wait(timeout=5)
+            if sends_input:
+                hub.executor.sent += 1
+        else:
+            loop.call_soon_threadsafe(finished.set)
+
+    monkeypatch.setattr(hub, "process_pending", recognize)
+    monkeypatch.setattr(hub, "_note_scene", lambda scene: observed.put_nowait(scene.ts_ms))
+    hub.ui_task = SimpleNamespace(wants_scene=True, tick_frame=tick, done=False, failed="")
+    monkeypatch.setattr(hub, "health_tick", lambda elapsed: first_done.set())
+    worker = asyncio.create_task(hub.decision_loop())
+    try:
+        for index in range(3):
+            hub._frame_seq += 1
+            hub._pending = (bytes([index]), timestamp + index)
+            hub._decide_event.set()
+            assert await asyncio.wait_for(observed.get(), 2) == timestamp + index
+            if index == 0:
+                await asyncio.wait_for(started.wait(), 2)
+        assert acted == [(timestamp, bytes([0]))]
+        release.set()
+        expected = 2
+        if sends_input:
+            await asyncio.wait_for(first_done.wait(), 2)
+            expected = 3
+            hub._frame_seq += 1
+            hub._pending = (bytes([3]), timestamp + 3)
+            hub._decide_event.set()
+        await asyncio.wait_for(finished.wait(), 2)
+        assert acted == [(timestamp, bytes([0])), (timestamp + expected, bytes([expected]))]
+        stats = hub.snapshot()
+        assert stats["scenes_replaced"] == 1
+        assert stats["scenes_before_input"] == int(sends_input)
+    finally:
+        release.set()
+        worker.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await worker

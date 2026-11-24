@@ -228,15 +228,3 @@ def test_no_assistant_means_no_keyframes(tmp_path):
     hub._latest_jpeg = _jpeg()
     assert hub.save_keyframe("x", force=True) is None
     assert not list(hub._frame_dir.glob("f-*.jpg"))
-
-
-def test_no_assistant_means_no_keyframes(tmp_path):
-    """关键帧唯一的用途是"你刚才说的是哪一帧"。
-
-    没装助手就没人会来取，存下来只是白写盘 —— 以前跑测试会在仓库 logs/ 下
-    堆出几十张没人看的 jpg，就是缺了这一条。
-    """
-    hub = _hub(tmp_path, recent=False)
-    hub._latest_jpeg = _jpeg()
-    assert hub.save_keyframe("x", force=True) is None
-    assert not list(hub._frame_dir.glob("f-*.jpg"))

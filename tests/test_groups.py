@@ -367,21 +367,60 @@ def test_delegate_fails_fast_when_engine_is_paused(prof):
     assert r.done and "暂停" in r.failed
     assert not called                 # 没有假装在执行
 
+@pytest.mark.parametrize("failure", ["rejected", "exception", "disconnected"])
+def test_failed_key_delivery_never_completes_step(failure):
+    def execute(cmd):
+        if failure == "exception":
+            raise OSError("设备离线")
+        return False
 
-def test_delegate_fails_fast_when_engine_is_paused(prof):
-    """"交给引擎"的时候引擎停着 = 空转。
+    executor = None if failure == "disconnected" else SimpleNamespace(execute=execute)
+    group = gp.Group("g", "测试", steps=[gp.Step("key", target="d")])
+    runner = gp.GroupRunner(group, gp.World(), None, executor=executor)
+    assert runner.tick_frame(_scene(), None) == []
+    assert runner.done and runner.failed and runner.step_i == 0
+    assert all(event["event"] != "key" for event in runner.log)
 
-    实测踩到的：FSM 处于 PAUSED，组照样每帧调 on_scene（直接 return），
-    于是稳稳停在第 1 步，300 秒后才报"超时" —— 而真正的原因一个字都没提。
-    停车要立刻说。
-    """
+
+def test_click_waits_from_delivery_and_requires_expected_scene(prof):
     gp.sync_from_lessons(prof)
-    world = gp.load_world(prof)
-    g = {x.id: x for x in gp.load_groups(prof)}["刷一局"]
-    called: list[int] = []
-    r = gp.GroupRunner(g, world, None, executor=_Exec(),
-                       fsm=SimpleNamespace(state="PAUSED",
-                                           on_scene=lambda s: called.append(s.ts_ms)))
-    r.tick_frame(_scene(ts_ms=0), np.zeros((10, 10, 3), np.uint8))
-    assert r.done and "暂停" in r.failed
-    assert not called                 # 没有假装在执行
+    group = gp.Group("g", "测试", steps=[
+        gp.Step("click", builtin="rechallenge", until="战斗", timeout_s=12)])
+    runner = gp.GroupRunner(group, gp.load_world(prof), None, executor=_Exec())
+    runner.tick_frame(_scene(ts_ms=0, in_game=False), None)
+    hit = SimpleNamespace(x=1, y=2)
+    runner.tick_frame(_scene(ts_ms=6000, in_game=False, rechallenge=hit), None)
+    runner.tick_frame(_scene(ts_ms=6001), None)
+    runner.tick_frame(_scene(ts_ms=7000, in_game=False), None)
+    assert not runner.done
+    runner.tick_frame(_scene(ts_ms=7100), None)
+    assert runner.done and not runner.failed
+
+
+def test_result_button_cannot_confirm_arrival_at_star_map(prof):
+    gp.sync_from_lessons(prof)
+    group = gp.Group("g", "测试", steps=[gp.Step("wait", until="异界星图")])
+    runner = gp.GroupRunner(group, gp.load_world(prof), None)
+    runner.tick_frame(_scene(in_game=False, rechallenge=SimpleNamespace(x=1, y=2)), None)
+    assert not runner.done
+    runner.tick_frame(_scene(ts_ms=50, in_game=False, gate_reason="negative:nether_title"), None)
+    assert runner.done and not runner.failed
+
+
+def test_delegate_without_scene_reports_failure():
+    group = gp.Group("g", "测试", steps=[gp.Step("delegate", until="结算")])
+    runner = gp.GroupRunner(group, gp.World(), None)
+    runner.tick(None, 0)
+    assert runner.done and runner.failed and runner.step_i == 0
+
+
+def test_key_sent_once_while_waiting_for_scene(prof):
+    gp.sync_from_lessons(prof)
+    group = gp.Group("g", "测试", steps=[gp.Step("key", target="d", until="战斗")])
+    ex = _Exec()
+    runner = gp.GroupRunner(group, gp.load_world(prof), None, executor=ex)
+    runner.tick_frame(_scene(ts_ms=0, in_game=False), None)
+    runner.tick_frame(_scene(ts_ms=200, in_game=False), None)
+    assert not runner.done and len(ex.sent) == 1
+    runner.tick_frame(_scene(ts_ms=400, in_game=True), None)
+    assert runner.done and not runner.failed and len(ex.sent) == 1

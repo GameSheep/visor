@@ -63,6 +63,31 @@ def chat(cfg: Any, system: str, user: str, *, temperature: float = 0.0,
     return data["choices"][0]["message"]["content"]
 
 
+def select_action(cfg: Any, state: str, criteria: dict[str, str]) -> dict[str, Any]:
+    """使用 Chinese Decision 单选接口，模型只返回候选 ID 和置信度。"""
+    import httpx
+    import math
+
+    payload = {"state": state, "questions": {"action": {
+        "type": "choice", "instructions": "根据当前画面、用户意图和经验，下一步最适合做什么？",
+        "criteria": criteria,
+    }}}
+    with httpx.Client(trust_env=False, timeout=cfg.timeout_s) as client:
+        response = client.post(cfg.base_url.rstrip("/") + "/v1/decide", json=payload)
+        response.raise_for_status()
+        data = response.json()
+    if data.get("model") != cfg.model:
+        raise ValueError("决策服务返回的模型名与配置不符")
+    answer = data["answers"]["action"]
+    choice = answer.get("choice")
+    confidence = answer.get("confidence")
+    if (answer.get("type") != "choice" or choice not in criteria
+            or type(confidence) not in (float, int) or not math.isfinite(confidence)
+            or not 0 <= confidence <= 1):
+        raise ValueError("决策服务返回无效选项或置信度")
+    return {"action": choice, "confidence": confidence, "reason": criteria[choice]}
+
+
 def extract_json(text: str) -> dict[str, Any]:
     """从模型输出里抠出第一个 JSON 对象。
 

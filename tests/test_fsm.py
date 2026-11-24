@@ -480,3 +480,65 @@ def test_pressable_filters_all_functional_keys():
     assert eng._pressable(["a"]) == []
     assert eng._pressable(["d", "w"]) == ["w"]
     assert eng._pressable(["w", "a", "s", "d"]) == ["w", "s"]
+
+
+# ---------------------------------------------------------------- 本次任务的拾取规则
+
+def _mk_calm_engine():
+    """关掉拟人化：这一组测的是"规则有没有生效"，不是"像不像人"。"""
+    dcfg = DecisionConfig(tick_hz=10.0, approach_mode="keys")
+    dcfg.autonomy.enabled = False
+    dcfg.humanize.enabled = False
+    ecfg = ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000)
+    ex = DryRunExecutor(ecfg)
+    return DecisionEngine(dcfg, ex), ex
+
+
+def _pink(cx=900, cy=400):
+    p = _pillar(cx=cx, cy=cy)
+    return p.model_copy(update={"color": "pink"})
+
+
+def test_only_gold_ignores_pink_completely():
+    """「只捡金色」：画面里只有粉色时，连走过去都不该走。"""
+    eng, ex = _mk_calm_engine()
+    eng.start()
+    eng.set_pickup_rule("only", ["gold"])
+    eng.on_scene(_scene([_pink()], ts_ms=1000))
+    assert eng._target is None
+    assert eng.stats["pickup_filtered"] == 1
+    assert not [j for j in ex.journal if j["op"] in ("key_tap", "mouse_click")]
+    assert any(e["event"] == "pickup_filtered" for e in eng.events)
+
+
+def test_only_gold_still_takes_gold_beside_pink():
+    eng, _ex = _mk_calm_engine()
+    eng.start()
+    eng.set_pickup_rule("only", ["gold"])
+    eng.on_scene(_scene([_pink(cx=700, cy=300), _pillar(cx=980, cy=420)], ts_ms=1000))
+    assert eng._target is not None
+    assert eng._target.color == "gold"
+
+
+def test_priority_prefers_gold_but_keeps_pink_available():
+    """「金色优先」只改排序，粉色仍然可捡 —— 否则就是偷偷变成了"只捡"。"""
+    eng, _ex = _mk_calm_engine()
+    eng.start()
+    eng.set_pickup_rule("priority", ["gold"])
+    scene = _scene([_pink(cx=700, cy=300), _pillar(cx=980, cy=420)], ts_ms=1000)
+    eng.on_scene(scene)
+    assert eng._target is not None and eng._target.color == "gold"
+
+    eng2, _ex2 = _mk_calm_engine()
+    eng2.start()
+    eng2.set_pickup_rule("priority", ["gold"])
+    eng2.on_scene(_scene([_pink(cx=700, cy=300)], ts_ms=1000))
+    assert eng2._target is not None and eng2._target.color == "pink"
+
+
+def test_rule_is_cleared_when_the_task_ends():
+    eng, _ex = _mk_calm_engine()
+    eng.set_pickup_rule("only", ["gold"])
+    assert eng._pickup_mode == "only"
+    eng.set_pickup_rule("all", ())
+    assert eng._pickup_mode == "all" and eng._pickup_colors == ()

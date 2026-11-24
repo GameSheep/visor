@@ -188,38 +188,6 @@ def test_negative_template_survives_downscale(tmp_path):
         f"反例没命中，实际原因 {det.diag['gate_reason']}（缩放没跟着 max_detect_width 走）")
 
 
-def test_negative_template_survives_downscale(tmp_path):
-    """源帧宽 > max_detect_width 时，反例模板仍必须命中。
-
-    真实事故（2560×1380 的录屏）：`_check_negative_ui` 里模板缩放漏乘了
-    `scale`，模板被放大 2 倍去和半分辨率的整屏比对，星图/结算/过场**一次都没
-    匹配上**，门禁把这些界面全当战斗放行（71 条命令打在了选图界面上）。
-    源帧宽恰好等于 max_detect_width 时 scale=1，缺陷完全隐形——所以必须
-    用"同一画面放大 2 倍"来钉这个不变量。
-    """
-    rng = np.random.default_rng(0)
-    patch = rng.integers(0, 255, (60, 120, 3), dtype=np.uint8)
-    base = np.zeros((690, 1280, 3), dtype=np.uint8)
-    base[100:160, 200:320] = patch
-    big = cv2.resize(base, (2560, 1380), interpolation=cv2.INTER_NEAREST)
-
-    tpl_dir = tmp_path / "templates"
-    tpl_dir.mkdir()
-    cv2.imwrite(str(tpl_dir / "gate_neg_synth.png"), patch)   # 1280 宽基准
-
-    cfg = VisionConfig()
-    cfg.max_detect_width = 1280          # 2560 的帧会被缩到 1280 → scale=0.5
-    cfg.scene_gate.enabled = True
-    cfg.scene_gate.fail_closed = True
-    det = Detector(cfg, tpl_dir)
-    assert det._neg_templates, "反例模板没被加载，测试前提不成立"
-
-    st = det.process(big, 1000)
-    assert not st.in_game, "放大 2 倍的同一张界面必须仍被反例拦下"
-    assert det.diag["gate_reason"].startswith("negative:"), (
-        f"反例没命中，实际原因 {det.diag['gate_reason']}（缩放没跟着 max_detect_width 走）")
-
-
 def test_negative_beats_positive_when_hud_still_visible(tmp_path):
     """反例必须压过正向：角色面板把 HUD 留在画面上时，门禁仍要拦。
 

@@ -113,30 +113,37 @@ class Pca9685Executor(BaseExecutor):
         # 0-180° → 500-2500µs 脉冲
         pulse = 500 + (2500 - 500) * angle / 180.0
         self._bus.set_pulse(int(m["ch"]), pulse)
+        if down:
+            self._pressed.add(name)
+        else:
+            self._pressed.discard(name)
 
     def _emit(self, cmd: Command, bypass: bool = False) -> None:
         if cmd.op == "key_tap":
             name = (cmd.key or "").lower()
-            self._set_servo(name, down=True)
-            time.sleep(max(0.08, cmd.hold_ms / 1000.0))  # 机械响应 100ms+
-            self._set_servo(name, down=False)
+            self._write_input(self._set_servo, name, down=True)
+            self._wait_input(max(0.08, cmd.hold_ms / 1000.0))  # 机械响应 100ms+
+            self._write_input(self._set_servo, name, down=False)
         elif cmd.op == "key_down":
             name = (cmd.key or "").lower()
-            self._set_servo(name, down=True)
-            self._pressed.add(name)
+            self._write_input(self._set_servo, name, down=True)
         elif cmd.op == "key_up":
             name = (cmd.key or "").lower()
-            self._set_servo(name, down=False)
-            self._pressed.discard(name)
+            self._write_input(self._set_servo, name, down=False)
         elif cmd.op == "mouse_click":
             name = f"mouse_{cmd.button}"
-            self._set_servo(name, down=True)
-            time.sleep(0.1)
-            self._set_servo(name, down=False)
+            self._write_input(self._set_servo, name, down=True)
+            self._wait_input(0.1)
+            self._write_input(self._set_servo, name, down=False)
         elif cmd.op == "stop_all":
-            for name in list(self._pressed):
-                self._set_servo(name, down=False)
-            self._pressed.clear()
+            errors = []
+            for name in tuple(self._pressed):
+                try:
+                    self._set_servo(name, down=False)
+                except Exception as exc:
+                    errors.append(f"{name}: {exc}")
+            if errors:
+                raise RuntimeError("部分舵机未能释放：" + "，".join(errors))
         elif cmd.op == "mouse_move":
             raise ValueError("PCA9685 机械后端不支持鼠标移动（用 approach_mode=keys）")
 

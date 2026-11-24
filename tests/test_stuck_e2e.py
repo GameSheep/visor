@@ -45,8 +45,8 @@ def _rig():
 
     def tick() -> None:
         frame = world.render()
-        det.process(frame, state["ts"])
-        scene = det.process(frame, state["ts"] + 100)
+        # 每张新画面只检测一次，让防卡死监控拿到相邻帧的真实差异。
+        scene = det.process(frame, state["ts"])
         state["ts"] += 1000
         eng.on_scene(scene)
         for j in list(ex.journal):
@@ -100,3 +100,15 @@ def test_recovery_never_blocks_decision_loop():
         tick()
     assert len(eng.events) > seq_before, "恢复期间决策仍在推进（事件持续产生）"
     assert eng.stats["recovery_steps"] >= 1
+
+
+def test_simulated_stop_releases_held_movement_keys():
+    world = SimWorld(seed=3)
+    start = time.monotonic()
+    world.on_command("key_down", key="w")
+    world.tick(start + 0.1)
+    assert world.char_wy < 0
+    world.on_command("stop_all")
+    position = (world.char_wx, world.char_wy)
+    world.tick(start + 0.2)
+    assert (world.char_wx, world.char_wy) == position

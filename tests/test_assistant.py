@@ -433,35 +433,6 @@ def test_rule_patch_overwrites_an_existing_rule_for_real(prof, monkeypatch):
     assert body.count("- id: r_old") == 1, body
 
 
-def test_rule_patch_overwrites_an_existing_rule_for_real(prof, monkeypatch):
-    """同 id 的规则补丁是"覆盖"，不是"新增"。
-
-    这里踩过一个坑：`_build_rule` 里 `rules = [ ... ]` 只是重绑了局部变量，
-    `doc["rules"]` 还指着原列表，于是覆盖静默不生效 —— 补丁账本记成已应用、
-    校验还说"原有规则都在"，文件一个字没变。学习类补丁全靠这条路径改门槛，
-    一旦失灵，表现就是"学了但没变"。
-    """
-    from types import SimpleNamespace
-
-    import autogame.evolve as ev
-
-    rules = _rule_gen(prof)
-    monkeypatch.setattr(ev, "active_generation",
-                        lambda p: SimpleNamespace(id="gen-000", rules_path=rules))
-    store = PatchStore(prof)
-    payload = {"rule": {"id": "r_old",
-                        "when": {"fact": "monsters", "op": ">=", "value": 3},
-                        "then": {"action": "attack_nearest"}}}
-    pv = store.preview("rule", payload)
-    assert pv["ok"], pv["checks"]
-    assert any(c["name"] == "是覆盖已有规则" for c in pv["checks"])
-    store.apply("rule", payload, stamp=pv["stamp"])
-
-    body = rules.read_text(encoding="utf-8")
-    assert "monsters" in body, body
-    assert body.count("- id: r_old") == 1, body
-
-
 def test_rule_patch_reloads_the_running_rule_set(prof, monkeypatch):
     """规则是数据，进程不会自己知道文件变了 —— 写完必须当场重载。
 
@@ -775,24 +746,6 @@ def test_page_buttons_and_voice_share_the_same_switch():
     assert not a.modes.allows_action(), "急停之后闸门必须关上"
 
 
-def test_page_buttons_and_voice_share_the_same_switch():
-    """仪表盘上的「启动/暂停/急停」必须和语音走同一个开关。
-
-    只动 FSM 不动模式 → 页面显示在跑、动作全被拦下（假运行）；
-    只动模式不动 FSM → 模式说停了、引擎还在想。
-    """
-    cfg, hub, ex, a = _rig()
-    hub.control("stop")
-    assert a.modes.mode is Mode.PAUSED and hub.fsm.state is State.PAUSED
-
-    hub.control("start")
-    assert a.modes.allows_action(), "点了启动却还停在暂停模式"
-    assert hub.fsm.state is not State.PAUSED
-
-    hub.control("panic")
-    assert not a.modes.allows_action(), "急停之后闸门必须关上"
-
-
 def test_vision_lost_auto_stop_also_closes_the_gate():
     """看不到画面时自动停车，不能只停 FSM —— 闸门不关，指令组还能继续点。"""
     cfg, hub, ex, a = _rig()
@@ -811,19 +764,51 @@ def test_stop_clears_a_running_group():
     assert hub.ui_task is None, "点了暂停，正在跑的指令组还在后台点"
 
 
-def test_vision_lost_auto_stop_also_closes_the_gate():
-    """看不到画面时自动停车，不能只停 FSM —— 闸门不关，指令组还能继续点。"""
-    cfg, hub, ex, a = _rig()
-    cfg.watchdog.no_frame_stop_s = 1.0
-    hub.control("start")
-    hub._latest_ts = time.time() - 10.0
-    hub.check_vision_lost()
-    assert hub.fsm.state is State.PAUSED
-    assert not a.modes.allows_action(), "自动停车没关闸门，等于只停了一半"
+def test_command_and_assistant_report_same_missing_template(prof):
+    from autogame import groups as gp
+
+    group = gp.Group("k7", "刷K7", steps=[gp.Step("click", target="K7节点")])
+    gp.save_group(prof, group)
+    cfg, hub, _, assistant = _rig(prof)
+    app = create_app(cfg, hub, "", profile=prof)
+    response = TestClient(app).post("/api/command", json={"text": "刷K7"},
+                                    headers={"X-Token": TOKEN}).json()
+    reply = assistant._run_group("刷K7", source="model")
+    assert not response["ok"] and response["gaps"]
+    assert "K7节点" in response["error"] == reply["reply"]
+    assert hub.ui_task is None
 
 
-def test_stop_clears_a_running_group():
-    cfg, hub, ex, a = _rig()
-    hub.ui_task = object()
-    hub.control("stop")
-    assert hub.ui_task is None, "点了暂停，正在跑的指令组还在后台点"
+def test_offline_voice_reuses_model_and_reloads_on_directory_change(tmp_path, monkeypatch):
+    from autogame.assistant import voice
+
+    loads, streams = [], []
+
+    def load(**kwargs):
+        loads.append(kwargs["model"])
+
+        def create_stream():
+            stream = SimpleNamespace(accept_waveform=lambda rate, samples: None,
+                                     result=SimpleNamespace(text="停"))
+            streams.append(stream)
+            return stream
+
+        return SimpleNamespace(create_stream=create_stream, decode_stream=lambda stream: None)
+
+    fake = SimpleNamespace(OfflineRecognizer=SimpleNamespace(from_sense_voice=load))
+    monkeypatch.setattr(voice, "_asr_key", None)
+    monkeypatch.setattr(voice, "_asr_recognizer", None)
+    monkeypatch.setattr(voice, "_sherpa", lambda: fake)
+    monkeypatch.setattr(voice, "_to_wav_16k", lambda data: data)
+    monkeypatch.setattr(voice, "_read_wav", lambda data: ([0.0] * 4000, 16000))
+    cfg = AppConfig()
+    for name in ("first", "second"):
+        directory = tmp_path / name
+        directory.mkdir()
+        for filename in ("model.onnx", "tokens.txt"):
+            (directory / filename).touch()
+        cfg.assistant.asr_model_dir = str(directory)
+        for _ in range(2):
+            assert voice.transcribe(cfg, b"audio") == "停"
+    assert loads == [str(tmp_path / name / "model.onnx") for name in ("first", "second")]
+    assert len({id(stream) for stream in streams}) == 4

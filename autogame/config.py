@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Optional
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .atomic import atomic_write_text
 from .input import InputScheme, InputSchemeError
@@ -547,6 +547,10 @@ class ArbiterModelConfig(BaseModel):
     api_key_env: str = "AUTOGAME_ARBITER_KEY"
 
 
+class ArbiterSelectorConfig(ArbiterModelConfig):
+    provider: Literal["ollama", "openai", "chinese_decision"] = "ollama"
+
+
 class ArbiterConfig(BaseModel):
     """三级裁决配置 —— 认得就自己做，拿不准问小模型，小模型也不会才问大模型。
 
@@ -565,8 +569,13 @@ class ArbiterConfig(BaseModel):
     mode: Literal["off", "shadow", "enforce"] = "shadow"
 
     # 快选择器：从固定选项里挑一个，小模型够用、要快
-    laya: ArbiterModelConfig = Field(default_factory=lambda: ArbiterModelConfig(
+    laya: ArbiterSelectorConfig = Field(default_factory=lambda: ArbiterSelectorConfig(
         model="qwen2.5:3b", timeout_s=8.0))
+
+    @field_validator("laya", mode="before")
+    @classmethod
+    def _selector_config(cls, value):
+        return value.model_dump() if isinstance(value, ArbiterModelConfig) else value
     # 慢规划器：自由推理，给更大模型、给更长时间
     planner: ArbiterModelConfig = Field(default_factory=lambda: ArbiterModelConfig(
         provider="openai", base_url="https://api.deepseek.com",

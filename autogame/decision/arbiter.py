@@ -134,6 +134,7 @@ class Arbiter:
         self.rules = RuleSet.load(self._rules_path)
 
         self._busy = False
+        self._request_epoch = 0
         self._queue: list[Call] = []
         self._pending: list[_Pending] = []
         self._last_ask = 0.0
@@ -208,9 +209,6 @@ class Arbiter:
         self._track_idle(idle_s, now)
 
         with self._lock:
-            if self._busy:
-                # 等模型期间：不许站着不动
-                return self._may_return(self._keep_alive(probe, now))
             if self._queue:
                 call = self._take_queued(probe, now)
                 if call is not None:
@@ -234,6 +232,10 @@ class Arbiter:
         hit = self._decide_by_rules(probe, idle_s, now)
         if hit is not None:
             return self._may_return(hit)
+
+        with self._lock:
+            if self._busy:
+                return self._may_return(self._keep_alive(probe, now))
 
         trigger = self._need_help(probe, idle_s, now)
         if not trigger:
@@ -357,32 +359,42 @@ class Arbiter:
     def _ask(self, fp: str, probe: dict[str, Any], now: float, trigger: str,
              idle_s: float, intent: str) -> None:
         with self._lock:
+            if self._busy:
+                return
+            epoch = self._request_epoch
             self._busy = True
             self._last_ask = now
             self.stats["asks"] += 1
-        ctx = self._context(fp, probe, now, trigger, idle_s, intent)
+        probe = dict(probe)
 
         def _run() -> None:
-            ok = False
             try:
+                ctx = self._context(fp, probe, now, trigger, idle_s, intent)
+                with self._lock:
+                    if epoch != self._request_epoch:
+                        return
                 call = self._ask_laya(ctx, probe, now)
-                if call is not None:
-                    with self._lock:
+                with self._lock:
+                    if epoch != self._request_epoch:
+                        return
+                    if call is not None:
                         self._queue.append(call)
                         self.stats["l1_hits"] += 1
-                    ok = True
-                else:
-                    with self._lock:
-                        self.stats["l1_others"] += 1
-                    calls = self._ask_planner(ctx, probe, now)
-                    with self._lock:
+                        self._fail_streak = 0
+                        return
+                    self.stats["l1_others"] += 1
+                calls = self._ask_planner(ctx, probe, now, epoch)
+                with self._lock:
+                    if epoch == self._request_epoch:
                         self._queue.extend(calls)
+                        self._fail_streak = 0
                         if calls:
                             self.stats["l2_plans"] += 1
-                    ok = bool(calls)
             except Exception as e:  # noqa: BLE001
                 log.warning("裁决请求失败（规则继续跑）: %s", e)
                 with self._lock:
+                    if epoch != self._request_epoch:
+                        return
                     self.stats["fail"] += 1
                     self._fail_streak += 1
                     if self._fail_streak >= self.cfg.failure_threshold:
@@ -393,7 +405,6 @@ class Arbiter:
             finally:
                 with self._lock:
                     self._busy = False
-                _ = ok
 
         threading.Thread(target=_run, daemon=True, name="arbiter").start()
 
@@ -405,9 +416,21 @@ class Arbiter:
             "人类提供的说明与历史经验": ctx["knowledge"] or "（暂无）",
             "最近做过什么": ctx["history"] or "（刚开始）",
         }
-        raw = self._call(self.cfg.laya, _LAY_SYSTEM,
-                         json.dumps(payload, ensure_ascii=False))
-        obj = _parse(raw)
+        if self.cfg.laya.provider == "chinese_decision":
+            from .llm_client import select_action
+
+            del payload["你可以做的动作（只能从这里选）"]
+            criteria = {spec.id: f"{spec.label}。{spec.desc}" for spec in self.registry.available(probe)}
+            criteria["others"] = "当前信息不足或需要的操作不在清单中，请求进一步规划"
+            try:
+                obj = select_action(self.cfg.laya, json.dumps(payload, ensure_ascii=False), criteria)
+            except Exception as exc:
+                log.warning("本地选择器不可用，升级规划器：%s", exc)
+                return None
+        else:
+            raw = self._call(self.cfg.laya, _LAY_SYSTEM,
+                             json.dumps(payload, ensure_ascii=False))
+            obj = _parse(raw)
         action_id = str(obj.get("action", "")).strip()
         if action_id in ("", "others", "other", "none"):
             log.info("laya 选择 others：%s", str(obj.get("reason", ""))[:80])
@@ -425,7 +448,7 @@ class Arbiter:
                           str(obj.get("reason", ""))[:160], now)
 
     def _ask_planner(self, ctx: dict[str, Any], probe: dict[str, Any],
-                     now: float) -> list[Call]:
+                     now: float, epoch: int) -> list[Call]:
         """L2：自由规划。整条计划必须全部可执行，否则一条都不执行。"""
         payload = {
             "现在的情况": ctx["situation"],
@@ -436,6 +459,9 @@ class Arbiter:
         }
         raw = self._call(self.cfg.planner, _PLANNER_SYSTEM,
                          json.dumps(payload, ensure_ascii=False))
+        with self._lock:
+            if epoch != self._request_epoch:
+                return []
         obj = _parse(raw)
         steps = obj.get("plan")
         if not isinstance(steps, list) or not steps:
@@ -609,6 +635,7 @@ class Arbiter:
 
     def reset(self) -> None:
         with self._lock:
+            self._request_epoch += 1
             self._queue.clear()
             self._pending.clear()
             self._history.clear()

@@ -64,6 +64,8 @@ assets/aframe_template_check.png
 # 项目本地记忆（工具数据，不入库）
 .workbuddy/
 .scratch/
+# 一次性生成脚本（web/settings.html 已入库，生成器本身不跟版本走）
+scratch/
 
 # 教学编译产物（teach.py 每次重跑都会重写，源头是 lessons/*.md）
 profiles/*/teach/

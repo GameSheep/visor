@@ -350,37 +350,6 @@ def test_html_comment_is_not_parsed_as_section(tmp_path: Path):
     assert "别按 ESC" in ls.claims[0].body[0]
 
 
-def test_html_comment_is_not_parsed_as_section(tmp_path: Path):
-    """注释里常写着「## 界面」这种示例，不剔掉会解析出幽灵条目。"""
-    p = tmp_path / "c.md"
-    p.write_text(
-        "# t\n\n<!--\n## 界面 · 假的\n- 判定: 反例\n-->\n\n## 禁忌\n- 别按 ESC\n",
-        encoding="utf-8")
-    ls = parse_lessons(p)
-    assert [c.kind for c in ls.claims] == ["taboo"]
-    assert "别按 ESC" in ls.claims[0].body[0]
-
-
-def test_real_profile_tutorial_matches_program():
-    """真台账：`tli_phone960` 的教学手册与程序现状必须一致。
-
-    这条是"教程即回归"的锚——谁改了阈值/模板让星图又被判成战斗，这里直接红，
-    不用等到跑录像才发现。
-    """
-    from autogame.config import load_config
-    from autogame.profile import load_profile
-
-    root = Path(__file__).resolve().parent.parent
-    prof = load_profile("tli_phone960")
-    lessons = load_lessons(prof.root / "lessons")
-    assert lessons, "教学手册不能是空的"
-    cfg = load_config(root / "config.yaml", profile=prof)
-    res = compile_lessons(lessons, prof, cfg)
-    assert not res.failures, "\n".join(
-        f"{c['title']}: {c['detail']}（{c['evidence']}）" for c in res.failures)
-    assert res.glossary, "术语表不能是空的"
-
-
 def test_real_profile_tutorial_matches_program():
     """真台账：`tli_phone960` 的教学手册与程序现状必须一致。
 

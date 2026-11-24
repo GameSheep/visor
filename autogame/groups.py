@@ -124,7 +124,7 @@ class World:
         d = Path(tpl_dir)
         if not d.is_dir():
             return False
-        return (d / tpl).exists() or (d / f"{tpl}.png").exists()
+        return (d / tpl).is_file() or (d / f"{tpl}.png").is_file()
 
     def known_scenes(self) -> list[str]:
         return sorted(self.scenes)
@@ -829,6 +829,27 @@ def route(text: str, groups: list[Group], world: World | None = None) -> Route:
 # 执行
 # ===========================================================================
 
+def group_templates_dir(profile: Any) -> Path:
+    from .evolve import active_generation
+
+    generation = active_generation(profile)
+    if generation is not None:
+        return generation.resolved_templates(profile)
+    return Path(profile.templates_dir)
+
+
+def start_group(profile: Any, hub: Any, text: str, *, force: bool = False) -> dict:
+    """喊一句话就开跑。**页面、打字、语音都走这一条**，否则同一句话会得到不同结果。
+
+    真正的实现在 `task.start_task`：它先读整句话里的约束（地图/局数/拾取/
+    停止），再做模板与运行状态的检查，最后挂上带计数能力的 `TaskRunner`。
+    这里保留旧名字，是因为调用点（服务端接口、对话助手、测试）都在用它。
+    """
+    from .task import start_task
+
+    return start_task(profile, hub, text, force=force)
+
+
 class GroupRunner:
     """跑一组。和 RecipeRunner 同一个形状（tick/done/failed/status），
     hub 那段代码不用改 —— 执行器只认这四个东西。
@@ -856,14 +877,12 @@ class GroupRunner:
         self.step_started_ms: int | None = None
         self.log: list[dict] = []
         self._tpl_cache: dict[str, Any] = {}
-        self._clicked = False
-        self._last_frame = None
-        self.last_scene = ""
+        self._sent_at: int | None = None
 
     # ---------------- 模板 ----------------
 
     def _template(self, name: str):  # noqa: ANN202
-        import cv2
+        from .vision.imgio import imread_any
 
         tpl = self.world.template_for(name)
         if not tpl:
@@ -873,8 +892,8 @@ class GroupRunner:
         img = None
         if self.templates_dir is not None:
             for cand in (self.templates_dir / tpl, self.templates_dir / f"{tpl}.png"):
-                if cand.exists():
-                    img = cv2.imread(str(cand), cv2.IMREAD_COLOR)
+                if cand.is_file():
+                    img = imread_any(cand)
                     break
         self._tpl_cache[tpl] = img
         return img, tpl
@@ -923,7 +942,7 @@ class GroupRunner:
             if s.kind == "click":
                 cmds = self._do_click(s, frame, ts_ms, scene)
             elif s.kind == "key":
-                cmds = self._do_key(s, ts_ms)
+                cmds = self._do_key(s, ts_ms, scene)
             elif s.kind == "wait":
                 cmds = self._do_wait(s, scene, elapsed, ts_ms)
             elif s.kind == "delegate":
@@ -940,7 +959,7 @@ class GroupRunner:
     def _do_click(self, s: Step, frame, ts_ms: int, scene: Any = None) -> list[str]:  # noqa: ANN001
         from .vision.ui_panels import match_button
 
-        if not self._clicked:
+        if self._sent_at is None:
             x = y = -1
             if s.builtin == "rechallenge":
                 # 引擎每帧都在扫这个按钮（SceneState.rechallenge），直接拿来用
@@ -959,24 +978,29 @@ class GroupRunner:
                     return []      # 这一帧没看到，下一帧再看，超时兜底
                 x, y = int(hit.x), int(hit.y)
             self._exec({"op": "mouse_click", "button": "left", "x": x, "y": y})
-            self._clicked = True
+            self._sent_at = ts_ms
             self.log.append({"t": ts_ms, "event": "click", "target": s.target,
                              "builtin": s.builtin, "at": [x, y]})
             return [f"MOUSE_CLICK left ({x},{y})"]
-        # 点完了：等它生效。写了「进图」这类完成条件就等界面，但最多等 5 秒 ——
-        # 界面识别不准的时候（反例模板没裁好），不该让整组卡死在这里。
-        elapsed = ts_ms - (self.step_started_ms or 0)
-        if elapsed >= 600:
-            if s.until and elapsed < 5000 and not self._scene_is(s.until, scene):
-                return []
+        # 等点击后的画面稳定；有明确完成条件时，等证据或步骤超时。
+        if ts_ms - self._sent_at >= 600 and (not s.until or self._scene_is(s.until, scene)):
             self._advance(ts_ms)
         return []
 
-    def _do_key(self, s: Step, ts_ms: int) -> list[str]:
-        key = s.target or "a"
+    def _do_key(self, s: Step, ts_ms: int, scene: Any) -> list[str]:
+        if self._sent_at is not None:
+            if self._scene_is(s.until, scene):
+                self._advance(ts_ms)
+            return []
+        key = s.target.strip()
+        if not key:
+            raise ValueError("按键步骤缺少键名")
         self._exec({"op": "key_tap", "key": key, "hold_ms": 60})
         self.log.append({"t": ts_ms, "event": "key", "key": key})
-        self._advance(ts_ms)
+        if s.until:
+            self._sent_at = ts_ms
+        else:
+            self._advance(ts_ms)
         return [f"KEY_TAP {key} hold=60ms"]
 
     def _do_wait(self, s: Step, scene: Any, elapsed: float, ts_ms: int) -> list[str]:
@@ -993,14 +1017,15 @@ class GroupRunner:
         所有组共用同一个执行体。
         """
         if scene is None:
-            self.log.append({"t": ts_ms, "event": "delegate_no_scene",
-                             "why": "没有场景输入，跳过"})
-            self._advance(ts_ms)
+            self._finish(ts_ms, "缺少场景输入，无法把步骤交给引擎")
+            return []
+        if self.fsm is None:
+            self._finish(ts_ms, "没有可用的游戏引擎")
             return []
         # 引擎停着的时候"交给引擎"等于空转：组会一直停在这一步直到超时，
         # 然后报一句"第 1 步等了 300s 没过去"，而真正的原因是 CPU 根本没在动。
         # 停车要立刻说，不要等到超时。
-        state = str(getattr(self.fsm, "state", "") or "") if self.fsm is not None else ""
+        state = str(getattr(self.fsm, "state", "") or "")
         if state.endswith("PANIC"):
             self._finish(ts_ms, "引擎处于急停状态，这一组无法继续（先解除急停）")
             return []
@@ -1010,8 +1035,7 @@ class GroupRunner:
         if s.until and self._scene_is(s.until, scene):
             self._advance(ts_ms)
             return []
-        if self.fsm is not None:
-            self.fsm.on_scene(scene)
+        self.fsm.on_scene(scene)
         return []
 
     def _scene_is(self, name: str, scene: Any) -> bool:
@@ -1042,7 +1066,7 @@ class GroupRunner:
             return True if want is False else in_game
         if want is True:
             return in_game
-        if want is False:
+        if want is False and "结算" in meta["name"]:
             # 结算页：没有战斗 HUD，同时有「再次挑战」按钮。两个条件都满足才认。
             if not in_game and getattr(scene, "rechallenge", None) is not None:
                 return True
@@ -1055,7 +1079,7 @@ class GroupRunner:
         s = self.steps[self.step_i] if self.step_i < len(self.steps) else None
         self.log.append({"t": ts_ms, "event": "step_done", "i": self.step_i,
                          "kind": s.kind if s else "", "raw": s.raw if s else ""})
-        self._clicked = False
+        self._sent_at = None
         self.step_started_ms = None
         nxt = self.step_i + 1
         if s is not None and s.jump:
@@ -1073,14 +1097,12 @@ class GroupRunner:
                          "reason": reason})
 
     def _exec(self, cmd: dict) -> None:
-        if self.executor is None:
-            return
         from .protocol import Command
 
-        try:
-            self.executor.execute(Command(**cmd))
-        except Exception:  # noqa: BLE001
-            log.warning("组执行器下发命令失败", exc_info=True)
+        if self.executor is None:
+            raise RuntimeError("执行器未连接")
+        if self.executor.execute(Command(**cmd)) is False:
+            raise RuntimeError("执行器未发送命令")
 
     # ---------------- 状态 ----------------
 

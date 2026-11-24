@@ -511,56 +511,6 @@ def test_collect_wanted_is_quiet_without_logs(tmp_profile, monkeypatch, tmp_path
 
 # ---------------- 9. 模型在环（规则草稿） ----------------
 
-def test_model_draft_writes_valid_rules(tmp_profile, monkeypatch):
-    """模型给的合法规则要落进 rules.yaml，并能在运行时求值。
-
-    这是"生成针对这个游戏的代码"的正路：模型只产出**数据**（条件 → 动作），
-    由引擎解释执行。它写不出任意代码，所以写坏了最多是"这条规则不生效"，
-    而不是"设备变砖"。
-    """
-    from autogame.decision import llm_client
-
-    payload = json.dumps({"rules": [
-        {"id": "r_pick", "when": {"fact": "pillars", "op": ">=", "value": 1},
-         "then": {"action": "pickup"}, "why": "有光柱就捡"},
-    ]})
-    monkeypatch.setattr(llm_client, "chat", lambda *a, **k: payload)
-
-    gen, note = evolve.build(tmp_profile, _cfg(tmp_profile), use_model=True)
-    assert gen is not None, note
-    assert gen.rules_source == "model"
-    doc = yaml.safe_load(gen.rules_path.read_text(encoding="utf-8"))
-    assert doc["rules"][0]["id"] == "r_pick"
-
-    # 落盘之后能被运行时加载并命中
-    rs = evolve.RuleSet.load(gen.rules_path)
-    hit = rs.decide({"pillars": 2, "in_game": True})
-    assert hit and hit["action"] == "pickup"
-
-
-def test_model_draft_rejects_bad_rules_and_stays_empty(tmp_profile, monkeypatch):
-    """模型写了不存在的事实/动作 → 整份被拒，但**不阻断出代**。
-
-    知识（knowledge/）那一半照样生效，所以这一代仍然有价值，只是没有硬规则。
-    如果这里抛错，模型一抽风整个进化流程就断了 —— 那是把模型当成了必要条件。
-    """
-    from autogame.decision import llm_client
-
-    payload = json.dumps({"rules": [
-        {"id": "r_bad", "when": {"fact": "hp_frac", "op": "<", "value": 0.3},
-         "then": {"action": "dodge"}},
-    ]})
-    monkeypatch.setattr(llm_client, "chat", lambda *a, **k: payload)
-
-    gen, note = evolve.build(tmp_profile, _cfg(tmp_profile), use_model=True)
-    assert gen is not None, note
-    assert gen.rules_source == "none"
-    doc = yaml.safe_load(gen.rules_path.read_text(encoding="utf-8"))
-    assert doc["rules"] == []
-    # 错误要落盘，人才能看到"模型写了什么被拒了"
-    assert (gen.root / "rule_errors.txt").exists()
-
-
 # ---------------- 9. 模型在环（规则草稿） ----------------
 
 def test_model_draft_writes_valid_rules(tmp_profile, monkeypatch):
@@ -755,41 +705,6 @@ def test_stall_rule_is_not_suppressed_at_the_start_of_a_run(tmp_path):
                   KnowledgeBase(tmp_path / "knowledge"))
     probe = {"in_game": True, "repeat": 30, "repeat_key": "mouse_click(640,360)"}
     assert arb.tick(probe, now=1.0, idle_s=0.0) is not None
-
-
-def test_stall_rule_is_not_suppressed_at_the_start_of_a_run(tmp_path):
-    """帧时间从 0 开始 —— 限流不能用 0.0 当"从没拦过"，否则开跑前 10 秒被白白抑制。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
-
-    arb = Arbiter(_stall_cfg(tmp_path, _STALL_RULE), ActionRegistry(),
-                  KnowledgeBase(tmp_path / "knowledge"))
-    probe = {"in_game": True, "repeat": 30, "repeat_key": "mouse_click(640,360)"}
-    assert arb.tick(probe, now=1.0, idle_s=0.0) is not None
-
-
-def test_stall_gap_follows_the_config(tmp_path):
-    """救场间隔要能调：不同游戏"卡住"能持续的时间差一个量级。
-
-    写死 10 秒的结果是 —— 节奏慢的游戏里救场来不及（第二次卡住要等 10 秒），
-    节奏快的游戏里救场太频繁（同一段卡住被反复拐走）。
-    """
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
-
-    cfg = _stall_cfg(tmp_path, _STALL_RULE)
-    cfg.rule_stall_gap_s = 30.0
-    arb = Arbiter(cfg, ActionRegistry(), KnowledgeBase(tmp_path / "knowledge"))
-    probe = {"in_game": True, "repeat": 30, "repeat_key": "mouse_click(640,360)"}
-    assert arb.tick(probe, now=100.0, idle_s=0.0) is not None
-    assert arb.tick(probe, now=125.0, idle_s=0.0) is None, "30 秒内不该再拦"
-    assert arb.tick(probe, now=131.0, idle_s=0.0) is not None
-
-
-def test_stall_gap_defaults_to_ten_seconds(tmp_path):
-    from autogame.config import ArbiterConfig
-
-    assert ArbiterConfig().rule_stall_gap_s == 10.0
 
 
 def test_stall_gap_follows_the_config(tmp_path):

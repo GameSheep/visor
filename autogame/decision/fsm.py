@@ -25,7 +25,7 @@ import random
 import time
 from collections import deque
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from ..config import DecisionConfig
 from .. import paths
@@ -182,6 +182,9 @@ class DecisionEngine:
         self._label_pick_pos: tuple[int, int] | None = None
         self._label_pick_taps: int = 0
         self._label_pick_cooldown_ms: int = 0
+        # 本次任务的拾取颜色规则（TaskRunner 启动时设，任务结束清回 all）
+        self._pickup_mode: str = "all"
+        self._pickup_colors: tuple[str, ...] = ()
         self._last_nav_ms: int = 0
         self._gate_hold_emitted: bool = False
         self._gate_uncalibrated_emitted: bool = False
@@ -252,6 +255,7 @@ class DecisionEngine:
 
     def stop(self) -> None:
         self.state = State.PAUSED
+        self.arbiter.reset()
         self._drop_target("stopped")
         self._act(Command(op="stop_all"))
         self._emit_event("stopped")
@@ -261,8 +265,36 @@ class DecisionEngine:
         self.state = State.PANIC
         self._drop_target("panic")
         self.exec.panic()
+        self.arbiter.reset()
         self._emit_event("panic")
         log.warning("FSM 急停")
+
+    # ------------- 本次任务的拾取规则 -------------
+
+    def set_pickup_rule(self, mode: str = "all", colors: Any = ()) -> None:
+        """「只捡金色」和「金色优先」是两件事，必须分开执行。
+
+        - `only`：**选目标之前**就排除其他颜色。画面里只有粉色时它应该继续
+          走位，而不是走过去再决定不捡（走过去就已经在浪费时间，还会被
+          旁边的 A 框带偏）。
+        - `priority`：只改排序，其他颜色仍然可捡。
+
+        规则随任务结束清回 `all` —— 「这次只捡金色」不该影响下一个任务。
+        """
+        self._pickup_mode = str(mode or "all")
+        self._pickup_colors = tuple(str(c).lower() for c in (colors or ()))
+        self._emit_event("pickup_rule", mode=self._pickup_mode,
+                         colors=list(self._pickup_colors))
+
+    def _pickup_allows(self, color: str) -> bool:
+        if self._pickup_mode != "only" or not self._pickup_colors:
+            return True
+        return str(color or "").lower() in self._pickup_colors
+
+    def _pickup_rank(self, color: str) -> int:
+        if self._pickup_mode == "priority" and self._pickup_colors:
+            return 0 if str(color or "").lower() in self._pickup_colors else 1
+        return 0
 
     def reset_panic(self) -> None:
         self.exec.reset()
@@ -374,6 +406,10 @@ class DecisionEngine:
             if self.state == State.RECOVERING:
                 if self._recovery_can_exit(scene, signals):
                     self._exit_recovery(now)
+                    if scene.aframe is not None and not scene.pillars and self.cfg.stop_before_pick:
+                        # 提示先于光柱的连续帧确认出现。停掉旧探路航点，留在原处等下一帧。
+                        self._request_stop(scene)
+                        return
                 else:
                     self._tick_recovery(scene, now, signals)
                     return
@@ -711,6 +747,7 @@ class DecisionEngine:
     def _exit_recovery(self, now: float) -> None:
         self.state = State.SCANNING
         # 重新计时：刚恢复成功应给一个完整观察窗口，否则会立刻被"停滞"判据再抓回去
+        self.monitor.reset(now)
         self.monitor.note_progress(now, "recovery_done")
         self._recovery_ok_ticks = 0
         self._last_recovery_step = ""
@@ -900,6 +937,27 @@ class DecisionEngine:
                       and not self._is_ignored(p, now)]
         if not candidates:
             return None
+
+        # 「只捡金色」：在挑之前就排除。画面里只有粉色时它应该继续走位，
+        # 而不是走过去再决定不捡 —— 走过去本身就浪费一局的时间，还会被
+        # 旁边的 A 框带偏（走到哪按到哪）。
+        if self._pickup_mode == "only" and self._pickup_colors:
+            allowed = [p for p in candidates if self._pickup_allows(p.color)]
+            if not allowed:
+                self.stats["pickup_filtered"] = self.stats.get("pickup_filtered", 0) + 1
+                self._emit_event("pickup_filtered", seen=len(candidates),
+                                 want=list(self._pickup_colors),
+                                 colors=sorted({p.color for p in candidates}))
+                self._intent("本次只捡" + "、".join(self._pickup_colors)
+                             + "：画面里没有符合的目标，继续走")
+                return None
+            candidates = allowed
+
+        # 「金色优先」：只改排序，其他颜色仍然可捡。用稳定排序保留同色内部的
+        # 原顺序（近距离优先是下游 mood 的事，这里只表达"本次任务更想要哪个颜色"）。
+        if self._pickup_mode == "priority" and self._pickup_colors:
+            candidates = sorted(candidates, key=lambda p: self._pickup_rank(p.color))
+
         stables = [p for p in candidates if p.stable]
         pool = stables or candidates
         if not self.human.mood_active or len(pool) == 1:
@@ -922,7 +980,13 @@ class DecisionEngine:
         if len(kept) == 1:
             return kept[0]
 
-        utils = [mood.utility(p.distance, p.color, self._novelty(p, now)) for p in kept]
+        utils = [mood.utility(p.distance, p.color, self._novelty(p, now))
+                 for p in kept]
+        if self._pickup_mode == "priority" and self._pickup_colors:
+            # 「金色优先」落到软选择上：给本次优先的颜色加一点效用，让它在
+            # softmax 里更容易被选中，但仍保留"偶尔挑次优"的拟人抖动。
+            utils = [u + (0.35 if self._pickup_rank(p.color) == 0 else 0.0)
+                     for u, p in zip(utils, kept)]
         idx = softmax_choice(utils, self.cfg.humanize.mood.temperature, self.human.rng)
         chosen = kept[idx]
         best = max(range(len(kept)), key=lambda i: utils[i])
@@ -1178,6 +1242,17 @@ class DecisionEngine:
             return False
         if scene.ts_ms < self._tap_block_until_ms:
             return False   # 刚按过，等游戏处理拾取动画
+
+        # 「只捡金色」遇到地面标签：标签只有位置、没有颜色，画面无法证明这一下
+        # 捡的是金色。按下去就可能捡错，所以宁可不按并明确报"无法核实"。
+        if self._pickup_mode == "only" and self._pickup_colors:
+            self.stats["pickup_unverifiable"] = \
+                self.stats.get("pickup_unverifiable", 0) + 1
+            self._emit_event("pickup_unverifiable", source="ground_label",
+                             want=list(self._pickup_colors))
+            self._intent("本次只捡" + "、".join(self._pickup_colors)
+                         + "，但地面标签看不出颜色 —— 不按（无法核实）")
+            return False
 
         near_px = float(self.cfg.label_pickup_near_ratio) * min(int(scene.w), int(scene.h))
         ch = scene.character
@@ -1812,6 +1887,19 @@ class DecisionEngine:
     def _tap_pickup(self, now: float) -> None:
         if self._taps_this_target >= 2:
             self._abandon("max_taps", now)
+            return
+        # 按键前最后一次复核颜色：从"选中它"到"走到跟前"隔着几秒，中间可能
+        # 目标被捡走、旁边的同位置刷新出别的颜色。走到跟前才发现颜色不对时，
+        # 正确的动作是**不按**并放弃这个目标 —— 按下去捡的就是另一件东西。
+        tgt = self._target
+        if tgt is not None and not self._pickup_allows(tgt.color):
+            self.stats["pickup_blocked_color"] = \
+                self.stats.get("pickup_blocked_color", 0) + 1
+            self._emit_event("pickup_blocked", color=tgt.color,
+                             want=list(self._pickup_colors), reason="color_rule")
+            self._intent(f"走到跟前发现是{tgt.color}，本次只捡"
+                         f"{'、'.join(self._pickup_colors)} —— 不按，放弃这个目标")
+            self._abandon("color_rule", now)
             return
         # 防御性不变量：此处必然已检测到 A框（调用路径保证）
         self._intent(f"按拾取键 [{self.cfg.pickup_key.upper()}] 拾取物品（A框确认）")

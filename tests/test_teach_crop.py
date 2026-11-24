@@ -374,67 +374,6 @@ def test_parse_set_rejects_bad_input():
 
 # ---------------- 11. 打分口径不能漂 ----------------
 
-def test_gate_score_matches_production_detector(prof, cfg, tmp_path):
-    """`gate_score.match_best` 必须和 Detector 内部算出的分数一模一样。
-
-    这条是防漂移锚点。找框、裁模板、生产门禁三处都用同一个函数；如果哪天有人
-    只改了其中一侧，工具说"0.58 不够"而生产 0.60 放行，人就会开始不信任何数字。
-    """
-    import shutil
-
-    from autogame.vision.detector import Detector
-    from autogame.vision.gate_score import match_best
-
-    src_tpl = prof.templates_dir / "gate_pos_skillwheel.png"
-    img_path = prof.root / "refs" / "tli_combat_01.jpg"
-    if not src_tpl.exists() or not img_path.exists():
-        pytest.skip("缺少现成模板或截图")
-
-    one = tmp_path / "tpl"
-    one.mkdir()
-    shutil.copy(src_tpl, one / src_tpl.name)
-
-    img = cv2.imread(str(img_path))
-    det = Detector(cfg.vision, one)
-    det.process(img, 1000)
-    det.process(img, 2000)          # 两拍：门禁有缓存，第二拍才是稳态
-    got = float(det.diag["gate_best"])
-    assert det.diag["gate_reason"] in ("skillbar", "unmatched"), det.diag["gate_reason"]
-
-    mine = match_best(img, cv2.imread(str(src_tpl)),
-                      roi=list(cfg.vision.scene_gate.roi),
-                      ref_res=list(cfg.vision.reference_resolution),
-                      max_detect_width=int(cfg.vision.max_detect_width or 0))
-    assert abs(mine - got) < 1e-3, f"工具算 {mine}，生产算 {got}"
-
-
-def test_gate_score_matches_detector_on_negative(prof, cfg, tmp_path):
-    import shutil
-
-    from autogame.vision.detector import Detector
-    from autogame.vision.gate_score import match_best
-
-    src_tpl = prof.templates_dir / "gate_neg_nether_title.png"
-    img_path = prof.root / "refs" / "tli_nether_map_01.jpg"
-    if not src_tpl.exists() or not img_path.exists():
-        pytest.skip("缺少现成模板或截图")
-
-    one = tmp_path / "tpl"
-    one.mkdir()
-    shutil.copy(src_tpl, one / src_tpl.name)
-    shutil.copy(prof.templates_dir / "gate_pos_skillwheel.png", one / "gate_pos_skillwheel.png")
-
-    img = cv2.imread(str(img_path))
-    det = Detector(cfg.vision, one)
-    det.process(img, 1000)
-    det.process(img, 2000)
-    got = float(det.diag["gate_neg_best"])
-    mine = match_best(img, cv2.imread(str(src_tpl)), whole_frame=True,
-                      ref_res=list(cfg.vision.reference_resolution),
-                      max_detect_width=int(cfg.vision.max_detect_width or 0))
-    assert abs(mine - got) < 1e-3, f"工具算 {mine}，生产算 {got}"
-
-
 # ---------------- 11. 打分口径不能漂 ----------------
 
 def test_gate_score_matches_production_detector(prof, cfg, tmp_path):

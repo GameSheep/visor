@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import statistics
 import sys
 import time
@@ -27,7 +28,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import VisionConfig  # noqa: E402
+from autogame.config import VisionConfig, load_config  # noqa: E402
 from autogame.sim.scene import SimWorld  # noqa: E402
 from autogame.vision.detector import Detector  # noqa: E402
 
@@ -64,18 +65,87 @@ def make_frame(w: int, h: int) -> np.ndarray:
     return frame
 
 
+def replay_rates(rates: list[int], slots: int, profile: str | None,
+                 samples_dir: Path | None = None) -> None:
+    """模拟游戏 PC 定时送入 JPEG；板端过载时取最新帧，分别统计丢帧和超期。"""
+    from autogame.vision.imgio import imread_any
+    from autogame.vision.pipeline import VisionPipeline
+
+    cfg = load_config(ROOT / "config.yaml", profile=profile)
+    frames = []
+    sizes = set()
+    directory = samples_dir if samples_dir is not None else ROOT / "assets/samples"
+    if not directory.is_dir():
+        raise ValueError(f"截图目录不存在：{directory}")
+    pattern = "*" if samples_dir is not None else "real_*"
+    for path in sorted(directory.glob(pattern)):
+        if not path.is_file():
+            continue
+        if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            continue
+        image = imread_any(path)
+        if image is None:
+            raise ValueError(f"无法读取样本 {path}")
+        if samples_dir is None:
+            image = cv2.resize(image, (1280, 720))
+        height, width = image.shape[:2]
+        sizes.add((width, height))
+        ok, jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, cfg.capture.jpeg_quality])
+        if not ok:
+            raise RuntimeError(f"样本 JPEG 编码失败 {path}")
+        frames.append(jpeg)
+    if not frames:
+        raise ValueError(f"{directory} 中没有可回放的 PNG 或 JPEG 截图")
+    dimensions = ", ".join(f"{w}x{h}" for w, h in sorted(sizes))
+    print(f"{platform.machine()}  OpenCV {cv2.__version__}  profile={profile or '默认'}  "
+          f"{len(frames)} 张截图  {dimensions}  JPEG 质量 {cfg.capture.jpeg_quality}")
+    for fps in rates:
+        pipeline = VisionPipeline(cfg.vision)
+        for jpeg in frames:
+            pipeline.process(cv2.imdecode(jpeg, cv2.IMREAD_COLOR))
+        start = time.perf_counter()
+        slot = late = 0
+        latency = []
+        while slot < slots:
+            delay = start + slot / fps - time.perf_counter()
+            if delay > 0:
+                time.sleep(delay)
+            latest = int((time.perf_counter() - start) * fps)
+            slot = min(slots - 1, max(slot, latest))
+            jpeg = frames[slot % len(frames)]
+            pipeline.process(cv2.imdecode(jpeg, cv2.IMREAD_COLOR))
+            elapsed = time.perf_counter() - (start + slot / fps)
+            latency.append(elapsed * 1000)
+            late += elapsed > 1 / fps
+            slot += 1
+        print(f"{fps:2} FPS  已处理 {len(latency)}/{slots}  跳帧 {slots - len(latency)}  "
+              f"超期 {late}  到帧至识别完成 P95 {np.percentile(latency, 95):.1f} ms")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=50)
+    parser.add_argument("--replay-fps", type=int, nargs="+", choices=range(1, 31),
+                        metavar="FPS", help="用 720p 游戏截图测板端 JPEG 解码与识别")
+    parser.add_argument("--profile", help="回放使用的游戏配置")
+    parser.add_argument("--samples-dir", type=Path,
+                        help="使用此目录的 PNG/JPEG 原尺寸截图，配合 --replay-fps")
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs 必须为正数")
+    if args.replay_fps:
+        try:
+            replay_rates(args.replay_fps, args.runs, args.profile, args.samples_dir)
+        except ValueError as exc:
+            parser.error(str(exc))
+        return
+    if args.profile or args.samples_dir is not None:
+        parser.error("--profile 和 --samples-dir 配合 --replay-fps 使用")
     runs = args.runs
 
     # 用**部署配置**（含 A框模板/场景门）测，否则数字比现场好看：
     # 模板匹配是新增的真实成本，不能只测"没有模板的默认值"。
     try:
-        from autogame.config import load_config
-        from pathlib import Path
-
         cfg = load_config(str(Path(__file__).resolve().parent.parent / "config.yaml")).vision
         print(" 配置: config.yaml（含 A框模板/场景门）")
     except Exception as e:  # noqa: BLE001

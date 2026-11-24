@@ -104,7 +104,9 @@ class SimWorld:
         """把执行器输出注入虚拟世界（闭环）。"""
         now = time.monotonic()
         self._advance(now)
-        if op == "mouse_click":
+        if op == "stop_all":
+            self._keys_down.clear()
+        elif op == "mouse_click":
             if x is None or y is None:
                 return
             # 刷图循环：结算界面点击『再次挑战』按钮 → 重开
