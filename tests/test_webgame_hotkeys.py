@@ -64,6 +64,23 @@ def test_click_maps_client_pixels_and_focus_loss_blocks_next_action():
     assert len(desktop.events) == 2
 
 
+class FakeOverlay:
+    """假悬浮框：只记录调用，不建真窗口（测试里不该弹出任何东西）。"""
+
+    def __init__(self):
+        self.calls = []
+        self.closed = False
+
+    def start(self):
+        return True
+
+    def set(self, kind, text="", detail=""):
+        self.calls.append((kind, text, detail))
+
+    def stop(self):
+        self.closed = True
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows global hotkeys")
 def test_real_hotkeys_register_and_release_twice(monkeypatch):
     import run_webgame
@@ -73,8 +90,149 @@ def test_real_hotkeys_register_and_release_twice(monkeypatch):
 
     monkeypatch.setattr(run_webgame.time, "sleep", exit_listener)
     for _ in range(2):
+        box = FakeOverlay()
         with pytest.raises(KeyboardInterrupt):
-            run_webgame.listen(None, None)
+            run_webgame.listen(None, None, overlay=box)
+        assert box.calls[0][0] == "idle", "启动时先显示待机"
+        assert box.closed, "退出时必须把悬浮框关掉"
+
+
+def test_overlay_set_before_start_is_a_noop():
+    from autogame.overlay import Overlay
+
+    box = Overlay()
+    box.set("running", "x")      # 不该抛
+    box.stop()                   # 没起过也不该抛
+
+
+@pytest.mark.skipif(not sys.platform == "win32", reason="Windows overlay")
+def test_overlay_shows_and_updates(tmp_path):
+    """真的建一个窗口：能起来、能改状态、能关掉，并且**该有的样式真的生效**。
+
+    这些样式没有一条能靠"看起来对"验证 —— 设错了不报错，只在真机上表现为
+    "被全屏浏览器挡住 / 挡住点游戏 / 被截进游戏画面"。所以逐位查。
+    """
+    import ctypes
+    import time
+    from ctypes import wintypes
+
+    from autogame import overlay as ov
+
+    if not ov.available():
+        pytest.skip("这台机器没有 tkinter")
+    box = ov.Overlay(corner="top-left", width=200)
+    assert box.start(), "悬浮框没起来"
+    try:
+        box.set("running", "1280×720", "12 fps · 0:05")
+        deadline = time.time() + 3
+        while time.time() < deadline and (box._shown or ("", "", ""))[0] != "running":
+            time.sleep(0.05)
+        assert box._shown is not None and box._shown[0] == "running"
+
+        hwnd = box._hwnd
+        assert hwnd, "拿不到窗口句柄，点穿/采集排除都设不上"
+        user32 = ctypes.windll.user32
+        ex = user32.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF
+        assert ex & 0x8, "没置顶：全屏浏览器会把它压住"
+        assert ex & 0x20, "没点穿：它会挡住点游戏"
+        assert ex & 0x80, "没设 TOOLWINDOW：它会出现在 Alt-Tab 里"
+        assert ex & 0x8000000, "没设 NOACTIVATE：它会抢走游戏焦点"
+        user32.GetWindowDisplayAffinity.argtypes = [
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        aff = wintypes.DWORD()
+        assert user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(aff)), \
+            "查不到采集排除状态"
+        assert aff.value == 0x11, \
+            f"没排除出画面采集（{aff.value:#x}）：它会被截进游戏画面"
+
+        # 改文字会重新定位窗口。重定位之后这些样式必须还在，否则跑到一半
+        # 它就变成"能被截进画面 / 挡鼠标"的普通窗口。
+        box.set("running", "1280×720 · 很长的文字用来把窗口撑宽", "第 2/3 局")
+        deadline = time.time() + 3
+        while time.time() < deadline and "第 2/3 局" not in (box._shown or ("", "", ""))[2]:
+            time.sleep(0.05)
+        assert box._shown[2] == "第 2/3 局", box._shown
+        ex = user32.GetWindowLongW(box._hwnd, -20) & 0xFFFFFFFF
+        assert ex & 0x8 and ex & 0x20, f"重定位后样式丢了：{ex:#x}"
+        assert user32.GetWindowDisplayAffinity(box._hwnd, ctypes.byref(aff))
+        assert aff.value == 0x11, f"重定位后采集排除丢了（{aff.value:#x}）"
+    finally:
+        box.stop()
+    assert box._thread is None
+
+
+@pytest.mark.skipif(not sys.platform == "win32", reason="Windows overlay")
+def test_overlay_is_excluded_from_screen_capture():
+    """状态框不能出现在采集到的画面里。
+
+    这是整个悬浮框最要紧的一条：采集走的是同一套截屏 API，如果它被截进去，
+    画面里就多出一块假的深色 UI，检测会把它当成游戏元素 —— 而且是"跑起来之后
+    才出现"的那种，最难查。所以直接比"它在屏上"和"它不在屏上"两张同区域截图。
+    """
+    import time
+
+    import numpy as np
+    import pytest as _pytest
+
+    mss = _pytest.importorskip("mss")
+    from autogame import overlay as ov
+
+    if not ov.available():
+        pytest.skip("这台机器没有 tkinter")
+    box = ov.Overlay(corner="top-right")
+    assert box.start()
+    try:
+        box.set("running", "1280×720", "12 fps · 0:07 · 第 2/3 局")
+        time.sleep(0.8)
+        import ctypes
+
+        sw = ctypes.windll.user32.GetSystemMetrics(0)
+        rect = {"left": sw - 470, "top": 0, "width": 470, "height": 120}
+        with mss.mss() as sct:
+            on = np.array(sct.grab(rect))[:, :, :3].astype(np.int16)
+    finally:
+        box.stop()
+    time.sleep(0.6)
+    with mss.mss() as sct:
+        off = np.array(sct.grab(rect))[:, :, :3].astype(np.int16)
+
+    changed = int((np.abs(on - off).max(axis=2) > 8).sum())
+    area = on.shape[0] * on.shape[1]
+    assert changed < area * 0.02, (
+        f"状态框被截进了画面（{changed}/{area} 像素变了）："
+        "采集会把它当成游戏元素")
+
+
+@pytest.mark.skipif(not sys.platform == "win32", reason="Windows overlay")
+def test_overlay_survives_restart():
+    """F8 → F9 → F8：反复启停不能崩，也不能一起来就自己退出。
+
+    两个坑都在第二次启动才露出来：
+    1. 上一轮留在队列里的退出哨兵会让新窗口刚建好就关掉；
+    2. Tcl 解释器如果被主线程回收，进程直接 access violation
+       （`Tcl_AsyncDelete: async handler deleted by the wrong thread`）。
+    """
+    import time
+
+    from autogame import overlay as ov
+
+    if not ov.available():
+        pytest.skip("这台机器没有 tkinter")
+    box = ov.Overlay(corner="bottom-right")
+    for i in range(3):
+        assert box.start(), f"第 {i + 1} 次没起来"
+        box.set("running", f"1280×720 #{i}", "3 fps")
+        deadline = time.time() + 3
+        while time.time() < deadline and (box._shown or ("", "", ""))[0] != "running":
+            time.sleep(0.05)
+        assert box._shown and box._shown[1] == f"1280×720 #{i}", box._shown
+        box.set("stopped", "已急停", "F8 重开")
+        deadline = time.time() + 3
+        while time.time() < deadline and (box._shown or ("", "", ""))[0] != "stopped":
+            time.sleep(0.05)
+        assert box._shown[0] == "stopped", box._shown
+        box.stop()
+        assert box._thread is None
 
 
 def test_browser_process_names_are_recognised():
