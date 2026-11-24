@@ -79,3 +79,6 @@ profiles/*/evolve/wanted.json
 # 运行时并发锁（PatchStore/世界状态写锁，重启即消，不是数据）
 profiles/*/evolve/*.json.lock
 profiles/*/groups/*.json.lock
+
+# 「上次那套」的运行记录（每个玩家的进度，不入库）
+profiles/*/last_task.json
