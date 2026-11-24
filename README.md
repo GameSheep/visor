@@ -76,6 +76,8 @@ python scripts/benchmark.py --replay-fps 5 8 10 --runs 120 --profile tli_phone96
 
 这个框**永远在最上层、点得穿、不进 Alt-Tab、不抢焦点**，而且被排除在画面采集之外（`SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`）—— 否则它会被自己截进画面，变成检测里的一块假 UI。Windows 10 2004 以下没有这个 API，程序会打一条警告说明它可能被截进画面。贴角位置用 `--overlay-corner top-left|top-right|bottom-left|bottom-right` 改，不想看它用 `--no-overlay` 关掉（F8/F9 照常工作）。
 
+启动时控制台会打印一行 `状态框 210x52+1822+16（屏幕 2048x1152），hwnd=...`，告诉你它把框放在哪了。看不见框、或者按 F8 没反应时，先跑 `start_webgame.cmd --diagnose`：它不采集也不按键，只报告三件事 —— 热键注册成功没有、按 F8 有没有收到、当前前台是哪个程序、算不算浏览器。这三条能立刻把"按了没反应"分成热键没通 / 前台认错 / 采集起不来三种。
+
 本机可在设置页的「三级仲裁决策」里选择 **Chinese Decision 单选**，填入部署服务的根地址和模型名 `chinese-decision-unified-0.8b`。地址使用服务实际监听的网卡和端口，程序会追加 `/v1/decide`。设置写入本机 `config.runtime.yaml`。本地模型只看视觉层提取的状态、经验和候选动作。低置信、没有合适动作或服务不可用时，交给配置的规划器。使用 DeepSeek 时，在启动服务的环境中配置 `AUTOGAME_ARBITER_KEY`。
 
 Windows 上可以先打开目标网页，再用两个 PowerShell 窗口从项目目录启动测试。下面的采集区域是示例，四个值依次是游戏画面左边、上边、宽度和高度（屏幕像素）。

@@ -235,10 +235,15 @@ def test_farming_loop_full_stack():
                               headers={"X-Token": "e2e-test-token"})
             assert r.status_code == 200
         agent_task = asyncio.create_task(asyncio.wait_for(client.run(), timeout=130))
-        # 等待至少完成一次完整刷图循环
+        # 等待至少完成一次完整刷图循环。
+        # 三个条件都要等齐：map_clears 在清图时就 +1，而「再次挑战」是结算之后
+        # 才点的。只等前两个就会在"刚清完图、还没点再次挑战"那一瞬间 break，
+        # 机器慢一点 rechallenges 还是 0，断言必挂 —— 这不是产品的问题，是
+        # 测试自己在抢跑。
         deadline = time.monotonic() + 110
         while time.monotonic() < deadline:
-            if world.map_clears >= 1 and world.picked >= 4:
+            if (world.map_clears >= 1 and world.picked >= 4
+                    and srv.hub.fsm.stats["rechallenges"] >= 1):
                 break
             await asyncio.sleep(0.5)
         client.stop()

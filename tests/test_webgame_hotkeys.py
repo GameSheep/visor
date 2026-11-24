@@ -105,6 +105,38 @@ def test_overlay_set_before_start_is_a_noop():
     box.stop()                   # 没起过也不该抛
 
 
+def test_overlay_placement_stays_on_screen():
+    """贴角算错了会把窗口放到屏幕外，表现就是"根本没有这个框"。
+
+    屏幕尺寸取错（混合 DPI / Tk 报错）或窗口比屏幕还宽时都会踩到。这里不建
+    真窗口，只验坐标：算出来的位置必须落在屏幕内。
+    """
+    from autogame.overlay import Overlay
+
+    class Root:
+        def __init__(self):
+            self.geo = None
+
+        def winfo_screenwidth(self):
+            return 0
+
+        def winfo_screenheight(self):
+            return 0
+
+        def geometry(self, value):
+            self.geo = value
+
+    for corner in ("top-right", "top-left", "bottom-right", "bottom-left"):
+        for sw, sh in ((1920, 1080), (800, 600), (100, 60)):
+            box = Overlay(corner=corner)
+            box._screen_size = lambda root, _s=(sw, sh): _s   # 钉住尺寸
+            root = Root()
+            box._place(root, 210, 52)
+            x, y = (int(v) for v in root.geo.split("+")[1:])
+            assert 0 <= x and x + 210 <= max(sw, 210), (corner, sw, sh, root.geo)
+            assert 0 <= y and y + 52 <= max(sh, 52), (corner, sw, sh, root.geo)
+
+
 @pytest.mark.skipif(not sys.platform == "win32", reason="Windows overlay")
 def test_overlay_shows_and_updates(tmp_path):
     """真的建一个窗口：能起来、能改状态、能关掉，并且**该有的样式真的生效**。
@@ -132,6 +164,10 @@ def test_overlay_shows_and_updates(tmp_path):
         hwnd = box._hwnd
         assert hwnd, "拿不到窗口句柄，点穿/采集排除都设不上"
         user32 = ctypes.windll.user32
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        assert int(user32.GetForegroundWindow() or 0) != int(hwnd), (
+            "状态框一出来就把前台抢走了：接下来按 F8，程序看到的前台是它自己"
+            "（python.exe），会判成「不是浏览器」直接拒掉")
         ex = user32.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF
         assert ex & 0x8, "没置顶：全屏浏览器会把它压住"
         assert ex & 0x20, "没点穿：它会挡住点游戏"
@@ -156,6 +192,8 @@ def test_overlay_shows_and_updates(tmp_path):
         assert ex & 0x8 and ex & 0x20, f"重定位后样式丢了：{ex:#x}"
         assert user32.GetWindowDisplayAffinity(box._hwnd, ctypes.byref(aff))
         assert aff.value == 0x11, f"重定位后采集排除丢了（{aff.value:#x}）"
+        assert int(user32.GetForegroundWindow() or 0) != int(box._hwnd), \
+            "改文字重定位时又把前台抢走了"
     finally:
         box.stop()
     assert box._thread is None

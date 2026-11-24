@@ -83,13 +83,19 @@ _SWP_NOACTIVATE = 0x10
 
 def available() -> bool:
     """这台机器能不能显示悬浮框（Windows + tkinter）。"""
+    return why_unavailable() is None
+
+
+def why_unavailable() -> str | None:
+    """不能显示的原因，能显示时返回 None。失败要能说出理由 ——
+    "没有那个框"如果只能靠猜，就变成了最费时间的那类问题。"""
     if sys.platform != "win32":
-        return False
+        return f"不是 Windows（{sys.platform}）"
     try:
         import tkinter  # noqa: F401
-    except Exception:  # noqa: BLE001
-        return False
-    return True
+    except Exception as exc:  # noqa: BLE001
+        return f"这个 Python 没有 tkinter（{exc}）"
+    return None
 
 
 class Overlay:
@@ -109,6 +115,7 @@ class Overlay:
         self._ready = threading.Event()
         self._dot = self._title = self._detail = None
         self._fonts: tuple[Any, Any] | None = None
+        self._where = ""
 
     # ---------------- 对外 ----------------
 
@@ -161,6 +168,12 @@ class Overlay:
             from tkinter import font as tkfont
 
             self._dpi()
+            user32 = ctypes.windll.user32
+            user32.GetForegroundWindow.restype = wintypes.HWND
+            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+            user32.SetForegroundWindow.restype = wintypes.BOOL
+            prev = user32.GetForegroundWindow()   # 建窗前的前台，稍后还给它
+
             root = tk.Tk()
             self._root = root
             root.overrideredirect(True)
@@ -186,6 +199,11 @@ class Overlay:
             root.update_idletasks()
             root.update()
             self._hwnd = self._style(root)
+            # 建窗时 Tk 会把窗口显示出来，顺手把前台也抢走了。不还回去的话，
+            # 用户紧接着按 F8，程序看到的前台就是这个框自己（python.exe），
+            # 会被判成"前台不是浏览器"直接拒掉 —— 表现是"按了 F8 没反应"。
+            self._give_back_foreground(prev, self._hwnd)
+            log.info("状态框 %s，hwnd=%s", self._where, self._hwnd)
             root.after(100, self._pump)
             self._ready.set()
             root.mainloop()          # 只有 _pump 收到哨兵才会返回
@@ -256,11 +274,43 @@ class Overlay:
             log.warning("悬浮框设置采集排除失败", exc_info=True)
         return hwnd
 
-    def _place(self, root: Any, w: int, h: int) -> None:
+    def _screen_size(self, root: Any) -> tuple[int, int]:
+        """屏幕尺寸。Tk 报的在混合 DPI 下不一定准，系统这个更可靠。"""
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        try:
+            sys_w = ctypes.windll.user32.GetSystemMetrics(0)
+            sys_h = ctypes.windll.user32.GetSystemMetrics(1)
+            if sys_w > 0 and sys_h > 0:
+                sw, sh = sys_w, sys_h
+        except Exception:  # noqa: BLE001
+            pass
+        return sw, sh
+
+    def _give_back_foreground(self, prev: int, hwnd: int) -> None:
+        """如果建窗把前台抢走了，还回原来那个窗口。
+
+        只在自己**确实抢到了**前台时才还 —— 别的进程正用着前台就不该动它。
+        """
+        try:
+            user32 = ctypes.windll.user32
+            user32.GetForegroundWindow.restype = wintypes.HWND
+            user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+            if not prev or int(user32.GetForegroundWindow() or 0) != int(hwnd):
+                return
+            user32.SetForegroundWindow(wintypes.HWND(prev))
+        except Exception:  # noqa: BLE001
+            log.warning("状态框没能把前台还回去", exc_info=True)
+
+    def _place(self, root: Any, w: int, h: int) -> None:
+        """贴到指定角。**必须夹回屏幕内** —— 尺寸算错时窗口会跑到屏幕外，
+        表现就是"根本没有这个框"，而且没有任何报错。"""
+        sw, sh = self._screen_size(root)
         m = 16
         x = sw - w - m if self.corner.endswith("right") else m
         y = sh - h - m if self.corner.startswith("bottom") else m
+        x = max(0, min(x, max(0, sw - w)))
+        y = max(0, min(y, max(0, sh - h)))
+        self._where = f"{w}x{h}+{x}+{y}（屏幕 {sw}x{sh}）"
         root.geometry(f"{w}x{h}+{x}+{y}")
 
     def _pump(self) -> None:
