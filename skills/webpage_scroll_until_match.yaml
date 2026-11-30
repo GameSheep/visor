@@ -1,0 +1,50 @@
+name: webpage_scroll_until_match
+description: 在信息流网页（如知乎/微博/社区）中持续向下滚动并识别内容，直到命中目标关键词停下
+category: web
+triggers:
+- 往下翻
+- 向下滚动
+- 刷知乎
+- 知乎
+- 信息流
+- 滚动直到
+- 一直滚
+preconditions:
+- 信息流页面可在浏览器中打开
+param_hints:
+  site_url: 目标信息流网址
+  keyword: 停止滚动的关键词
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: '{site_url}'
+  into: 地址栏
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+- action: scroll
+  direction: down
+  amount: 5
+  confidence: 0.9
+- action: extract_content
+  instruction: 检查当前可见标题是否包含「{keyword}」
+  confidence: 0.9
+guidance:
+- 每滚动一屏后检查当前可见标题或摘要；命中目标关键词立即停止并返回完整标题与链接。
+- 连续多次滚动画面不变时，等待信息流加载或检查是否弹出登录遮罩。
+error_handling:
+- 弹出登录弹窗: 优先点击关闭按钮或按 Esc，若强制登录则 ask_human
+success_criteria: 找到包含目标关键词的条目并立即停止滚动
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

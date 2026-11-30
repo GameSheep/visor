@@ -533,6 +533,151 @@ PRESETS: dict[str, dict[str, Any]] = {
             "map": {"key": "m", "action": "tap"},
         },
     },
+    # 暗黑破坏神 / 流放之路等经典俯视角 ARPG
+    "arpg_diablo": {
+        "name": "暗黑 / 流放之路类（俯视角 ARPG）",
+        "game": "ARPG 通用",
+        "source": "preset",
+        "move": {"kind": "ground_click", "button": "mouse_left"},
+        "primary": {"key": "mouse_right", "action": "hold", "hold_ms": 200},
+        "skills": [
+            {"id": "核心技能1", "key": "q", "action": "tap", "role": "aoe"},
+            {"id": "位移闪避", "key": "space", "action": "tap", "role": "movement"},
+            {"id": "防御护盾", "key": "e", "action": "tap", "role": "defense"},
+            {"id": "大招爆发", "key": "r", "action": "tap", "role": "buff"},
+            {"id": "血瓶", "key": "1", "action": "tap", "role": "defense"},
+        ],
+        "bindings": {
+            "pickup": {"key": "f", "action": "tap"},
+            "interact": {"key": "g", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "tab", "action": "tap"},
+        },
+    },
+    # 3D 动作 / 魂类 / 开放世界（黑神话：悟空、原神、艾尔登法环、鸣潮）
+    "action_3d": {
+        "name": "3D 动作 / 开放世界（黑神话、原神、法环）",
+        "game": "3D 动作通用",
+        "source": "preset",
+        "move": {"kind": "wasd", "camera": "mouse_look",
+                 "keys": {"forward": "w", "back": "s", "left": "a", "right": "d"}},
+        "primary": {"key": "mouse_left", "action": "tap", "hold_ms": 80},
+        "skills": [
+            {"id": "重击/特殊技", "key": "mouse_right", "action": "tap", "role": "primary"},
+            {"id": "闪避/冲刺", "key": "space", "action": "tap", "role": "movement"},
+            {"id": "元素战技/法术1", "key": "e", "action": "tap", "role": "aoe"},
+            {"id": "大招/变身", "key": "q", "action": "tap", "role": "buff"},
+            {"id": "回血葫芦/药", "key": "r", "action": "tap", "role": "defense"},
+        ],
+        "bindings": {
+            "pickup": {"key": "f", "action": "tap"},
+            "interact": {"key": "g", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "m", "action": "tap"},
+        },
+    },
+    # MOBA / RTS（英雄联盟、Dota2 等右键走A）
+    "moba_rts": {
+        "name": "MOBA / 即时战略（英雄联盟、Dota2）",
+        "game": "MOBA 通用",
+        "source": "preset",
+        "move": {"kind": "ground_click", "button": "mouse_right"},
+        "primary": {"key": "a", "action": "tap", "hold_ms": 60},
+        "skills": [
+            {"id": "Q技能", "key": "q", "action": "tap", "role": "primary"},
+            {"id": "W技能", "key": "w", "action": "tap", "role": "aoe"},
+            {"id": "E技能", "key": "e", "action": "tap", "role": "movement"},
+            {"id": "R大招", "key": "r", "action": "tap", "role": "buff"},
+            {"id": "召唤师技能1", "key": "d", "action": "tap", "role": "defense"},
+            {"id": "召唤师技能2", "key": "f", "action": "tap", "role": "movement"},
+        ],
+        "bindings": {
+            "interact": {"key": "b", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "tab", "action": "tap"},
+        },
+    },
+    # 回合制 / 卡牌 / 战棋（星穹铁道、炉石、杀戮尖塔、文明）
+    "turn_based": {
+        "name": "回合制 / 卡牌 / 策略战棋（星铁、炉石、尖塔）",
+        "game": "回合制通用",
+        "source": "preset",
+        "move": {"kind": "ground_click", "button": "mouse_left"},
+        "primary": {"key": "q", "action": "tap", "hold_ms": 60},
+        "skills": [
+            {"id": "战技", "key": "e", "action": "tap", "role": "aoe"},
+            {"id": "终结技1", "key": "1", "action": "tap", "role": "buff"},
+            {"id": "终结技2", "key": "2", "action": "tap", "role": "buff"},
+            {"id": "确认/加速", "key": "space", "action": "tap", "role": "primary"},
+        ],
+        "bindings": {
+            "interact": {"key": "f", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "m", "action": "tap"},
+        },
+    },
+    # 网页游戏 / 放置 RPG（九梦仙域、传奇类）
+    "webgame_idle": {
+        "name": "网页游戏 / 放置挂机 RPG",
+        "game": "页游通用",
+        "source": "preset",
+        "move": {"kind": "ground_click", "button": "mouse_left"},
+        "primary": {"key": "1", "action": "mash", "hold_ms": 60},
+        "skills": [
+            {"id": "技能2", "key": "2", "action": "tap", "role": "aoe"},
+            {"id": "技能3", "key": "3", "action": "tap", "role": "defense"},
+            {"id": "技能4", "key": "4", "action": "tap", "role": "buff"},
+            {"id": "对话继续", "key": "space", "action": "tap", "role": "primary"},
+        ],
+        "bindings": {
+            "pickup": {"key": "z", "action": "tap"},
+            "interact": {"key": "f", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "m", "action": "tap"},
+        },
+    },
+    # 生存建造 / 沙盒（Minecraft、幻兽帕鲁、泰拉瑞亚）
+    "sandbox_survival": {
+        "name": "生存建造 / 沙盒（Minecraft、幻兽帕鲁）",
+        "game": "沙盒生存通用",
+        "source": "preset",
+        "move": {"kind": "wasd", "camera": "mouse_look",
+                 "keys": {"forward": "w", "back": "s", "left": "a", "right": "d"}},
+        "primary": {"key": "mouse_left", "action": "hold", "hold_ms": 250},
+        "skills": [
+            {"id": "使用/放置", "key": "mouse_right", "action": "tap", "role": "primary"},
+            {"id": "跳跃", "key": "space", "action": "tap", "role": "movement"},
+            {"id": "快捷栏1", "key": "1", "action": "tap", "role": "primary"},
+            {"id": "快捷栏2", "key": "2", "action": "tap", "role": "aoe"},
+        ],
+        "bindings": {
+            "pickup": {"key": "f", "action": "tap"},
+            "interact": {"key": "e", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "m", "action": "tap"},
+        },
+    },
+    # 射击类（CS2 / Valorant / Apex）
+    "fps_tps": {
+        "name": "第一/第三人称射击（基础操控模板）",
+        "game": "FPS/TPS 通用",
+        "source": "preset",
+        "move": {"kind": "wasd", "camera": "mouse_look",
+                 "keys": {"forward": "w", "back": "s", "left": "a", "right": "d"}},
+        "primary": {"key": "mouse_left", "action": "tap", "hold_ms": 90},
+        "skills": [
+            {"id": "瞄准", "key": "mouse_right", "action": "hold", "hold_ms": 200, "role": "primary"},
+            {"id": "换弹", "key": "r", "action": "tap", "role": "buff"},
+            {"id": "跳跃", "key": "space", "action": "tap", "role": "movement"},
+            {"id": "下蹲", "key": "c", "action": "tap", "role": "defense"},
+            {"id": "投掷物", "key": "g", "action": "tap", "role": "aoe"},
+        ],
+        "bindings": {
+            "interact": {"key": "f", "action": "tap"},
+            "cancel": {"key": "escape", "action": "tap"},
+            "map": {"key": "tab", "action": "tap"},
+        },
+    },
 }
 
 

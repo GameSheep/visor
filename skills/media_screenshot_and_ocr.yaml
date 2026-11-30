@@ -1,0 +1,32 @@
+name: media_screenshot_and_ocr
+description: 观察当前屏幕或指定窗口，识别文字、报错弹窗、表格数据并提炼重点答复用户
+category: productivity
+triggers:
+- 截屏
+- 截图
+- 识别屏幕
+- 看看屏幕
+- 读一下报错
+- 屏幕上的字
+- ocr
+preconditions:
+- 目标内容已在屏幕上可见或可切至前台
+param_hints:
+  instruction: 需要从当前屏幕识别或解释的重点
+steps:
+- action: extract_content
+  instruction: '{instruction}'
+  confidence: 0.95
+- action: done
+  result: 已完成屏幕内容识别并整理要点
+  confidence: 0.95
+guidance:
+- 先 extract_content 获取高清晰度页面文档/OCR 结果，遇到报错码或英文提示同步解释原因与解决建议。
+error_handling:
+- 目标窗口在后台: 先用 system_info(query='windows') 查看已开窗口并 launch 切到前台
+success_criteria: 准确识别屏幕文字并针对性解答用户问题
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

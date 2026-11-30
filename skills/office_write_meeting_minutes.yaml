@@ -1,0 +1,35 @@
+name: office_write_meeting_minutes
+description: 将零散讨论记录整理成结构化会议纪要（结论、决议、待办事项）并导出 Word (.docx) 与 Markdown
+category: office
+triggers:
+- 写会议纪要
+- 生成会议纪要
+- 整理会议记录
+- 会议总结
+- 纪要
+- 待办清单
+preconditions:
+- 已提供会议要点或剪贴板中存有会议记录
+param_hints:
+  title: 会议主题
+  notes: 会议记录要点
+steps:
+- action: office_tool
+  scope: create_report
+  target: '{title}'
+  query: meeting
+  text: '{notes}'
+  confidence: 0.96
+- action: done
+  result: 已生成结构化会议纪要并保存 .docx 文件
+  confidence: 0.95
+guidance:
+- 优先区分「已定结论」与「待办事项（负责人+截止时间）」，避免把口水话原样堆砌。
+error_handling:
+- 要点在剪贴板里: 先调用 system_info(query='clipboard') 读取原文再整理
+success_criteria: 导出条理清晰的会议纪要文档并返回路径
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

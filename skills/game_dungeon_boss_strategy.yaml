@@ -1,0 +1,43 @@
+name: game_dungeon_boss_strategy
+description: 副本/Boss 攻坚全闭环：先联网查 Boss 机制攻略，再核对游戏画面、进本战斗、结算领奖与再次挑战
+category: game
+triggers:
+- 打boss
+- 打副本
+- 刷本
+- 过boss
+- boss战
+- 秘境
+- 异界
+- 深渊
+- 攻坚
+preconditions:
+- 明确游戏名与 Boss/副本名
+param_hints:
+  game_name: 游戏名称
+  boss_name: 副本或 Boss 名称
+steps:
+- action: web_search
+  query: '{game_name} {boss_name} 打法 机制 攻略'
+  scope: guide
+  confidence: 0.95
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: extract_content
+  instruction: 识别当前是否在副本入口/Boss房/结算界面，以及可见按钮与任务要求
+  confidence: 0.92
+guidance:
+- 先查清 Boss 致命机制（如全屏红圈、秒杀阶段、破盾属性），再进战斗。
+- 结算界面出现「再次挑战」且背包未满时可连刷；背包满先回城清理再继续。
+error_handling:
+- 团灭或连续失败两次: 停止硬冲，重读攻略检查装备/抗性/机制要求并向玩家汇报建议
+success_criteria: 结合攻略完成副本/Boss 战推进或给出精准破局建议
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

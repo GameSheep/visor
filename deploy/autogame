@@ -37,5 +37,6 @@ if [ -z "$VER" ] || [ ! -f "$APP/releases/$VER/run_server.py" ]; then
 fi
 
 REL="$APP/releases/$VER"
+[ ! -x "$APP/runtimes/$VER/bin/python" ] || PY="$APP/runtimes/$VER/bin/python"
 echo "autogame $VER  code=$REL  data=$AUTOGAME_DATA" >&2
 exec "$PY" "$REL/run_server.py" "$@"

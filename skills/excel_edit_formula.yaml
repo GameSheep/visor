@@ -1,0 +1,50 @@
+name: excel_edit_formula
+description: 在 Excel 中定位指定单元格，输入数据或公式（如 SUM 求和）并保存工作簿
+category: office
+triggers:
+- excel
+- 表格
+- 单元格
+- 求和
+- 公式
+- xlsx
+- wps表格
+preconditions:
+- Excel 工作簿已打开
+param_hints:
+  cell: 单元格地址如 A11
+  formula: 公式或数值如 =SUM(A1:A10)
+steps:
+- action: launch
+  app_name: excel
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+g
+  confidence: 0.95
+- action: type_text
+  text: '{cell}'
+  into: 引用位置
+  enter: true
+  confidence: 0.92
+- action: type_text
+  text: '{formula}'
+  into: '{cell}'
+  enter: true
+  confidence: 0.92
+- action: hotkey
+  keys: ctrl+s
+  confidence: 0.95
+- action: extract_content
+  instruction: '核对单元格「{cell}」已显示公式计算结果且无 #NAME?/#REF! 错误'
+  confidence: 0.92
+guidance:
+- 优先使用 Ctrl+G（定位）精确跳转到目标单元格，比靠视觉找小格子稳得多。
+- 输入以 `=` 开头的英文公式前必须确保英文输入法状态。
+error_handling:
+- 单元格出现公式报错: 检查中英文括号与逗号，修正后重新确认
+success_criteria: 目标单元格计算结果正确且工作簿已保存
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

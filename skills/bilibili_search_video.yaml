@@ -1,0 +1,62 @@
+name: bilibili_search_video
+description: 在 Bilibili 搜索教程或游戏攻略视频，按播放量排序后打开目标视频并可切换全屏
+category: guide
+triggers:
+- bilibili
+- b站
+- 哔哩哔哩
+- 看视频
+- 搜视频
+- 教程视频
+- 视频攻略
+- 全屏播放
+preconditions:
+- Chrome 可访问 bilibili.com
+param_hints:
+  query: 视频关键词
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: https://www.bilibili.com
+  into: 地址栏
+  enter: true
+  confidence: 0.95
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 12
+  confidence: 0.9
+- action: type_text
+  text: '{query}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+- action: click_element
+  target: 最多播放
+  confidence: 0.88
+- action: wait_until
+  condition: 画面稳定
+  timeout: 6
+  confidence: 0.9
+- action: click_element
+  target: '{query}'
+  confidence: 0.85
+guidance:
+- 点开视频后可按 f 键全屏、空格暂停/播放；如只为了解内容可 extract_content 读取标题、简介与分P目录。
+- 点搜索结果可能在新标签页打开，注意观察当前活动标签。
+error_handling:
+- B站弹出登录提示: 先点击关闭按钮继续浏览，切勿随意输入账号
+success_criteria: 成功筛选并打开目标 Bilibili 视频
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

@@ -92,6 +92,11 @@ class Desktop:
         hwnd = self.user.GetForegroundWindow()
         return hwnd if is_browser(self.foreground_exe()) else None
 
+    def window_title(self, hwnd):
+        buf = ctypes.create_unicode_buffer(1024)
+        self.user.GetWindowTextW(wt.HWND(hwnd), buf, len(buf))
+        return buf.value
+
     def owns_point(self, hwnd, x, y):
         child = self.user.WindowFromPoint(wt.POINT(x, y))
         return self.user.GetAncestor(child, 2) == hwnd
@@ -117,13 +122,38 @@ class Desktop:
         if self.user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
             raise OSError("Windows 拒绝键鼠输入，请检查浏览器和助手的运行权限")
 
+    def scroll_down(self):
+        event = Input()
+        event.data.mouse.flags = 0x0800
+        event.data.mouse.data = ctypes.c_uint32(-120).value
+        if self.user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+            raise OSError("Windows 拒绝滚轮输入")
+
+    def scroll_up(self):
+        event = Input()
+        event.data.mouse.flags = 0x0800
+        event.data.mouse.data = ctypes.c_uint32(120).value
+        if self.user.SendInput(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+            raise OSError("Windows 拒绝滚轮输入")
+
+
+#: 单个 ASCII 符号的虚拟键码（US 布局，不带 Shift）。
+_SYMBOLS = {"/": 0xBF, "\\": 0xDC, "-": 0xBD, "=": 0xBB, ",": 0xBC, ".": 0xBE,
+            ";": 0xBA, "'": 0xDE, "[": 0xDB, "]": 0xDD, "`": 0xC0}
+
 
 def virtual_key(key):
     name = (key or "").upper()
     if len(name) == 1 and name.isascii() and name.isalnum():
         return ord(name)
+    if len(name) == 1 and name.isascii() and name in _SYMBOLS:
+        # 页面上的快捷键常常写成「Ctrl+/」这类符号键。没有这张表就会抛
+        # ValueError，而调用方在动作循环里，一个按键不支持不该让整个任务停。
+        return _SYMBOLS[name]
     keys = {"ESC": 27, "ESCAPE": 27, "SPACE": 32, "ENTER": 13, "TAB": 9,
             "SHIFT": 16, "CTRL": 17, "ALT": 18, "BACKSPACE": 8,
+            "PAGEUP": 33, "PAGEDOWN": 34, "END": 35, "HOME": 36,
+            "INSERT": 45, "DELETE": 46, "DEL": 46, "WIN": 91,
             "LEFT": 37, "UP": 38, "RIGHT": 39, "DOWN": 40}
     keys.update({f"F{i}": 111 + i for i in range(1, 13) if i not in (8, 9)})
     if name not in keys:

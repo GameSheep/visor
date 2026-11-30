@@ -1,0 +1,49 @@
+name: vscode_run_command
+description: 切换到 VS Code，打开集成终端并在英文输入法下执行测试或开发命令，收集执行结果
+category: office
+triggers:
+- vscode
+- vs code
+- pytest
+- 跑测试
+- 运行测试
+- 终端运行
+- 代码窗口
+preconditions:
+- VS Code 已打开目标项目
+param_hints:
+  command: 要执行的命令行（如 pytest -q）
+steps:
+- action: launch
+  app_name: code
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+`
+  confidence: 0.95
+- action: wait_until
+  condition: 画面稳定
+  timeout: 4
+  confidence: 0.9
+- action: type_text
+  text: '{command}'
+  into: 终端
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 15
+  confidence: 0.9
+- action: extract_content
+  instruction: 读取终端中「{command}」的运行输出和通过/失败汇总
+  confidence: 0.92
+guidance:
+- 执行命令前确保英文输入法，严禁执行删除或格式化等高危命令。
+- 命令仍在输出时等待画面稳定后再读取汇总行。
+error_handling:
+- 集成终端未弹出: 使用菜单「终端 -> 新建终端」或快捷键 ctrl+shift+`
+success_criteria: 成功在终端触发命令并汇报清晰运行结果
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

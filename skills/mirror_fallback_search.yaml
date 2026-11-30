@@ -1,0 +1,50 @@
+name: mirror_fallback_search
+description: 当主站点或镜像站打不开/超时时，自动切换到备用网址继续完成检索任务
+category: recovery
+triggers:
+- 备用站
+- 镜像
+- 打不开
+- 换站点
+- fallback
+- 主站失败
+- 切到备用
+preconditions:
+- 主站点失败或已知备用站点地址
+param_hints:
+  backup_url: 备用站点完整 URL
+  query: 检索关键词
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: '{backup_url}'
+  into: 地址栏
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 15
+  confidence: 0.9
+- action: type_text
+  text: '{query}'
+  into: 搜索框
+  enter: true
+  confidence: 0.9
+- action: extract_content
+  instruction: 从备用站点提取关于「{query}」的结果
+  confidence: 0.92
+guidance:
+- 同一主站连续超时或报错 5xx/无法访问时，不要死等重试，果断切换到备用镜像或换搜索引擎。
+error_handling:
+- 备用站也无法访问: 用 web_search 搜索公开缓存或镜像列表，仍失败则 ask_human
+success_criteria: 通过备用站点成功获取目标内容
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

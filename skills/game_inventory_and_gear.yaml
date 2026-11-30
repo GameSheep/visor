@@ -1,0 +1,41 @@
+name: game_inventory_and_gear
+description: 打开游戏背包/装备面板，对比绿字提升换上更强装备并清理低阶废品（高稀有度装备分解/出售前必须确认）
+category: game
+triggers:
+- 整理背包
+- 清背包
+- 换装备
+- 穿装备
+- 分解装备
+- 背包满了
+- 装备对比
+preconditions:
+- 角色位于主城或安全区域
+param_hints:
+  game_name: 游戏窗口名
+  bag_key: 打开背包快捷键（如 b / i）
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: hotkey
+  keys: '{bag_key}'
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 4
+  confidence: 0.9
+- action: extract_content
+  instruction: 识别背包格子占用、带战力提升箭头的装备，以及一键整理/分解按钮
+  confidence: 0.92
+guidance:
+- 战斗中不要开背包！先确保在安全区或已清完周边怪物。
+- 分解/出售橙装、红装、暗金或锁定装备属于高风险不可逆操作，必须 ask_human 确认。
+error_handling:
+- 按快捷键背包没打开: 用 extract_content 找画面上的「背包」图标点击打开
+success_criteria: 安全完成背包空间释放或装备升级替换
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

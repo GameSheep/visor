@@ -1,0 +1,37 @@
+name: download_and_manage_files
+description: 打开下载目录检查最新或过期安装包与文件；涉及删除或清理前强制请求人工确认
+category: office
+triggers:
+- 下载文件夹
+- 安装包
+- 清理下载
+- 删掉旧文件
+- 最新下载
+- downloads
+preconditions:
+- 任何删除文件操作必须经过人工确认
+param_hints:
+  file_pattern: 目标文件名或筛选条件
+steps:
+- action: launch
+  app_name: explorer
+  confidence: 0.95
+- action: click_element
+  target: 下载
+  confidence: 0.9
+- action: extract_content
+  instruction: 列出下载目录中符合「{file_pattern}」的文件名、大小与日期
+  confidence: 0.92
+- action: ask_human
+  question: 已列出符合「{file_pattern}」的待处理文件，请确认是否继续操作？
+  confidence: 1.0
+guidance:
+- 先清点并展示文件名和修改日期，严禁未确认直接按 Delete / Shift+Delete 删除文件。
+error_handling:
+- 未找到目标文件: 核对文件名或检查桌面/文档目录
+success_criteria: 准确列出目标文件并在用户确认后安全处理
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

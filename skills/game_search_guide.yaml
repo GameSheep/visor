@@ -1,0 +1,39 @@
+name: game_search_guide
+description: 联网搜索指定游戏、关卡、Boss、职业配装或任务攻略，整理可执行步骤与注意事项
+category: guide
+triggers:
+- 攻略
+- 找攻略
+- 查攻略
+- 搜攻略
+- 怎么打
+- 怎么过
+- 配装
+- 加点
+- 通关
+- 任务流程
+- build
+preconditions:
+- 本机联网
+param_hints:
+  topic: 游戏名与具体问题（如：火炬之光无限 K7 刷图配装）
+steps:
+- action: web_search
+  query: '{topic}'
+  scope: guide
+  confidence: 0.95
+- action: done
+  result: 已检索并整理「{topic}」的核心攻略步骤、推荐配置与避坑要点
+  confidence: 0.95
+guidance:
+- 先用 web_search(scope='guide') 快速聚合权威攻略；若某篇攻略细节需要展开，再 launch Chrome 打开对应链接 extract_content
+  细读。
+- 输出攻略时按「前置条件 → 关键步骤 → 技能/按键顺序 → 避坑提醒」结构化呈现，便于直接指导打游戏。
+error_handling:
+- 搜索结果过旧或版本不符: 补充当前年份或赛季关键词重新检索
+success_criteria: 返回结构清晰、可直接照做的游戏攻略与原文链接
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

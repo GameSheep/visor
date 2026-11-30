@@ -1,0 +1,54 @@
+name: office_ppt_create_slides
+description: 在 PowerPoint / WPS 演示中新建幻灯片、写入标题与核心要点并保存演示文稿
+category: office
+triggers:
+- 做ppt
+- 新建ppt
+- 写ppt
+- 制作幻灯片
+- powerpoint
+- wps演示
+preconditions:
+- 已安装 PowerPoint 或 WPS 演示
+param_hints:
+  title: PPT 主标题
+  bullets: 核心页面要点
+  filename: 保存文件名
+steps:
+- action: launch
+  app_name: powerpoint
+  confidence: 0.92
+- action: hotkey
+  keys: ctrl+n
+  confidence: 0.92
+- action: type_text
+  text: '{title}'
+  into: 标题
+  enter: false
+  confidence: 0.9
+- action: hotkey
+  keys: ctrl+m
+  confidence: 0.92
+- action: type_text
+  text: '{bullets}'
+  into: 文本
+  enter: false
+  confidence: 0.9
+- action: hotkey
+  keys: ctrl+s
+  confidence: 0.95
+- action: type_text
+  text: '{filename}'
+  into: 文件名
+  enter: true
+  confidence: 0.9
+guidance:
+- 使用 Ctrl+M 快速新增幻灯片；每页保持精炼要点，保存后核对窗口标题确认已写入磁盘。
+error_handling:
+- PowerPoint 停在欢迎模板页: 先点击「空白演示文稿」进入编辑视图
+success_criteria: 完成幻灯片创建、内容写入并保存
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

@@ -1,0 +1,33 @@
+name: music_media_control
+description: 控制电脑音乐或视频播放（播放/暂停、切歌、全屏或打开媒体应用）
+category: productivity
+triggers:
+- 放音乐
+- 听歌
+- 暂停音乐
+- 下一首
+- 切歌
+- 播放暂停
+- 网易云
+- qq音乐
+preconditions:
+- 媒体软件已打开或系统支持媒体键
+param_hints:
+  media_action: 具体操作（如 播放/暂停 / 下一首 / 打开网易云音乐）
+steps:
+- action: extract_content
+  instruction: 确认当前媒体播放器窗口状态，准备执行：{media_action}
+  confidence: 0.9
+- action: hotkey
+  keys: space
+  confidence: 0.85
+guidance:
+- 先确认播放器窗口在前台或明确使用对应媒体快捷键，避免把空格键误按进聊天框或游戏里。
+error_handling:
+- 未找到播放器窗口: launch 对应音乐软件或询问用户想用哪个播放器
+success_criteria: 准确完成媒体播放控制
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

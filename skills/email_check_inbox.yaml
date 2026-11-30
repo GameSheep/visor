@@ -1,0 +1,54 @@
+name: email_check_inbox
+description: 打开邮箱（网页邮箱或桌面客户端），查找未读/最新/特定发件人邮件并提取关键信息
+category: email
+triggers:
+- 邮件
+- 邮箱
+- 收件箱
+- 未读邮件
+- 查邮件
+- 看邮件
+- 账单邮件
+- 网易邮箱
+- qq邮箱
+- outlook
+- gmail
+preconditions:
+- 邮箱客户端或网页邮箱已登录
+param_hints:
+  mail_app: 邮箱应用或网址（如 chrome / outlook / foxmail）
+  filter_keyword: 发件人或主题关键词
+steps:
+- action: launch
+  app_name: '{mail_app}'
+  confidence: 0.95
+- action: click_element
+  target: 收件箱
+  confidence: 0.88
+- action: type_text
+  text: '{filter_keyword}'
+  into: 邮件搜索框
+  enter: true
+  confidence: 0.9
+- action: wait_until
+  condition: 画面稳定
+  timeout: 8
+  confidence: 0.9
+- action: click_element
+  target: '{filter_keyword}'
+  confidence: 0.88
+- action: extract_content
+  instruction: 提取邮件发件人、主题、日期及正文关键数据（如金额/验证码/事项）
+  confidence: 0.92
+guidance:
+- 先核对是否已在目标邮箱标签或客户端中；只读操作无需人工确认。
+- 若用户问账单/验证码/通知，精准提取数字、日期与发件人并在结果中标明出处。
+error_handling:
+- 邮箱未登录: 若凭据库有账号可用 fill_credentials，遇二次验证或扫码则 ask_human
+- 搜不到目标邮件: 检查垃圾箱或放宽关键词再搜一次
+success_criteria: 准确提取并汇总了目标邮件的主题、发件人与核心内容
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

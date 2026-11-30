@@ -1,0 +1,52 @@
+name: office_dingtalk_feishu_reply
+description: 唤醒钉钉或飞书，搜索目标工作群或同事会话、阅读最新工作消息并在人工确认后回复
+category: messaging
+triggers:
+- 钉钉
+- 飞书
+- dingtalk
+- feishu
+- 工作群
+- 审批
+- 回钉钉
+- 回飞书
+preconditions:
+- 钉钉或飞书已登录；发送前强制人工确认
+param_hints:
+  app: dingtalk 或 feishu
+  contact: 同事名或工作群名
+  message: 回复内容
+steps:
+- action: launch
+  app_name: '{app}'
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+k
+  fallback: hotkey:ctrl+f
+  confidence: 0.92
+- action: type_text
+  text: '{contact}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: extract_content
+  instruction: 核对顶部会话确为「{contact}」并读取最新工作消息
+  confidence: 0.94
+- action: type_text
+  text: '{message}'
+  into: 输入框
+  enter: false
+  confidence: 0.9
+- action: ask_human
+  question: 已在 {app}「{contact}」起草回复「{message}」，请确认是否发送？
+  confidence: 1.0
+guidance:
+- 工作沟通发错群后果严重：务必二次核对会话顶部群名/人名，且草稿不自动按 Enter 发送。
+error_handling:
+- 有多个同名同事: 先 extract_content 核对部门头衔并 ask_human 确认
+success_criteria: 准确读取工作消息、核对收件对象并经确认后回复
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

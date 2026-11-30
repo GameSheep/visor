@@ -1,0 +1,37 @@
+name: game_auto_farm_prep
+description: 刷图/挂机前的场景与策略核查（确认游戏窗口、背包/状态、玩法说明与安全边界）
+category: game
+triggers:
+- 刷图
+- 搬砖
+- 挂机
+- 火炬之光
+- 自动刷
+- 刷几局
+- 拾取设置
+preconditions:
+- 游戏已进入主城或战斗界面
+param_hints:
+  game_name: 游戏名
+  plan: 刷图目标（如刷3局K7只捡金色）
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: extract_content
+  instruction: 核对游戏当前界面、角色状态、背包空间及关卡选择面板
+  confidence: 0.92
+- action: done
+  result: 已完成「{game_name}」刷图前画面核查，可按「{plan}」执行
+  confidence: 0.95
+guidance:
+- 绝不盲按拾取键：遵循场景门 + A框/地面标签确认铁律。
+- 先核对是否开启白名单稀有度过滤，避免背包塞满垃圾导致停滞。
+error_handling:
+- 不在游戏界面或弹出结算/掉线: 先按 Esc 或处理异常界面后再启动刷图
+success_criteria: 完成刷图前安全检查并确认可执行目标
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

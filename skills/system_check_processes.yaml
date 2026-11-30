@@ -1,0 +1,27 @@
+name: system_check_processes
+description: 查看当前正在运行的应用程序和内存占用最高的后台进程
+category: system
+triggers:
+- 查进程
+- 什么程序在运行
+- 哪些进程
+- 后台程序
+- 卡顿原因
+- 任务管理器
+- 谁占内存
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  query: processes
+  confidence: 0.98
+guidance:
+- 只读取并分析高占用进程；严禁未经确认结束系统关键进程。
+error_handling:
+- 需要结束异常卡死程序: 先向用户报告进程名与占用，通过 ask_human 获批准后再操作
+success_criteria: 列出当前内存占用居前的进程与实例数
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

@@ -1,0 +1,45 @@
+name: office_word_edit_format
+description: 在 Word / WPS 文字中打开或新建文档，写入正文、应用快捷键排版（加粗/标题/全选）并保存
+category: office
+triggers:
+- word编辑
+- wps文字
+- 写word
+- 排版文档
+- 修改word
+- 编辑文档
+preconditions:
+- Word 或 WPS 文字已安装
+param_hints:
+  content: 待写入正文
+  filename: 保存文件名
+steps:
+- action: launch
+  app_name: word
+  confidence: 0.92
+- action: hotkey
+  keys: ctrl+n
+  confidence: 0.92
+- action: type_text
+  text: '{content}'
+  into: 编辑区
+  enter: false
+  confidence: 0.9
+- action: hotkey
+  keys: ctrl+s
+  confidence: 0.95
+- action: type_text
+  text: '{filename}'
+  into: 文件名
+  enter: true
+  confidence: 0.9
+guidance:
+- 如果只是生成标准 Word 交付件，优先用 office_tool(scope='create_report') 直接落盘 .docx，更快更稳。
+error_handling:
+- 弹出保护视图或启用编辑条: 先点击「启用编辑」再进行修改
+success_criteria: Word 文档成功编辑并保存
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

@@ -1,0 +1,45 @@
+name: im_qq_reply_message
+description: 唤醒 QQ 定位目标好友或群聊，核对会话身份后起草回复，并在发送前请人工确认
+category: messaging
+triggers:
+- 回qq
+- 回复qq
+- 发qq
+- 给qq发消息
+- qq回复
+- 群里回复
+preconditions:
+- QQ 已登录；发消息前强制人工确认
+param_hints:
+  target_chat: QQ好友或群名
+  message: 要回复的消息内容
+steps:
+- action: launch
+  app_name: qq
+  confidence: 0.95
+- action: click_element
+  target: '{target_chat}'
+  fallback: hotkey:ctrl+f
+  confidence: 0.88
+- action: extract_content
+  instruction: 核对当前窗口顶部会话名称确为「{target_chat}」并阅读最新上下文
+  confidence: 0.95
+- action: type_text
+  text: '{message}'
+  into: 输入框
+  enter: false
+  confidence: 0.9
+- action: ask_human
+  question: 已在 QQ「{target_chat}」输入回复「{message}」，确认发送吗？
+  confidence: 1.0
+guidance:
+- 发送前必须二次核对顶部聊天标题，严防发错群或发错人！
+- 先输入草稿不按 Enter，等用户确认后再发送。
+error_handling:
+- 会话标题不匹配: 立刻停止输入，重新搜索并点击正确联系人
+success_criteria: 核对聊天对象无误、输入回复并经人工确认后发送
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

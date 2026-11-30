@@ -1,0 +1,32 @@
+name: office_batch_organize_folder
+description: 扫描桌面或下载文件夹中的散落文件，按文档/表格/图片/压缩包生成分类归档方案，确认后再整理
+category: office
+triggers:
+- 整理桌面
+- 整理下载
+- 文件分类
+- 批量归档
+- 清理桌面
+- 归类文件
+preconditions:
+- 任何移动或删除前必须展示分类预览并获得用户确认
+param_hints:
+  directory: 待整理目录（如 桌面 / 下载）
+steps:
+- action: office_tool
+  scope: organize_preview
+  target: '{directory}'
+  confidence: 0.96
+- action: ask_human
+  question: 已生成「{directory}」的文件分类预览，是否按此方案继续归档整理？
+  confidence: 1.0
+guidance:
+- 先预览、后确认、再动手；严禁未经确认擅自删除桌面文件或覆盖已有同名文件。
+error_handling:
+- 目录不存在: 确认路径拼写后重试
+success_criteria: 清晰汇报目录内文件分布并在用户确认后安全整理
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

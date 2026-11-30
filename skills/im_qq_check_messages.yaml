@@ -1,0 +1,43 @@
+name: im_qq_check_messages
+description: 唤醒 QQ，精准查找目标群聊或好友，核对顶部标题并提取底部最新消息
+category: messaging
+triggers:
+- qq
+- QQ群
+- 看qq
+- qq消息
+- 群消息
+- 最新消息
+- 看看群
+preconditions:
+- QQ 已登录运行
+param_hints:
+  target_chat: QQ群名或好友昵称
+steps:
+- action: launch
+  app_name: qq
+  confidence: 0.95
+- action: click_element
+  target: '{target_chat}'
+  fallback: hotkey:ctrl+f
+  confidence: 0.88
+- action: scroll
+  direction: down
+  amount: 4
+  confidence: 0.9
+- action: extract_content
+  instruction: 核对顶部聊天标题为「{target_chat}」，提取中央聊天区最底部最新消息（不含右侧群公告）
+  confidence: 0.92
+guidance:
+- 先看 obs 里的「QQ左侧会话列表（精确读取）」，有相近群名直接 click_element 点开。
+- 禁止反复 ctrl+f 重复输入同一个群名；群名可能有同音字差异（如 繁华云/繁花云）。
+- 只读取中央聊天区最底部几条发言，不要把右侧群公告当成最新消息。
+error_handling:
+- 左侧列表未看到目标群: 按 ctrl+f 搜索群名关键字，再点击搜索下拉中的群聊条目
+- 顶部标题与目标不一致: 切回左侧会话列表点选匹配度最高的另一条
+success_criteria: 准确进入目标 QQ 会话并返回最新几条发言内容与发言人
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

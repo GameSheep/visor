@@ -1,0 +1,37 @@
+name: game_webgame_assist
+description: 针对浏览器网页游戏：识别主线任务栏、对话选项、确认按钮与按键提示，按攻略优先级推进
+category: game
+triggers:
+- 页游
+- 网页游戏
+- 自动做任务
+- 点主线
+- 九梦仙域
+- 原始传奇
+- 挂机任务
+preconditions:
+- 网页游戏已在 Chrome 打开
+param_hints:
+  game_title: 游戏标签页名称
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: click_element
+  target: '{game_title} 标签页'
+  confidence: 0.9
+- action: extract_content
+  instruction: 识别页游画面中的主线任务文字、对话选项、领奖按钮和明确按键提示
+  confidence: 0.92
+guidance:
+- 优先处理明确的任务提示（如「前往」「接受任务」「完成任务」「按空格继续」）。
+- 遇到「首充」「VIP」「立即购买」「元宝消耗」等付费诱导按钮直接跳过或关闭。
+- 持续高频刷任务可配合 F8 网页示教/自动任务引擎（按 F7 可现场教新按钮，F9 急停）。
+error_handling:
+- 画面为 Canvas 无法用 UIA 读 DOM: 依赖截图与 OCR 识别按钮文字，必要时 ask_human 使用 F7 示教按钮
+success_criteria: 准确识别网页游戏当前状态并安全推进任务
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

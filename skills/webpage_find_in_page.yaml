@@ -1,0 +1,37 @@
+name: webpage_find_in_page
+description: 在当前打开的网页中使用 Ctrl+F 页内查找关键词并提取所在段落
+category: web
+triggers:
+- ctrl+f
+- 页内查找
+- 当前网页查找
+- 页面里找
+- 查找段落
+- 页面搜索
+preconditions:
+- 目标网页已在前台打开
+param_hints:
+  query: 页内查找关键词
+steps:
+- action: hotkey
+  keys: ctrl+f
+  confidence: 0.95
+- action: type_text
+  text: '{query}'
+  into: 查找框
+  enter: true
+  confidence: 0.92
+- action: extract_content
+  instruction: 提取包含「{query}」的完整上下文段落
+  confidence: 0.92
+guidance:
+- 如果当前不在浏览器前台，先 launch('chrome') 再执行页内查找。
+- 若第一处命中不是目标位置，可按 Enter 跳到下一处高亮匹配。
+error_handling:
+- 查找无结果: 尝试拆短关键词或用英文/中文同义词重查，再滚动页面检查
+success_criteria: 定位到关键词高亮位置并准确摘出上下文段落
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

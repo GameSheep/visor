@@ -233,6 +233,11 @@ class SceneGateConfig(BaseModel):
         description="正向锚点模板通配（相对模板目录）。命中任一张即放行。",
     )
     threshold: float = Field(0.6, ge=0.4, le=0.99)
+    template_scale: Literal["frame", "fixed"] = Field(
+        "frame",
+        description="正向模板怎么缩放。frame=按 帧宽/模板基准宽 等比缩放（HUD 跟着"
+                    "窗口一起放大）；fixed=按原尺寸（HUD 是固定像素，换大窗口也不变大）。"
+                    "判成 unmatched 时日志会报两个分数：原尺寸那个明显更高就改成 fixed。")
     roi: Optional[list[int]] = Field(
         None, description="匹配区域 [x,y,w,h]（原分辨率）；None=底部 35% 全宽"
     )
@@ -567,6 +572,9 @@ class ArbiterConfig(BaseModel):
     """
 
     mode: Literal["off", "shadow", "enforce"] = "shadow"
+
+    webgame_mode: Optional[Literal["off", "shadow", "enforce"]] = Field(
+        None, description="F8 网页多选项决策模式，留空沿用 mode")
 
     # 快选择器：从固定选项里挑一个，小模型够用、要快
     laya: ArbiterSelectorConfig = Field(default_factory=lambda: ArbiterSelectorConfig(
@@ -1194,10 +1202,9 @@ class NotifyConfig(BaseModel):
 class ServerConfig(BaseModel):
     """服务端（局域网小主机）配置。"""
 
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = 8765
-    # 本地程序默认**不需要 token**（局域网自用，多一道门槛只是给自己添堵）。
-    # 要暴露到不可信网络时再打开：require_token=true（token 见 AUTOGAME_TOKEN / .token）
+    # 非回环监听强制使用凭据；该开关让回环监听也要求鉴权。
     require_token: bool = False
     # token：优先环境变量 AUTOGAME_TOKEN；其次 config；最后自动生成持久化 .token
     token: Optional[str] = None
@@ -1287,6 +1294,32 @@ class AgentConfig(BaseModel):
         description="游戏者按键时帧年龄上限（毫秒）；0=不检查。与 decision.press_max_frame_age_ms 同一个闸")
 
 
+class InstinctConfig(BaseModel):
+    """Tier-0 脊髓本能反射层配置（<2ms，零 LLM，高优先级安全与稳态守护）。"""
+
+    enabled: bool = Field(True, description="启用 Tier-0 本能反射层（用户接管/防锁屏/误触拦截/游戏急救）")
+    anti_lock_enabled: bool = Field(True, description="检测到云电脑锁屏倒计时时自动轻晃鼠标防锁屏")
+    auto_dismiss_help: bool = Field(True, description="自动关闭误触发的 Windows F1 帮助弹窗")
+    console_click_shield: bool = Field(True, description="拦截对 PowerShell/CMD 的误点，防止 QuickEdit 冻结输出")
+    game_hp_threshold: float = Field(0.28, ge=0.05, le=0.80, description="游戏血量低于该比例时脊髓层抢占急救回血")
+    game_stuck_seconds: float = Field(1.5, ge=0.3, le=20.0, description="游戏画面/车速停滞超过该秒数时本能脱困复位")
+
+
+class NeuralAgentConfig(BaseModel):
+    """三层神经架构（脊髓本能 + 小脑快环 + 大脑慢环）与人工教授知识库配置。"""
+
+    knowledge_dir: str = Field("logs/real_videos", description="人工教授经验、技能库与自进化档案统一目录")
+    always_summarize: bool = Field(True, description="每次任务/每局游戏后都自动生成任务总结与最优方案")
+    human_teaching_recall: bool = Field(True, description="执行任务前自动召回人工经验补录与机器人玩法说明")
+    strict_eval_gate: bool = Field(True, description="结束前执行客观验收与视觉终审双门禁，杜绝假完成")
+    max_eval_retries: int = Field(2, ge=0, le=5, description="验收未通过时自动重试修正的最大次数")
+    use_som: bool = Field(True, description="向视觉大模型发送带编号框（Set-of-Marks）的标注截图")
+    auto_program_direct: bool = Field(True, description="小脑层对确定性简单任务走 0ms 程序直达，免调云端")
+    strategy_evolution_enabled: bool = Field(True, description="启用多轮游戏/任务策略自进化（冠军/挑战者校验）")
+    strategy_auto_distill: bool = Field(True, description="多轮通关摸清最优方案后，自动用 CPU 蒸馏为快环本地策略")
+    instinct: InstinctConfig = Field(default_factory=InstinctConfig)
+
+
 class AppConfig(BaseModel):
     capture: CaptureConfig = Field(default_factory=CaptureConfig)
     vision: VisionConfig = Field(default_factory=VisionConfig)
@@ -1304,6 +1337,7 @@ class AppConfig(BaseModel):
     notify: "NotifyConfig" = Field(default_factory=lambda: NotifyConfig())
     learner: LearnerConfig = Field(default_factory=LearnerConfig)
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
+    neural: NeuralAgentConfig = Field(default_factory=NeuralAgentConfig)
 
 
 class SimConfig(BaseModel):
@@ -1338,6 +1372,8 @@ VisionConfig.model_rebuild()
 WatchdogConfig.model_rebuild()
 NotifyConfig.model_rebuild()
 AssistantConfig.model_rebuild()
+InstinctConfig.model_rebuild()
+NeuralAgentConfig.model_rebuild()
 AppConfig.model_rebuild()
 
 

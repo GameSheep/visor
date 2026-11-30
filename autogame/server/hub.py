@@ -50,6 +50,9 @@ class Hub:
         #: 而 SceneState 里没有"蓝条多少"这类字段 —— 那是每款游戏都不一样的知识。
         #: 存引用不存拷贝：帧本身已经存在，复制一次就是每帧 3~6MB 的垃圾。
         self._last_bgr: Any = None
+        self._received_since = 0.0
+        self._last_received = 0.0
+        self._last_accepted = 0.0
         self._latest_ts: float = 0.0
         self._frame_seq: int = 0
         self._processed_seq: int = 0
@@ -310,8 +313,9 @@ class Hub:
         被覆盖，不排队、不积压、不占内存。
         """
         with self._lock:
-            self._latest_jpeg = jpeg
-            self._latest_ts = time.time()
+            self._last_received = time.time()
+            if not self._received_since:
+                self._received_since = self._last_received
 
         if self._loop is None:
             # 没有决策循环（标定接口 / 离线工具 / 单测直接喂一帧）：就地处理。
@@ -326,6 +330,7 @@ class Hub:
             return {"seq": self._frame_seq, "dropped": "stale", "age_ms": round(age)}
 
         with self._lock:
+            self._last_accepted = time.time()
             self._pending = (jpeg, int(ts_ms))
             self._frame_seq += 1
             seq = self._frame_seq
@@ -343,6 +348,8 @@ class Hub:
         scene.age_ms = round(frame_age_ms(ts_ms), 1)
         self._last_bgr = frame
         with self._lock:
+            self._latest_jpeg = jpeg
+            self._latest_ts = time.time()
             self._latest_scene = scene
             self._processed_seq += 1
         self._history.append(
@@ -367,12 +374,12 @@ class Hub:
         作用是让"卡住"这件事在仪表盘/审计日志里立刻可见，而不是静默假运行。
         """
         auto = self.cfg.decision.autonomy
-        if not auto.enabled or self._latest_ts == 0:
+        if not auto.enabled or not (self._latest_ts or self._received_since):
             return
         if self.fsm.state in (State.PAUSED, State.PANIC):
             self._stall_emitted = False
             return
-        gap = time.time() - self._latest_ts
+        gap = time.time() - (self._latest_ts or self._received_since)
         if gap >= auto.frame_stall_s and not self._stall_emitted:
             self._stall_emitted = True
             self._stall_gap = gap
@@ -439,7 +446,11 @@ class Hub:
                 self._vision_lost_since = now
             lost_for = now - self._vision_lost_since
             if lost_for >= wd.no_game_stop_s:
-                reason = f"连续 {lost_for:.0f}s 看不到游戏画面（相机没对准/窗口被挡）"
+                gate = scene.gate_reason if scene is not None else ""
+                if gate in ("unmatched", "no_template"):
+                    reason = f"已持续收到画面，连续 {lost_for:.0f}s 未匹配游戏模板，请核对游戏适配包和当前界面"
+                else:
+                    reason = f"已持续收到画面，连续 {lost_for:.0f}s 未识别到游戏操作界面（{gate or '未识别'}）"
         else:
             if self._vision_lost_since > 0 and in_game:
                 log.info("画面恢复，取消自动停止计时")
@@ -468,8 +479,8 @@ class Hub:
             except Exception:  # noqa: BLE001
                 log.exception("自动停止失败")
             self.notifier.alert(
-                "已自动停止：看不到游戏画面",
-                f"{reason}\n状态已切到 PAUSED，请检查相机位置/游戏窗口后手动重新开始。",
+                "视觉看门狗已自动停止操作",
+                f"{reason}\n状态已切到 PAUSED，处理后可手动重新开始。",
                 level="error",
             )
         else:
@@ -554,10 +565,6 @@ class Hub:
                 self._pending = None      # 取走最新那格；后面到的新帧会覆盖它
             if pending is None:
                 continue
-            if not self._may_decide():
-                # 暂停模式：连决策都不做。动作闸门管的是"发不发的出去"，
-                # 这里管的是"要不要想" —— 想出来的东西没人看，只是白烧 CPU。
-                continue
             loop = asyncio.get_running_loop()
             t0 = time.perf_counter()
             # 解码 + 检测在这里做（线程池）：WS 读线程只管收，不会因为检测慢而积压。
@@ -566,6 +573,8 @@ class Hub:
             try:
                 scene = await loop.run_in_executor(None, self.process_pending, jpeg, ts)
                 if scene is None:
+                    continue
+                if not self._may_decide():
                     continue
                 self._note_scene(scene)
             except Exception:
@@ -809,6 +818,8 @@ class Hub:
             "scenes_before_input": self._scenes_before_input,
             "scenes_expired": self._scenes_expired,
             "latest_ts": self._latest_ts,
+            "last_received": self._last_received,
+            "last_accepted": self._last_accepted,
             "frame_gap_s": (round(time.time() - self._latest_ts, 1)
                             if self._latest_ts else None),
             "frame_stalled": self._stall_emitted,

@@ -107,22 +107,36 @@ def test_unknown_action_is_rejected():
     assert "不在系统能力清单" in why
 
 
-@pytest.mark.parametrize("choice,confidence,expected", [
-    ("attack_nearest", 0.9, "attack_nearest"),
-    ("attack_nearest", 0.1, None),
-    ("others", 0.9, None),
-    ("navigate", 1, None),
-    ("attack_nearest", None, None),
+@pytest.mark.parametrize("kind,prob,expected", [
+    ("attack", 0.90, "attack_nearest"),
+    ("attack", 0.40, None),
+    ("others", 0.90, None),
+    ("outside", 0.90, None),
+    ("raw_id", 0.90, "attack_nearest"),  # 容忍服务回传内部 ID
 ])
-def test_chinese_decision_choices(tmp_path, monkeypatch, choice, confidence, expected):
+def test_chinese_decision_choices(tmp_path, monkeypatch, kind, prob, expected):
+    """本机分类服务：候选是**文案**，回传的也是文案，必须映射回动作 ID。"""
     import httpx
+
+    def pick(candidates):
+        if kind == "others":
+            return next(c for c in candidates if c.startswith("请求进一步规划"))
+        if kind == "outside":
+            return "清单里没有这一步"
+        if kind == "raw_id":
+            return "attack_nearest"
+        return next(c for c in candidates if c.startswith("攻击最近怪物"))
 
     def respond(client, url, *, json):
         assert url == "http://local.test/v1/decide"
-        options = json["questions"]["action"]["criteria"]
-        assert "attack_nearest" in options and "others" in options and "navigate" not in options
-        assert "优先攻击" in json["state"]
-        answer = {"type": "choice", "choice": choice, "confidence": confidence}
+        assert set(json) == {"scenario", "question", "candidates"}, "只发新契约的三个字段"
+        candidates = json["candidates"]
+        assert candidates and all(isinstance(c, str) for c in candidates)
+        assert "attack_nearest" not in "".join(candidates), "候选里不该出现内部 ID"
+        assert "优先攻击" in json["scenario"]
+        choice = pick(candidates)
+        answer = {"type": "choice", "choice": choice,
+                  "probabilities": {choice: prob}, "confidence": 0.10}
         return httpx.Response(200, request=httpx.Request("POST", url),
                               json={"model": "local", "answers": {"action": answer}})
 
@@ -133,6 +147,44 @@ def test_chinese_decision_choices(tmp_path, monkeypatch, choice, confidence, exp
     ctx = arb._context("", probe, clock(), "idle", 8, "优先攻击")
     call = arb._ask_laya(ctx, probe, clock())
     assert (call.action_id if call else None) == expected
+
+
+def test_chinese_decision_margin_is_not_a_probability():
+    """服务的 confidence 是归一化边际，阈值按概率标定 —— 必须换算。"""
+    from autogame.decision.llm_client import _choice_confidence
+
+    # 没有 probabilities 时保守取两者较小值：宁可低估、多升级一次规划
+    p, margin = _choice_confidence({"confidence": 0.30}, "x", 3)
+    assert p == pytest.approx(0.30)
+    assert margin == pytest.approx(0.30)
+    # 有 probabilities 时以概率为准，边际只用于排查
+    p, margin = _choice_confidence({"confidence": 0.90, "probabilities": {"x": 0.55}}, "x", 2)
+    assert p == pytest.approx(0.55)
+    assert margin == pytest.approx(0.10)
+    # 单个候选没有"随机基线"，边际就是概率
+    assert _choice_confidence({"confidence": 0.80}, "x", 1) == (pytest.approx(0.80), 0.80)
+    with pytest.raises(ValueError):
+        _choice_confidence({"confidence": "高"}, "x", 3)
+
+
+
+def test_chinese_decision_wrong_model_is_rejected(monkeypatch):
+    """配置的模型和服务实际加载的不是同一个 —— 宁可报错，不要拿别人的分数做决定。"""
+    import httpx
+
+    from autogame.decision.llm_client import select_action
+
+    def respond(client, url, *, json):
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "model": "别的模型",
+            "answers": {"action": {"type": "choice", "choice": "甲", "confidence": 0.9}},
+        })
+
+    monkeypatch.setattr(httpx.Client, "post", respond)
+    cfg = type("Cfg", (), {"provider": "chinese_decision", "base_url": "http://local.test",
+                           "model": "local", "timeout_s": 2.0})()
+    with pytest.raises(ValueError, match="模型名"):
+        select_action(cfg, "现在的情况", {"a": "甲", "b": "乙"})
 
 
 def test_coordinate_param_is_rejected():

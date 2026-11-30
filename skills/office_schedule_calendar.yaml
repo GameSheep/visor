@@ -1,0 +1,39 @@
+name: office_schedule_calendar
+description: 在日历或邮箱客户端中查看今日/本周会议日程，或起草会议邀请（发出前必须确认）
+category: office
+triggers:
+- 日程
+- 日历
+- 会议安排
+- 约会议
+- 排期
+- 今天有什么会
+- 发会议邀请
+preconditions:
+- 邮箱/日历或飞书/钉钉日历已登录
+param_hints:
+  calendar_app: outlook / feishu / dingtalk / chrome
+  detail: 要查询的日期或要安排的会议主题
+steps:
+- action: system_info
+  query: time
+  confidence: 0.98
+- action: launch
+  app_name: '{calendar_app}'
+  confidence: 0.92
+- action: click_element
+  target: 日历
+  confidence: 0.88
+- action: extract_content
+  instruction: 读取当前日历中关于「{detail}」的会议时间、主题与参会人
+  confidence: 0.92
+guidance:
+- 先用 system_info(query='time') 校准今天日期和星期，再看日历避免看错周次；发会议邀请前必须 ask_human 确认参会人与时间。
+error_handling:
+- 未找到日历入口: 查看左侧导航栏图标或使用应用内置快捷键切换日历视图
+success_criteria: 准确汇报日程安排或在确认后完成会议日程创建
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

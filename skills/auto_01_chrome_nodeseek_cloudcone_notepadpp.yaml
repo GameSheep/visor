@@ -1,0 +1,159 @@
+name: auto_01_chrome_nodeseek_cloudcone_notepadpp
+description: 01_chrome_nodeseek_cloudcone_notepadpp
+category: general
+triggers:
+- 01_chrome_nodeseek_cloudcone_notepadpp
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.9
+  keys: ctrl+t
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.68
+  text: https://www.nodeseek.com
+  into: 地址栏
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.68
+  text: CloudCone
+  into: Enter your search te
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: notepad++
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.838
+  text: CloudCone
+  into: Enter your search te
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取NodeSeek搜索结果页前10条帖子的标题（按从上到下顺序，忽略广告和侧边栏）
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.702
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: notepad++
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.85
+  target: 编辑区
+  fallback: hotkey:ctrl+end
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.9
+  text: '
+
+
+    === NodeSeek 搜索 CloudCone 前10条标题 ===
+
+    1. [出]CloudCone,Los Angeles, CA-DC4:1C1GB20G3T低价70出。
+
+    2. 明盘300慢出含cloudcone 14.99刀账号
+
+    3. Cloudcone的送中问题已经不重要了
+
+    4. 【收】CloudCone CC 2C 2G SC2 各种活动机
+
+    5. cloudcone家的机器移动线路终理不是丢包失联的状态了，但延迟还是400多，，，
+
+    6. 已出 出cloudcone 年付8.5刀
+
+    7. CloudCone 黑五特价 SSD VPS 17.77刀每年
+
+    8. 【已出】CC cloudcone 经典 洛杉矶 DC4 2U2G 100G 溢价50RMB+剩余价值
+
+    9. cloudcone什么时候闪购
+
+    10. 出cloudcone小鸡 - 已出
+
+    '
+  into: 编辑区
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #01_chrome_nodeseek_cloudcone_notepadpp (12步->11步)'
+uses: 0
+status: draft
+failures: []

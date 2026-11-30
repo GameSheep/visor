@@ -1,0 +1,40 @@
+name: game_arpg_loot_and_farm
+description: 俯视角 ARPG（火炬之光/暗黑/流放之路）刷图与安全拾取：检查场景门、走位近身、确认掉落提示再拾取
+category: game
+triggers:
+- 刷图拾取
+- 捡光柱
+- 捡装备
+- 暗黑
+- 流放之路
+- 火炬
+- arpg
+- 刷异界
+preconditions:
+- 已配置好游戏键位方案（如 tli_pc / arpg_diablo），绝不盲按拾取键
+param_hints:
+  game_name: ARPG 游戏名
+  target_loot: 目标掉落稀有度或名称
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: presets
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: extract_content
+  instruction: 识别地面掉落标签「{target_loot}」、怪物与交互提示，核对是否处于战斗界面
+  confidence: 0.92
+guidance:
+- 严格遵守铁律：未走到目标近处且未确认 A框/地面标签时禁止按拾取键；持续高频刷图推荐启动 F8 视觉闭环引擎。
+error_handling:
+- 有掉落但捡不起来: 检查背包是否已满，满包则执行 game_inventory_and_gear
+success_criteria: 安全识别并拾取目标稀有度掉落且零盲按违规
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

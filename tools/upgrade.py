@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("arg", nargs="?", default="", help="install 的包路径 / 快照名")
     ap.add_argument("--install-root", default="")
     ap.add_argument("--data-root", default="")
+    ap.add_argument("--sha256", help="受信发布渠道给出的包摘要")
     ap.add_argument("--force", action="store_true", help="允许降级/覆盖已装版本")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--with-deps", action="store_true", help="解包后先在新 venv 里装依赖")
@@ -115,8 +116,10 @@ def main(argv: list[str] | None = None) -> int:
         if not a.arg:
             print("要装哪个包？  python tools/upgrade.py install dist/autogame-0.2.1.tar.gz")
             return 2
+        if not a.sha256:
+            ap.error("install 需要 --sha256 <受信发布摘要>")
         print(f"装 {a.arg}" + ("（演练）" if a.dry_run else ""))
-        res = up.install(a.arg, install_root=iroot, data_root=droot, force=a.force,
+        res = up.install(a.arg, expected_sha256=a.sha256, install_root=iroot, data_root=droot, force=a.force,
                          dry_run=a.dry_run, with_deps=a.with_deps,
                          profile=a.profile, keep=a.keep)
         _print_steps(res.get("steps") or [])
@@ -150,6 +153,9 @@ def main(argv: list[str] | None = None) -> int:
     # snapshots
     if a.arg:
         res = up.restore_snapshot(droot or up.paths.data_root(), a.arg)
+        if not res["ok"]:
+            print(res["error"])
+            return 1
         print(f"已还原 {res['restored']} 个文件；还原前的状态快照在 {res['pre_snapshot']}")
         return 0
     snaps = up.list_snapshots(droot or up.paths.data_root())

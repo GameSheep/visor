@@ -1,0 +1,45 @@
+name: office_export_table_xlsx
+description: 将网页、文档或聊天中整理出的多条结构化数据整理成表格，写入 Excel/CSV 并核验保存
+category: office
+triggers:
+- 导出excel
+- 生成表格
+- 做成表格
+- 导出csv
+- 整理成excel
+- 汇总表
+preconditions:
+- 已收集需要制表的结构化字段与记录
+param_hints:
+  filename: 目标表格文件名
+  columns: 列名描述
+steps:
+- action: launch
+  app_name: excel
+  confidence: 0.92
+- action: hotkey
+  keys: ctrl+n
+  confidence: 0.92
+- action: type_text
+  text: '{columns}'
+  into: A1
+  enter: true
+  confidence: 0.9
+- action: hotkey
+  keys: ctrl+s
+  confidence: 0.95
+- action: type_text
+  text: '{filename}'
+  into: 文件名
+  enter: true
+  confidence: 0.9
+guidance:
+- 表头与每一行字段严格对齐；含金额/数量列时补充 SUM 汇总行，保存后用 office_tool(scope='analyze_table') 复核。
+error_handling:
+- 未安装桌面 Excel: 可直接用 office_tool 生成标准 .xlsx / .csv 文件交由 WPS 或表格软件打开
+success_criteria: 表格文件保存完整、列对齐且无中文乱码
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

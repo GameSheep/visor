@@ -1,0 +1,57 @@
+name: browser_find_info
+description: 在 Chrome 中打开指定网站并提取指定内容
+category: web
+triggers:
+- 找
+- 查
+- 搜索
+- 打开网站
+- 提取内容
+- chrome
+- 网页
+preconditions:
+- Chrome 未打开时可用 launch 启动
+param_hints:
+  url: 目标网站完整网址
+  keyword: 页内查找关键词
+  topic: 提取主题
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: '{url}'
+  into: 地址栏
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 15
+  confidence: 0.9
+- action: hotkey
+  keys: ctrl+f
+  confidence: 0.95
+- action: type_text
+  text: '{keyword}'
+  into: 查找框
+  enter: true
+  confidence: 0.9
+- action: extract_content
+  instruction: 提取关于{topic}的内容，输出纯文本
+  confidence: 0.9
+guidance:
+- 切到 Chrome 后先检查当前标签是否已在目标站，避免重复开新标签。
+- 地址栏只输入网址，不要把搜索词直接丢进地址栏。
+error_handling:
+- 页面打不开: 等待5秒后重试一次，仍失败则 ask_human
+- 找不到关键词: 滚动页面后重试一次，仍失败则 extract_content 全文分析
+- 出现验证码/登录墙: 立即 ask_human
+success_criteria: 返回了用户要求的结构化内容
+created: '2026-11-27'
+source: '人工调教任务 #001'
+uses: 0
+status: active
+failures: []

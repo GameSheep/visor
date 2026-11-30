@@ -1,0 +1,61 @@
+name: web_tab_search_to_editor
+description: 定位已有浏览器标签页（如论坛/社区），站内搜索关键词并把前若干条标题写入编辑器
+category: web
+triggers:
+- 标签页
+- tab
+- 站内搜索
+- nodeseek
+- 帖子
+- 放到notepad
+- 复制到记事本
+- 提取标题
+preconditions:
+- Chrome 已打开目标网站或可打开网址；编辑器已安装
+param_hints:
+  site: 站点名或标签关键字
+  query: 站内搜索关键词
+  editor: 目标编辑器如 notepad++
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: click_element
+  target: '{site} 标签页'
+  confidence: 0.9
+- action: click_element
+  target: 站内搜索框
+  fallback: hotkey:ctrl+/
+  confidence: 0.88
+- action: type_text
+  text: '{query}'
+  into: 站内搜索框
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 12
+  confidence: 0.9
+- action: extract_content
+  instruction: 按页面顺序提取「{query}」的搜索结果标题列表
+  confidence: 0.92
+- action: launch
+  app_name: '{editor}'
+  confidence: 0.95
+- action: type_text
+  text: '{query} 搜索结果汇总'
+  into: 编辑区
+  enter: false
+  confidence: 0.9
+guidance:
+- 切换标签页优先用 click_element('<站点名> 标签页')；不要在控制台前台发 ctrl+数字。
+- 写入 Notepad++ 后必须确认窗口标题出现修改标记或 extract_content 核验内容已落盘。
+error_handling:
+- 未找到目标标签页: 按 ctrl+t 开新标签并输入完整网站域名访问
+- 粘贴未进入编辑器: 重新 launch 编辑器并点击中央编辑区后再输入
+success_criteria: 目标条目标题已完整写入指定编辑器并核验可见
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

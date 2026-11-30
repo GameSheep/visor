@@ -1,0 +1,38 @@
+name: office_read_excel_analyze
+description: 直接解析 Excel (.xlsx) 或 CSV 表格，自动核算合计、均值、极值并支持按关键词筛选汇总
+category: office
+triggers:
+- 分析表格
+- 统计表格
+- excel分析
+- csv
+- 报表分析
+- 销售表
+- 财务表
+- 算总数
+- 均值
+preconditions:
+- 目标 .xlsx 或 .csv 文件存在
+param_hints:
+  file_path: 表格路径或文件名
+  keyword: 可选筛选关键词
+steps:
+- action: office_tool
+  scope: analyze_table
+  target: '{file_path}'
+  query: '{keyword}'
+  confidence: 0.96
+- action: done
+  result: 已完成表格「{file_path}」的数据统计与分析
+  confidence: 0.95
+guidance:
+- 涉及求和、均值、最大/最小值一律用 office_tool(scope='analyze_table') 确定性计算，严禁凭肉眼心算。
+- 如需进一步把汇总结果写回 Excel 单元格，再结合 excel_edit_formula 完成落盘。
+error_handling:
+- 找不到文件: 先用 office_tool(scope='find_files') 搜 .xlsx / .csv 文件名
+success_criteria: 给出准确的行列概览、各数值列统计指标及核心结论
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

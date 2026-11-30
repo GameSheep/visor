@@ -1,0 +1,46 @@
+name: game_combat_skill_rotation
+description: 战斗中通过 HUD 监测血蓝状态，按游戏连招顺序释放技能、适时闪避与喝药，并在清怪后拾取战利品
+category: game
+triggers:
+- 打怪
+- 清怪
+- 放技能
+- 连招
+- 战斗循环
+- 自动战斗
+- 开打
+- 输出循环
+preconditions:
+- 角色处于可战斗场景，键位已按对应游戏预设核对
+param_hints:
+  game_name: 游戏窗口名
+  combo: 技能连招序列（如 q,w,e,r 或 1,2,3）
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: key_sequence
+  keys: '{combo}'
+  confidence: 0.9
+- action: wait_until
+  condition: '1'
+  timeout: 2
+  confidence: 0.9
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+guidance:
+- 出手前先用 game_hud(scope='hud') 确认不在黑屏加载或剧情过场，同时估算红条血量；血量偏低优先按喝药/闪避键。
+- 长距离拉怪或走位用 key_hold('w', timeout=0.8)，放多技能用 key_sequence，拾取严格遵守确认铁律不盲按。
+error_handling:
+- 血量骤降或濒死: 立刻按闪避/回血键并拉开距离；阵亡则按 game_death_recovery_and_stuck 处理
+- 技能全在冷却或没蓝: 改用普攻或走位拉扯等待冷却
+success_criteria: 稳定释放连招清怪并维持角色存活
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

@@ -1,0 +1,39 @@
+name: system_open_settings
+description: 打开 Windows 系统设置中的指定分类页面（如网络、显示、蓝牙、声音、存储）并查看当前配置
+category: system
+triggers:
+- 系统设置
+- windows设置
+- ms-settings
+- 打开设置
+- 蓝牙设置
+- 显示设置
+- 声音设置
+preconditions:
+- 只查看不擅自修改敏感系统开关
+param_hints:
+  settings_uri: '如 ms-settings:network-wifi / ms-settings:display / ms-settings:'
+  section: 目标设置项
+steps:
+- action: launch
+  app_name: '{settings_uri}'
+  confidence: 0.95
+- action: wait_until
+  condition: 画面稳定
+  timeout: 6
+  confidence: 0.9
+- action: extract_content
+  instruction: 读取系统设置「{section}」页面的当前状态信息
+  confidence: 0.92
+guidance:
+- 优先用 ms-settings:URI 直达子页面（network-wifi / bluetooth / display / sound / storagesense
+  / windowsupdate）。
+- 修改系统关键配置前必须 ask_human 确认。
+error_handling:
+- 子页面 URI 未命中: '打开 ms-settings: 主页后在左侧导航点击目标分类'
+success_criteria: 打开对应设置页面并读取用户所需信息
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

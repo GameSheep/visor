@@ -121,6 +121,10 @@ class Detector:
         self._diag_gate_neg_best: float = 0.0
         self._diag_gate_neg_name: str = ""
         self._diag_gate_pos_name: str = ""
+        self._diag_gate_near: str = ""   # 分数最高的正向模板（不管有没有过阈值）
+        self._diag_gate_alt: float = 0.0   # 换成"模板按原尺寸匹配"时的最高分
+        self._diag_gate_alt_name: str = ""
+        self._gate_alt_done: int = 0       # 对照算过没有（按帧宽记，换分辨率重算）
         self._diag_gate_reason: str = ""
         self._diag_monster_hpbar: int = 0
         # 黑框校验前的条数（诊断用：raw - hpbar_bars = 被"没有 UI 黑框"挡掉的数量）
@@ -397,6 +401,9 @@ class Detector:
             "gate_neg_best": self._diag_gate_neg_best,
             "gate_neg_name": self._diag_gate_neg_name,
             "gate_pos_name": self._diag_gate_pos_name,
+            "gate_near": self._diag_gate_near,
+            "gate_alt": self._diag_gate_alt,
+            "gate_alt_name": self._diag_gate_alt_name,
             "gate_neg_threshold": float(self.cfg.scene_gate.negative_threshold),
             "scale": round(float(scale), 3),
             "detect_w": int(w0),
@@ -419,6 +426,10 @@ class Detector:
             monsters=monsters,
             in_game=in_game,
             gate_reason=self._diag_gate_reason,
+            gate_best=float(self._diag_gate_best),
+            gate_threshold=float(self.cfg.scene_gate.threshold),
+            gate_near=self._diag_gate_near,
+            gate_alt=float(self._diag_gate_alt),
             loading=loading,
             frame_delta=round(frame_delta, 3),
             ocr_used=False,
@@ -512,6 +523,10 @@ class Detector:
         性能：ROI 与模板统一降半分辨率匹配（结构锚点精度足够，速度 ×4）。
         """
         g = self.cfg.scene_gate
+        # 每帧先清零：不清的话，反例命中/门禁关闭时诊断里会残留**上一帧**的
+        # 分数，"没认出来 best=0.93"这种自相矛盾的读数就是这么来的。
+        self._diag_gate_best = 0.0
+        self._diag_gate_near = ""
         if not g.enabled:
             self._diag_gate_reason = "disabled"
             return True
@@ -547,26 +562,58 @@ class Detector:
                          interpolation=cv2.INTER_AREA)
         roi_gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)  # 结构锚点用灰度（1/3 计算）
         # 模板按各自裁制时的基准帧宽缩放：实际帧宽 / 模板基准宽，再乘 work 缩放与降采样
+        best_v, best_name = -1.0, ""
+        # 顺带做一次"模板按原尺寸"的对照。模板裁自 1280 宽的窗口，而很多游戏的
+        # HUD 是固定像素尺寸、不随窗口等比放大的 —— 这时按帧宽缩放反而把模板
+        # 拉糊了，分数低到"完全不像"。两种缩放各算一次，才知道该补模板还是改缩放。
+        want_alt = self._gate_alt_done != int(w0)
+        alt_v, alt_name = -1.0, ""
+        fixed = str(getattr(g, "template_scale", "frame")) == "fixed"
         for tpl_name, tpl, base_w in templates:
-            norm = (w0 / float(base_w)) * scale * 0.5
-            th, tw = tpl.shape[:2]
-            tw_s, th_s = max(2, int(round(tw * norm))), max(2, int(round(th * norm)))
-            if th_s >= roi.shape[0] or tw_s >= roi.shape[1]:
-                continue
-            tpl_s = cv2.resize(tpl, (tw_s, th_s), interpolation=cv2.INTER_AREA)
-            tpl_gray = cv2.cvtColor(tpl_s, cv2.COLOR_BGR2GRAY)
-            res = cv2.matchTemplate(roi_gray, tpl_gray, cv2.TM_CCOEFF_NORMED)
-            _, max_v, _, _ = cv2.minMaxLoc(res)
-            self._diag_gate_best = round(float(max_v), 3)
+            # 主匹配：frame = 模板跟着帧宽等比放大；fixed = 模板按原尺寸
+            norm = (scale * 0.5) if fixed else ((w0 / float(base_w)) * scale * 0.5)
+            max_v = self._match_one(roi_gray, tpl, norm)
+            # 记**最高**分，不是最后一张的分：否则诊断里那个数字取决于模板
+            # 的遍历顺序，"0.42 差得远"和"0.79 差一点"会看起来一模一样。
+            if max_v > best_v:
+                best_v, best_name = max_v, tpl_name
             if max_v >= g.threshold:
-                self._diag_gate_reason = "skillbar"
+                self._diag_gate_best = round(float(max_v), 3)
+                self._diag_gate_near = tpl_name
                 self._diag_gate_pos_name = tpl_name
+                self._diag_gate_reason = "skillbar"
                 return True
+            if want_alt:
+                # 对照算"另一种缩放"：当前用 frame 就试 fixed，反之亦然
+                alt_norm = ((w0 / float(base_w)) * scale * 0.5) if fixed else (scale * 0.5)
+                v = self._match_one(roi_gray, tpl, alt_norm)
+                if v > alt_v:
+                    alt_v, alt_name = v, tpl_name
+        if want_alt:
+            self._gate_alt_done = int(w0)
+            self._diag_gate_alt = round(alt_v, 3) if alt_v >= 0 else 0.0
+            self._diag_gate_alt_name = alt_name
+        self._diag_gate_best = round(best_v, 3) if best_v >= 0 else 0.0
+        self._diag_gate_near = best_name
+        self._diag_gate_pos_name = ""
         # 一个锚点都没命中：未标定的游戏/未知界面 —— 默认拦下（宁可不动手）
         self._diag_gate_reason = "unmatched"
         if not g.fail_closed:
             return True
         return False
+
+    @staticmethod
+    def _match_one(roi_gray: np.ndarray, tpl: np.ndarray, norm: float) -> float:
+        """把模板按 `norm` 缩放后在 ROI 里匹配，返回最高分（放不下时 -1）。"""
+        th, tw = tpl.shape[:2]
+        tw_s, th_s = max(2, int(round(tw * norm))), max(2, int(round(th * norm)))
+        if th_s >= roi_gray.shape[0] or tw_s >= roi_gray.shape[1]:
+            return -1.0
+        tpl_s = cv2.resize(tpl, (tw_s, th_s), interpolation=cv2.INTER_AREA)
+        if tpl_s.ndim == 3:
+            tpl_s = cv2.cvtColor(tpl_s, cv2.COLOR_BGR2GRAY)
+        res = cv2.matchTemplate(roi_gray, tpl_s, cv2.TM_CCOEFF_NORMED)
+        return float(cv2.minMaxLoc(res)[1])
 
     def _load_negative_templates(self, templates_dir: Path | None) -> None:
         """加载反例模板（整屏 UI 的静态裁块）。

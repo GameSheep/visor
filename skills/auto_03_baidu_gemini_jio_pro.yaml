@@ -1,0 +1,79 @@
+name: auto_03_baidu_gemini_jio_pro
+description: 03_baidu_gemini_jio_pro
+category: general
+triggers:
+- 03_baidu_gemini_jio_pro
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.98
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.82
+  text: https://www.baidu.com
+  into: 地址栏
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.832
+  text: gemini怎么取消jio重新订阅正价pro
+  into: 搜索框
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.896
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取与「提取搜索结果页全部有效内容，忽略右侧热搜榜、大家还在搜与广告推广项；若摘要不完整」相关的关键信息
+  field: password
+  language: python
+  params: {}
+- action: scroll
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.82
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取与「去百度帮我搜一下gemini怎么取消jio重新订阅正价pro，并返回全部内容」相关的关键信息
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #03_baidu_gemini_jio_pro (6步->6步)'
+uses: 0
+status: draft
+failures: []

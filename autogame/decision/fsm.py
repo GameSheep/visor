@@ -188,6 +188,10 @@ class DecisionEngine:
         self._last_nav_ms: int = 0
         self._gate_hold_emitted: bool = False
         self._gate_uncalibrated_emitted: bool = False
+        # 上次报出去的分数/时间：分数明显变了才再报一次。只报第一帧的话，
+        # 用户按 F8 时可能还站在菜单上，之后走进战斗也看不到分数变化。
+        self._gate_uncalibrated_best: float = -1.0
+        self._gate_uncalibrated_ts: float = 0.0
         self.last_intent: str = ""
         self._explore_i: int = 0
         self._last_explore_ms: int = 0
@@ -681,10 +685,32 @@ class DecisionEngine:
         # 上一帧的残留意图挂在关卡选择页上（真实事故，看起来像程序在乱认画面）。
         self._intent("非战斗界面（关卡选择/背包/菜单）：本帧不决策、不点击")
         if scene.gate_reason == "unmatched":
-            if not self._gate_uncalibrated_emitted:
+            best = float(getattr(scene, "gate_best", 0.0) or 0.0)
+            # 只在"第一次"或"分数明显变了"或"过了 15 秒"时再报：每帧都报会
+            # 把日志刷满，而只报第一帧的话，用户按 F8 时可能还站在菜单上，
+            # 之后走进战斗也看不到分数变了 —— 那就等于没报。
+            if (not self._gate_uncalibrated_emitted
+                    or abs(best - self._gate_uncalibrated_best) >= 0.1
+                    or now - self._gate_uncalibrated_ts >= 15.0):
                 self._gate_uncalibrated_emitted = True
-                self._emit_event("scene_gate_uncalibrated")
-            self._intent("未识别的画面（HUD 未标定）：不决策、不按键，先标定技能栏")
+                self._gate_uncalibrated_best = best
+                self._gate_uncalibrated_ts = now
+                # 带上"最高分/阈值/最像的那张"：只报"没认出来"，用户没法判断该
+                # 补模板还是调阈值，只能瞎试。
+                near = str(getattr(scene, "gate_near", "") or "")
+                alt = float(getattr(scene, "gate_alt", 0.0) or 0.0)
+                # 阈值在视觉配置里；决策配置没有它时就不显示，别为了打个日志崩掉。
+                thr = scene.gate_threshold
+                self._emit_event("scene_gate_uncalibrated", best=round(best, 3),
+                                 threshold=thr, near=near, alt=round(alt, 3))
+                hint = ""
+                if alt > best + 0.15:
+                    hint = (f"；换成另一种缩放能到 {alt:.2f}，"
+                            "请核对模板是否来自当前游戏，再比较缩放方式")
+                self._intent(
+                    f"未识别的画面：场景门最高 {best:.2f}"
+                    f"{f' / 阈值 {thr:.2f}' if thr else ''}"
+                    f"{'（最像 ' + near + '）' if near else ''}{hint}，不决策、不按键")
             return
         if self.state == State.RECOVERING:
             # 恢复中被弹窗挡住：继续按阶梯走（ESC 就在阶梯里）
@@ -1399,7 +1425,7 @@ class DecisionEngine:
         """
         if not self.supervisor.gate(cmd, self._now):
             self.stats["supervisor_blocks"] += 1
-            log.debug("监督层拦下命令: %s", cmd.op)
+            log.info("执行反馈 | 状态 %s，监督层阻止 %s", self.state.value, cmd.op)
             return False
         d = self._desync_s()
         if d > 0 and cmd.op in ("mouse_click", "key_tap"):
@@ -1407,6 +1433,10 @@ class DecisionEngine:
             time.sleep(dl)
             self._desync_debt = dl
         ok = self.exec.execute(cmd)
+        if cmd.op != "stop_all":
+            log.info("规则动作 | 状态 %s | 当前意图：%s | %s | 执行器%s",
+                     self.state.value, self.last_intent or "未记录", cmd.model_dump(exclude_unset=True),
+                     "已接受" if ok else "未确认发送")
         if ok and cmd.op != "stop_all":
             # 连按占用了 0.5~1.6s（同步阻塞）。这期间世界一直在动，
             # burst 之前累积的"A框连续确认帧数"已经过期 —— 不清掉的话，

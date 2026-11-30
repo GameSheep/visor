@@ -1,0 +1,30 @@
+name: system_check_status
+description: 全面检查电脑系统运行状态（CPU、内存、各磁盘空间、网络 IP/Wi-Fi、电池与运行时间）
+category: system
+triggers:
+- 查系统
+- 系统状态
+- 电脑状态
+- 电脑配置
+- 系统信息
+- 电脑体检
+- cpu
+- 内存占用
+- 性能状态
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  query: overview
+  confidence: 0.98
+guidance:
+- 优先用 system_info(query='overview') 一次性拿到精确的 CPU/内存/磁盘/网络/电量读数。
+- 若用户进一步追问单项（如进程或设置页），再按需查 processes 或打开 ms-settings。
+error_handling:
+- 某项指标未读到: 针对该单项打开任务管理器或 Windows 设置页核对
+success_criteria: 输出准确、清晰的电脑健康体检摘要
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

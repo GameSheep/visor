@@ -61,6 +61,39 @@ PRESET_RECIPES: dict[str, list[dict]] = {
     ],
 }
 
+EXTENDED_RECIPES: dict[str, list[dict]] = {
+    "daily_checkin": [
+        {"expect_panel": "checkin"},
+        {"click_button": "claim_all.png"},
+        {"click_button": "confirm.png"},
+        {"key": "escape", "hold_ms": 60},
+    ],
+    "bag_salvage": [
+        {"expect_panel": "bag"},
+        {"click_button": "salvage_low.png"},
+        {"click_button": "confirm.png"},
+    ],
+    "quest_claim": [
+        {"expect_panel": "quest"},
+        {"click_slot": {"highlighted": True}},
+        {"click_button": "claim.png"},
+        {"click_button": "confirm.png"},
+    ],
+    "dungeon_rechallenge": [
+        {"expect_panel": "victory"},
+        {"wait_ms": 800},
+        {"click_button": "rechallenge.png"},
+        {"click_button": "confirm.png"},
+    ],
+    "revive_town": [
+        {"expect_panel": "revive"},
+        {"click_button": "free_revive.png"},
+        {"click_button": "confirm.png"},
+    ],
+}
+
+ALL_RECIPES: dict[str, list[dict]] = {**PRESET_RECIPES, **EXTENDED_RECIPES}
+
 
 def required_templates(steps: list[dict]) -> list[str]:
     """配方所需的模板文件名（面板锚点 + 按钮），按出现顺序去重。

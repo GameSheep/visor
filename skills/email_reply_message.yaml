@@ -1,0 +1,47 @@
+name: email_reply_message
+description: 打开指定邮件阅读上下文，点击回复并起草回信，确认无误后请求人工确认发送
+category: email
+triggers:
+- 回邮件
+- 回复邮件
+- 回信
+- 回复这封邮件
+- 回复那封邮件
+preconditions:
+- 已定位要回复的邮件和回复要点
+param_hints:
+  mail_app: 邮箱应用或 chrome
+  mail_subject: 目标邮件主题或发件人
+  reply_text: 回复内容
+steps:
+- action: launch
+  app_name: '{mail_app}'
+  confidence: 0.95
+- action: click_element
+  target: '{mail_subject}'
+  confidence: 0.88
+- action: extract_content
+  instruction: 先阅读原邮件上下文，确认发件人与待回复问题
+  confidence: 0.92
+- action: click_element
+  target: 回复
+  confidence: 0.9
+- action: type_text
+  text: '{reply_text}'
+  into: 回复框
+  enter: false
+  confidence: 0.92
+- action: ask_human
+  question: 已起草对「{mail_subject}」的回复内容，确认后发送吗？
+  confidence: 1.0
+guidance:
+- 注意区分「回复」与「全部回复」，涉及多人抄送时先向用户确认。
+- 发送前必须经过人工确认。
+error_handling:
+- 未打开目标邮件: 先在收件箱搜索发件人或主题，确认点开正确邮件后再回复
+success_criteria: 在正确邮件线程中起草回复并获用户确认发送
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

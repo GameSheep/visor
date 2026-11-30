@@ -1,0 +1,46 @@
+name: auto_02_qq_group_fanhuayun
+description: 02_qq_group_fanhuayun
+category: general
+triggers:
+- 02_qq_group_fanhuayun
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.68
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: qq
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 繁花云|下一站
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取QQ群「繁花云|下一站」中央聊天区最底部的最新几条消息，包含发言人和内容
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #02_qq_group_fanhuayun (4步->3步)'
+uses: 0
+status: draft
+failures: []

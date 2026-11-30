@@ -40,6 +40,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import tempfile
+import uuid
+from pathlib import PureWindowsPath
+from contextlib import ExitStack
 import shutil
 import subprocess
 import sys
@@ -49,7 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from . import paths
-from .atomic import atomic_write_json, atomic_write_text
+from .atomic import file_lock, atomic_write_bytes, atomic_write_json, atomic_write_text
 from .version import DATA_SCHEMA, MIN_DATA_SCHEMA, SCHEMA_FILE
 
 MANIFEST = "RELEASE.json"
@@ -74,7 +79,21 @@ def releases_dir(install_root: Path) -> Path:
 
 
 def release_dir(install_root: Path, version: str) -> Path:
-    return releases_dir(install_root) / str(version)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,119}", version) or PureWindowsPath(version).is_reserved() or version.endswith("."):
+        raise ValueError("版本标识无效")
+    return _bounded(install_root, Path("releases") / version)
+
+
+def _bounded(root, rel):
+    root = Path(root).resolve()
+    rel = Path(rel)
+    win = PureWindowsPath(rel)
+    if win.drive or win.root or ".." in win.parts or ":" in str(rel):
+        raise ValueError("路径超出目录")
+    target = root / rel
+    if target == root or target.resolve() != target or not target.resolve().is_relative_to(root):
+        raise ValueError("路径含链接或超出目录")
+    return target
 
 
 def current_version(install_root: Path | None = None) -> str | None:
@@ -141,7 +160,8 @@ def _safe_members(tf: tarfile.TarFile) -> list[tarfile.TarInfo]:
     out: list[tarfile.TarInfo] = []
     for m in tf.getmembers():
         name = m.name.replace("\\", "/")
-        if name.startswith("/") or name.startswith("../") or "/../" in name:
+        win = PureWindowsPath(name)
+        if win.drive or win.root or ".." in win.parts or ":" in name:
             raise ValueError(f"升级包里有越界路径: {m.name}")
         if m.issym() or m.islnk():
             raise ValueError(f"升级包里有链接，不接受: {m.name}")
@@ -252,14 +272,14 @@ def check_compat(manifest: dict, data_root: Path) -> tuple[bool, str]:
 
 # --------------------------------------------------------------------------- 快照
 
-def snapshot(data_root: Path, tag: str) -> dict:
+def snapshot(data_root: Path, tag: str, *, protect=None) -> dict:
     """把数据里的"配置类文本"拷一份，用于回滚到旧引擎时还原。
 
     不收图：回滚不该删用户的截图，而截图也不会被升级改动。
     不收 logs/*.jsonl：那是历史，回滚它等于篡改台账。
     """
     data_root = Path(data_root)
-    dst = data_root / SNAPSHOTS / f"{time.strftime('%Y%m%d-%H%M%S')}-{tag}"
+    dst = _bounded(data_root, Path(SNAPSHOTS) / f"{time.time_ns()}-{uuid.uuid4().hex[:8]}-{tag}")
     dst.mkdir(parents=True, exist_ok=True)
     files: dict[str, str] = {}
     for p in data_root.rglob("*"):
@@ -278,19 +298,19 @@ def snapshot(data_root: Path, tag: str) -> dict:
         target = dst / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, target)
-        files[rel.as_posix()] = sha256_file(p)
+        files[rel.as_posix()] = sha256_file(target)
     atomic_write_json(dst / MANIFEST,
                       {"tag": tag, "at": time.time(), "files": files}, indent=2)
-    _prune_snapshots(data_root, keep=5)
+    _prune_snapshots(data_root, keep=5, protect=protect)
     return {"path": str(dst), "files": len(files)}
 
 
-def _prune_snapshots(data_root: Path, keep: int = 5) -> None:
+def _prune_snapshots(data_root: Path, keep: int = 5, protect=None) -> None:
     root = Path(data_root) / SNAPSHOTS
     if not root.exists():
         return
-    items = sorted([p for p in root.iterdir() if p.is_dir()])
-    for p in items[:-keep] if keep > 0 else []:
+    items = sorted((p for p in root.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime_ns)
+    for p in [p for p in items if p != protect][:max(0, len(items)-keep)]:
         shutil.rmtree(p, ignore_errors=True)
 
 
@@ -312,21 +332,43 @@ def list_snapshots(data_root: Path) -> list[dict]:
 def restore_snapshot(data_root: Path, snap: str | Path) -> dict:
     """把快照里的文件写回数据根（先给当前状态再拍一张，免得越还原越乱）。"""
     data_root = Path(data_root)
-    snap = Path(snap)
-    if not snap.is_absolute():
-        snap = data_root / SNAPSHOTS / str(snap)
-    man = json.loads((snap / MANIFEST).read_text(encoding="utf-8"))
-    pre = snapshot(data_root, "pre-restore")
-    n = 0
-    for rel in (man.get("files") or {}):
-        src = snap / rel
-        if not src.exists():
-            continue
-        dst = data_root / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        n += 1
-    return {"ok": True, "restored": n, "pre_snapshot": pre["path"]}
+    root = data_root.resolve()
+    changed = []
+    try:
+        backups = _bounded(root, SNAPSHOTS)
+        source = Path(snap)
+        name = source.relative_to(backups) if source.is_absolute() else source
+        if len(name.parts) != 1:
+            raise ValueError("无效快照名称")
+        source = _bounded(backups, name)
+        files = json.loads(_bounded(source, MANIFEST).read_text(encoding="utf-8"))["files"]
+        if not isinstance(files, dict):
+            raise ValueError("快照清单无效")
+        with tempfile.TemporaryDirectory() as staging:
+            for rel, digest in files.items():
+                _bounded(root, rel)
+                copy = _bounded(staging, rel)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(_bounded(source, rel), copy)
+                if sha256_file(copy) != digest:
+                    raise ValueError("快照校验失败: " + rel)
+            pre = snapshot(root, "pre-restore", protect=source)
+            try:
+                for rel in files:
+                    dst = _bounded(root, rel)
+                    old = dst.read_bytes() if dst.exists() else None
+                    atomic_write_bytes(dst, _bounded(staging, rel).read_bytes())
+                    changed.append((dst, old))
+            except OSError:
+                for dst, old in reversed(changed):
+                    if old is None:
+                        dst.unlink(missing_ok=True)
+                    else:
+                        atomic_write_bytes(dst, old)
+                raise
+        return {"ok": True, "restored": len(changed), "pre_snapshot": pre["path"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 # --------------------------------------------------------------------------- 自检
@@ -341,7 +383,7 @@ def _python_for(install_root: Path) -> str:
 
 
 def run_doctor(release: Path, data_root: Path, install_root: Path,
-               *, timeout: float = 120.0, profile: str = "") -> dict:
+               *, timeout: float = 120.0, profile: str = "", python: str | None = None) -> dict:
     """用**新引擎自己的** doctor 在真实数据上自检。
 
     必须起子进程：同一个进程里 import 的还是旧代码，测不到新引擎。
@@ -352,7 +394,7 @@ def run_doctor(release: Path, data_root: Path, install_root: Path,
     env["PYTHONPATH"] = os.pathsep.join(
         [str(release)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["PYTHONIOENCODING"] = "utf-8"
-    cmd = [_python_for(install_root), "-m", "autogame.doctor", "--json"]
+    cmd = [python or _python_for(install_root), "-m", "autogame.doctor", "--json"]
     if profile:
         cmd += ["--profile", profile]
     try:
@@ -409,7 +451,10 @@ def _prune_releases(install_root: Path, keep: int, *, protect: set[str]) -> list
     for p in items[:max(0, len(items) - keep)]:
         if p.name in protect:
             continue
-        shutil.rmtree(p, ignore_errors=True)
+        shutil.rmtree(_bounded(rel, p.name))
+        runtime = _bounded(install_root, Path("runtimes") / p.name)
+        if runtime.exists():
+            shutil.rmtree(runtime)
         removed.append(p.name)
     return removed
 
@@ -437,12 +482,38 @@ def history(install_root: Path | None = None, limit: int = 20) -> list[dict]:
 def install(pkg: str | Path, *, install_root: Path | None = None,
             data_root: Path | None = None, force: bool = False,
             dry_run: bool = False, with_deps: bool = False,
-            profile: str = "", keep: int = _KEEP_DEFAULT) -> dict:
+            profile: str = "", keep: int = _KEEP_DEFAULT, expected_sha256: str | None = None) -> dict:
     """装一个升级包。返回 {ok, steps, version, previous, doctor, restart_required}。
 
     失败时**不改任何指针**，报错里带具体是哪一步、为什么。
     """
-    pkg = Path(pkg)
+    source = Path(pkg)
+    iroot = Path(install_root or paths.install_root())
+    droot = Path(data_root or paths.data_root())
+    options = dict(force=force, dry_run=dry_run, with_deps=with_deps, profile=profile, keep=keep)
+    if not source.is_file():
+        return {"ok": False, "steps": [], "error": "升级包不存在"}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            private = Path(tmp) / source.name
+            shutil.copyfile(source, private)
+            if expected_sha256 is not None and (not re.fullmatch("[a-fA-F0-9]{64}", expected_sha256)
+                                                or sha256_file(private) != expected_sha256.lower()):
+                return {"ok": False, "steps": [], "error": "升级包与受信渠道提供的 SHA-256 不符"}
+            if dry_run:
+                return _install(private, iroot, droot, **options)
+            with file_lock(iroot / ".upgrade"):
+                return _install(private, iroot, droot, **options)
+    except (ValueError, OSError, tarfile.TarError, TimeoutError) as exc:
+        return {"ok": False, "steps": [], "error": str(exc)}
+
+
+def _install(pkg, install_root, data_root, **options):
+    with ExitStack() as cleanup:
+        return _stage_release(pkg, install_root, data_root, cleanup, **options)
+
+
+def _stage_release(pkg, install_root, data_root, cleanup, *, force, dry_run, with_deps, profile, keep):
     iroot = Path(install_root or paths.install_root())
     droot = Path(data_root or paths.data_root())
     steps: list[Step] = []
@@ -465,6 +536,10 @@ def install(pkg: str | Path, *, install_root: Path | None = None,
     if not ver:
         step("读包", False, "RELEASE.json 里没有 engine_version")
         return {"ok": False, "steps": steps, "error": "升级包缺少版本号"}
+    try:
+        final = release_dir(iroot, ver)
+    except ValueError as exc:
+        return {"ok": False, "steps": steps, "error": str(exc)}
     n_files = man.get("count", len(man.get("files") or {}))
     step("读包", True, f"{pkg.name} → {ver}（{n_files} 个文件）")
 
@@ -509,10 +584,14 @@ def install(pkg: str | Path, *, install_root: Path | None = None,
     # 3) 解包到 staging（同分区，后面 rename 才是原子的）
     rel_root = releases_dir(iroot)
     rel_root.mkdir(parents=True, exist_ok=True)
-    final = rel_root / ver
-    staging = rel_root / f".staging-{ver}-{os.getpid()}"
-    if staging.exists():
-        shutil.rmtree(staging, ignore_errors=True)
+    if final.exists() and not force:
+        return {"ok": False, "steps": steps, "error": f"{ver} 已经装过了"}
+    if final.exists() and force:
+        ver = ver + "-build-" + uuid.uuid4().hex[:10]
+        final = release_dir(iroot, ver)
+    staging = _bounded(iroot, Path("releases") / (".staging-" + uuid.uuid4().hex))
+    cleanup.callback(shutil.rmtree, staging, ignore_errors=True)
+    runtime_python = None
     try:
         with tarfile.open(pkg, "r:*") as tf:
             members = _safe_members(tf)
@@ -531,7 +610,14 @@ def install(pkg: str | Path, *, install_root: Path | None = None,
         req = staging / "requirements.txt"
         if req.exists():
             try:
-                r = subprocess.run([_python_for(iroot), "-m", "pip", "install", "-q",
+                runtime = _bounded(iroot, Path("runtimes") / ver)
+                runtime.mkdir(parents=True, exist_ok=False)
+                # Only a committed release owns this environment. A failed install discards it.
+                cleanup.callback(lambda: None if final.exists() else shutil.rmtree(runtime, ignore_errors=True))
+                subprocess.run([_python_for(iroot), "-m", "venv", str(runtime)],
+                               check=True, timeout=180, capture_output=True)
+                runtime_python = str(runtime / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+                r = subprocess.run([runtime_python, "-m", "pip", "install", "-q",
                                     "-r", str(req)], capture_output=True, text=True,
                                    timeout=600, encoding="utf-8")
                 okd, detail = r.returncode == 0, (r.stdout or r.stderr or "")[-300:]
@@ -548,7 +634,7 @@ def install(pkg: str | Path, *, install_root: Path | None = None,
     step("快照数据", True, f"{snap['files']} 个配置类文件 → {Path(snap['path']).name}")
 
     # 6) 新引擎自检（硬闸门）
-    doc = run_doctor(staging, droot, iroot, profile=profile)
+    doc = run_doctor(staging, droot, iroot, profile=profile, python=runtime_python)
     fails = [c for c in doc.get("checks", []) if c.get("level") == "fail"]
     if not doc.get("ok"):
         shutil.rmtree(staging, ignore_errors=True)
@@ -567,7 +653,7 @@ def install(pkg: str | Path, *, install_root: Path | None = None,
             msg = f"{ver} 已经装过了。要重装覆盖加 --force"
             step("转正", False, msg)
             return {"ok": False, "steps": steps, "error": msg}
-        shutil.rmtree(final, ignore_errors=True)
+        return {"ok": False, "steps": steps, "error": "发布目录已存在"}
     os.replace(staging, final)
     step("转正", True, str(final))
 
@@ -603,7 +689,10 @@ def rollback(*, install_root: Path | None = None, data_root: Path | None = None,
         return {"ok": False, "error": "没有上一版可退（previous 指针为空）", "steps": steps}
     if target == cur:
         return {"ok": False, "error": f"上一版就是当前版（{cur}），没得退", "steps": steps}
-    tdir = release_dir(iroot, target)
+    try:
+        tdir = release_dir(iroot, target)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc), "steps": steps}
     if not (tdir / "run_server.py").exists():
         return {"ok": False, "error": f"{target} 的目录不完整（{tdir}），不能退", "steps": steps}
 
@@ -687,6 +776,7 @@ def main(argv: list[str] | None = None) -> int:
 
     pi = sub.add_parser("install")
     pi.add_argument("package")
+    pi.add_argument("--sha256", required=True, help="受信发布渠道给出的包摘要")
     pi.add_argument("--force", action="store_true")
     pi.add_argument("--dry-run", action="store_true")
     pi.add_argument("--with-deps", action="store_true")
@@ -703,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
 
     a = ap.parse_args(argv)
     if a.cmd == "install":
-        res = install(a.package, force=a.force, dry_run=a.dry_run,
+        res = install(a.package, expected_sha256=a.sha256, force=a.force, dry_run=a.dry_run,
                       with_deps=a.with_deps, profile=a.profile, keep=a.keep)
     elif a.cmd == "rollback":
         res = rollback(to=a.to, force=a.force)

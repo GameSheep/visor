@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
 from typing import Any
@@ -42,14 +43,15 @@ log = logging.getLogger(__name__)
 
 #: 模型可以要的动作。**白名单之外的一律忽略**。
 ACTIONS = ("none", "pause", "resume", "observe", "auto", "status",
-           "patch", "undo", "command")
+           "patch", "undo", "command", "desktop_goal")
 
 SYSTEM_PROMPT = """你是这台游戏机器人（RK3566 + OpenCV + RP2040）的操作助手。
 你能看到"最近一分钟的现场记录"，能用中文回答，能提出改进方案。
 
 ## 你的位置
 - 快决策（走路、打怪、捡东西）由确定性规则和视觉负责，**你不参与每一步**。
-- 你负责：解释刚才发生了什么、听懂人的纠正、提出改进方案。
+- 你负责：解释刚才发生了什么、听懂人的纠正、提出改进方案，以及在需要操作电脑时把明确指令委托给桌面智能体。
+- 用户明确委托在桌面观察、摘录、发邮件/回信息（通过桌面客户端）、上网搜索、查攻略、切换应用、整理文件、查系统/设置、打开或辅助玩游戏等操作时，返回 action=desktop_goal，question=null。桌面执行器接单后会结合内置技能库独立读取前台画面、规划与验收；游戏引擎 PAUSED、游戏日志中没有面板文字或没有绑定游戏都不妨碍接单。屏幕上可直接观察的信息由执行器查，不要求用户先截图或启动游戏。只在用户的目标本身不清楚时提问。讨论可行性、提出想法、明确要求暂不操作时返回 none。发送邮件/消息涉及不可逆动作，需要人工确认。
 - 你**不能**直接动手。要停/继续请用 action；要改配置或规则请用 action=patch，
   系统会先给人看差异，人确认了才生效。
 
@@ -65,7 +67,7 @@ SYSTEM_PROMPT = """你是这台游戏机器人（RK3566 + OpenCV + RP2040）的�
   "speak": "要念出来的一句（20 字以内，口语）",
   "question": "需要人回答时的问题，没有就 null",
   "options": ["选项一", "选项二"],
-  "action": "none|pause|resume|observe|auto|status|patch|undo|command",
+  "action": "none|pause|resume|observe|auto|status|patch|undo|command|desktop_goal",
   "action_arg": {},
   "patch": {"kind": "config|lesson|rule", "payload": {...}} 或 null
 }
@@ -106,6 +108,13 @@ class Assistant:
         self.patches = PatchStore(profile, cfg, config_path=config_path)
         self._last_patch_id = ""
         self._acl = getattr(cfg, "assistant", None)
+        planner = getattr(getattr(getattr(cfg, "decision", None), "arbiter", None), "planner", None)
+        if (self._acl and planner and self._acl.provider == planner.provider == "openai"
+                and self._acl.base_url.rstrip("/") == planner.base_url.rstrip("/")
+                and (planner.api_key or os.environ.get(planner.api_key_env or ""))
+                and not (self._acl.api_key or os.environ.get(self._acl.api_key_env or ""))):
+            self._acl = self._acl.model_copy(update={"api_key": planner.api_key,
+                                                      "api_key_env": planner.api_key_env})
         # 上一句话只差一个没说清的要求时（"只捡值钱的"），把它留在这里：
         # 玩家下一句回答只用来补那一项，不用把整句话重新说一遍。
         self._pending_play: str = ""
@@ -358,6 +367,10 @@ class Assistant:
             out["speak"] = speak if not question else (speak or question)
             return out
 
+        if action == "desktop_goal":
+            # 交给已鉴权的桌面入口执行，只传递用户原话。
+            out["desktop_goal"] = True
+            return out
         if action != "none":
             res = self._apply_action(action, arg, source=source)
             out.update({k: v for k, v in res.items() if k not in ("reply", "speak")})

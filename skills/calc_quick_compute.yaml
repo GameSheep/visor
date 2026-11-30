@@ -1,0 +1,35 @@
+name: calc_quick_compute
+description: 打开 Windows 计算器或直接核算数值表达式并核对结果
+category: productivity
+triggers:
+- 计算器
+- 算一下
+- 帮我算
+- 计算
+- 换算
+- calc
+preconditions: []
+param_hints:
+  expression: 待计算的数学表达式
+steps:
+- action: launch
+  app_name: calc
+  confidence: 0.95
+- action: type_text
+  text: '{expression}'
+  into: 计算器
+  enter: true
+  confidence: 0.92
+- action: extract_content
+  instruction: 读取计算器显示的最终结果
+  confidence: 0.92
+guidance:
+- 输入算式前先按 Esc 清零计算器，确保英文输入法，读出最终数值并复核量级。
+error_handling:
+- 计算器未响应按键: 点击计算器主窗口后再输入，或直接核算后回报用户
+success_criteria: 准确算出表达式结果并回报
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

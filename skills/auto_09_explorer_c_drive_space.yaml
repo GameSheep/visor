@@ -1,0 +1,26 @@
+name: auto_09_explorer_c_drive_space
+description: 09_explorer_c_drive_space
+category: general
+triggers:
+- 09_explorer_c_drive_space
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  confidence: 0.98
+  direction: down
+  amount: 3
+  timeout: 10.0
+  query: disk
+  scope: page
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #09_explorer_c_drive_space (1步->1步)'
+uses: 0
+status: draft
+failures: []

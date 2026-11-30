@@ -206,9 +206,9 @@ class VisionAdvisor:
             key = self.cfg.api_key or _env(self.cfg.api_key_env)
             headers = {"Authorization": f"Bearer {key}"} if key else {}
 
-        resp = httpx.post(url, json=payload, headers=headers, timeout=self.cfg.timeout_s)
-        resp.raise_for_status()
-        data = resp.json()
+        from .model_io import post_json
+        data = post_json(httpx.post, url, provider=self.cfg.provider, model=self.cfg.model,
+                         payload=payload, headers=headers, timeout=self.cfg.timeout_s)
         if self.cfg.provider == "ollama":
             return data["message"]["content"]
         return data["choices"][0]["message"]["content"]

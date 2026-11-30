@@ -1,0 +1,46 @@
+name: auto_04_zhihu_scroll_deepseek
+description: 04_zhihu_scroll_deepseek
+category: general
+triggers:
+- 04_zhihu_scroll_deepseek
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.92
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.95
+  text: https://www.zhihu.com
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: wait_until
+  confidence: 0.9
+  direction: down
+  amount: 3
+  condition: page_stable
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #04_zhihu_scroll_deepseek (3步->3步)'
+uses: 0
+status: draft
+failures: []

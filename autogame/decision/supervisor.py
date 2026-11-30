@@ -466,40 +466,9 @@ class Supervisor:
         }
 
     def _post(self, ctx: dict[str, Any]) -> str:
-        import httpx
+        from .llm_client import chat
 
-        base = self.cfg.base_url.rstrip("/")
-        text = json.dumps(ctx, ensure_ascii=False)
-        if self.cfg.provider == "ollama":
-            url = f"{base}/api/chat"
-            payload = {
-                "model": self.cfg.model,
-                "messages": [
-                    {"role": "system", "content": _SYSTEM_PROMPT},
-                    {"role": "user", "content": text},
-                ],
-                "stream": False,
-                "options": {"temperature": 0.0},
-            }
-            headers: dict[str, str] = {}
-        else:
-            url = f"{base}/v1/chat/completions"
-            payload = {
-                "model": self.cfg.model,
-                "messages": [
-                    {"role": "system", "content": _SYSTEM_PROMPT},
-                    {"role": "user", "content": text},
-                ],
-                "temperature": 0.0,
-            }
-            key = self.cfg.api_key or _env(self.cfg.api_key_env)
-            headers = {"Authorization": f"Bearer {key}"} if key else {}
-        resp = httpx.post(url, json=payload, headers=headers, timeout=self.cfg.timeout_s)
-        resp.raise_for_status()
-        data = resp.json()
-        if self.cfg.provider == "ollama":
-            return data["message"]["content"]
-        return data["choices"][0]["message"]["content"]
+        return chat(self.cfg, _SYSTEM_PROMPT, json.dumps(ctx, ensure_ascii=False), json_mode=False)
 
     def _parse(self, text: str, ctx: dict[str, Any], trigger: str, now: float) -> Decision:
         text = (text or "").strip()
@@ -649,8 +618,3 @@ def _evidence_ok(evidence: str, ctx: dict[str, Any]) -> bool:
     blob = json.dumps(ctx, ensure_ascii=False)
     return any(n in blob for n in nums)
 
-
-def _env(name: str) -> str:
-    import os
-
-    return os.environ.get(name, "")

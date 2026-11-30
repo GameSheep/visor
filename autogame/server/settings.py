@@ -55,6 +55,8 @@ LIVE_FIELDS: tuple[str, ...] = (
     "watchdog.",
     "notify.",
     "server.dash_fps",
+    "neural.",
+    "learner.",
 )
 
 #: 永远不回显/不回写的敏感字段

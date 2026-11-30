@@ -1,0 +1,40 @@
+name: office_pdf_read_extract
+description: 在 Chrome 或阅读器中打开 PDF 文件，按关键词定位章节、翻页并提取核心条款与数据
+category: office
+triggers:
+- pdf
+- 读pdf
+- 看pdf
+- pdf合同
+- pdf报告
+- 提取pdf
+preconditions:
+- PDF 文件已打开或已知本地路径
+param_hints:
+  pdf_path: PDF 路径或标签名
+  keyword: 关注章节或关键词
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+f
+  confidence: 0.95
+- action: type_text
+  text: '{keyword}'
+  into: 查找框
+  enter: true
+  confidence: 0.9
+- action: extract_content
+  instruction: 提取 PDF 中关于「{keyword}」的完整条款、数字与结论
+  confidence: 0.92
+guidance:
+- 扫描件 PDF 若页面文本不可复制，结合屏幕 OCR 与滚动逐页识别，并在结果中标明页码。
+error_handling:
+- 未打开目标 PDF: 先用 office_tool(scope='find_files') 定位 PDF 路径再在浏览器打开
+success_criteria: 准确提取目标章节信息与关键数值
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

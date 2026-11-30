@@ -542,3 +542,26 @@ def test_rule_is_cleared_when_the_task_ends():
     assert eng._pickup_mode == "only"
     eng.set_pickup_rule("all", ())
     assert eng._pickup_mode == "all" and eng._pickup_colors == ()
+
+
+def test_uncalibrated_scene_reports_how_far_off():
+    """未识别时要把"差多少 / 最像哪张"打进事件。
+
+    只报一句 scene_gate_uncalibrated，用户只知道"没认出来"，不知道是阈值差一点
+    还是模板根本是别的游戏 —— 这两种的修法完全相反：前者调阈值/补一张，后者
+    得重新裁。现场日志里只有一个事件名，等于什么都没说。
+    """
+    eng, _ = _mk_engine()
+    eng.start()
+    sc = _scene(ts_ms=1000)
+    sc.in_game = False
+    sc.gate_reason = "unmatched"
+    sc.gate_best = 0.62
+    sc.gate_near = "skillbar.png"
+    eng.on_scene(sc)
+
+    ev = [e for e in eng.events if e["event"] == "scene_gate_uncalibrated"]
+    assert ev, f"未识别画面必须留痕，实际事件={[e['event'] for e in eng.events]}"
+    assert ev[0]["best"] == 0.62, ev[0]
+    assert ev[0]["near"] == "skillbar.png", ev[0]
+    assert "0.62" in (eng.last_intent or ""), eng.last_intent

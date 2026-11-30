@@ -95,9 +95,13 @@ class LLMAdvisor:
         """调用 Ollama /api/chat（内网，非流式），解析建议 JSON。"""
         import httpx
 
-        resp = httpx.post(
+        from .model_io import post_json
+
+        data = post_json(
+            httpx.post,
             f"{self.cfg.base_url.rstrip('/')}/api/chat",
-            json={
+            provider="ollama", model=self.cfg.model, headers={},
+            payload={
                 "model": self.cfg.model,
                 "messages": [
                     {"role": "system", "content": _SYSTEM_PROMPT},
@@ -108,8 +112,7 @@ class LLMAdvisor:
             },
             timeout=self.cfg.timeout_s,
         )
-        resp.raise_for_status()
-        content = resp.json()["message"]["content"]
+        content = data["message"]["content"]
         return self._parse_advice(content)
 
     def _parse_advice(self, text: str) -> dict[str, Any]:

@@ -1,0 +1,37 @@
+name: game_turn_based_battle
+description: 回合制/卡牌/策略战棋（星穹铁道/炉石/杀戮尖塔/文明）决策：读敌我血量、费用与手牌，按最优顺序出牌或施法
+category: game
+triggers:
+- 回合制
+- 打牌
+- 出牌
+- 星穹铁道
+- 炉石
+- 杀戮尖塔
+- 战棋
+- 策略战斗
+preconditions:
+- 回合制游戏处于战斗或选牌界面
+param_hints:
+  game_name: 游戏窗口名
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: extract_content
+  instruction: 识别当前回合归属、我方可用费用/能量、手牌/技能列表及敌方血量与弱点
+  confidence: 0.94
+guidance:
+- 先看清当前是不是「我方回合」，敌方回合中只等待不乱点。
+- 优先处理：保命护盾/治疗 → 击杀残血高威胁敌方 → 挂增益/破韧 → 结束回合。
+error_handling:
+- 手牌或技能需要拖向目标: 使用 drag(from_element=卡牌, to_element=目标敌人) 执行精准释放
+success_criteria: 准确判断回合局势并完成合理的出牌/技能释放决策
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

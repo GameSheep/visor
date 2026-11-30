@@ -1,0 +1,25 @@
+name: clipboard_read_and_process
+description: 读取当前 Windows 剪贴板中的文本内容，按需整理、提取关键信息或摘要
+category: productivity
+triggers:
+- 剪贴板
+- 刚复制的
+- 粘贴板
+- 读取剪贴板
+- 整理复制的内容
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  query: clipboard
+  confidence: 0.98
+guidance:
+- 使用 system_info(query='clipboard') 直接读取剪贴板文本，再按用户需求摘要、翻译或保存。
+error_handling:
+- 剪贴板为空: 提示用户先复制内容或告知要从哪个窗口复制
+success_criteria: 准确读取并按要求处理剪贴板内容
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

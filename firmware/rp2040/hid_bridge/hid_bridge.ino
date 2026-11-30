@@ -178,7 +178,7 @@ static void send_ping() {
 }
 
 static void watchdog_tick() {
-  if (!hold_dirty || last_rx_ms == 0) return;
+  if (!hold_dirty) return;
   if (millis() - last_rx_ms < HOLD_WATCHDOG_MS) return;
   release_all();
   // 主动报一句：主机重连后能看见"上一轮是我自己松的手"，而不是以为一切正常
@@ -186,7 +186,6 @@ static void watchdog_tick() {
 }
 
 static bool handle_line(const String& line) {
-  last_rx_ms = millis();          // 看门狗的"还活着"信号：任何一条命令都算
   String op = json_get(line, "op");
   if (op.length() == 0) return false;
   String key = json_get(line, "key");
@@ -211,6 +210,7 @@ static bool handle_line(const String& line) {
     if (!code) { send_json(Serial, false, "unknown key"); return true; }
     kb_report[3] = code;
     usb_hid.sendReport(1, kb_report, sizeof(kb_report));
+    last_rx_ms = millis();
     hold_dirty = true;            // 从这一刻起，主机不来消息就得我自己松手
     send_json(Serial, true);
   } else if (op == "key_up") {
@@ -269,6 +269,7 @@ void setup() {
 void loop() {
   watchdog_tick();                 // 先看门狗：卡住的键比晚 1ms 收命令更要紧
   while (Serial.available()) {
+    watchdog_tick();
     char c = (char)Serial.read();
     if (c == '\n') {
       rx_buf.trim();

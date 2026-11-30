@@ -1,0 +1,39 @@
+name: game_afk_safety_monitor
+description: 长时间挂机或自动搬砖状态巡检：检测运行游戏、画面存活、血蓝状态与系统资源温度负载
+category: game
+triggers:
+- 挂机巡检
+- 看下挂机
+- 搬砖状态
+- 游戏还在跑吗
+- 检查挂机
+- 检测游戏状态
+preconditions: []
+param_hints:
+  game_name: 要巡检的游戏名
+steps:
+- action: game_hud
+  scope: detect_games
+  confidence: 0.96
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.92
+- action: game_hud
+  scope: hud
+  confidence: 0.96
+- action: system_info
+  query: overview
+  confidence: 0.96
+- action: done
+  result: 已完成「{game_name}」挂机状态与本机资源健康巡检
+  confidence: 0.95
+guidance:
+- 同时核查游戏是否黑屏/断线、血量是否健康以及电脑 CPU/内存/磁盘是否告警，发现异常立刻提醒。
+error_handling:
+- 游戏进程已退出: 立即回报玩家游戏已关闭或崩溃，不要擅自重启重登
+success_criteria: 给出完整的游戏运行状态与系统健康巡检报告
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

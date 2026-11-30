@@ -1,0 +1,56 @@
+name: auto_19_excel_sum_a1_a10
+description: 19_excel_sum_a1_a10
+category: general
+triggers:
+- 19_excel_sum_a1_a10
+preconditions: []
+param_hints: {}
+steps:
+- action: code_act
+  confidence: 0.95
+  target: 读取sum_test.xlsx A1:A10求和并写入A11保存校验
+  direction: down
+  amount: 3
+  timeout: 30.0
+  scope: page
+  field: password
+  code: 'import os
+
+    from autogame.office_tools import read_xlsx_rows, set_xlsx_cells
+
+    path = os.path.join(os.environ.get(''AUTOGAME_WORKDIR'', r''C:\Code\auto-game''),
+    ''sum_test.xlsx'')
+
+    sheet, rows = read_xlsx_rows(path, sheet_name=''Sheet1'')
+
+    vals = [r[0] if r else None for r in rows][:10]
+
+    print(''SHEET:'', sheet)
+
+    print(''A1:A10 ='', vals)
+
+    num = [float(v) for v in vals if v not in (None, '''')]
+
+    total = sum(num)
+
+    print(''SUM ='', total)
+
+    res = set_xlsx_cells(path, {''A11'': total}, sheet_name=sheet)
+
+    print(''WRITE:'', res)
+
+    sheet2, rows2 = read_xlsx_rows(path, sheet_name=sheet)
+
+    print(''VERIFY A11 ='', rows2[10][0] if len(rows2) > 10 else ''MISSING'')
+
+    print(''EXISTS:'', os.path.exists(path), os.path.getsize(path))'
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #19_excel_sum_a1_a10 (1步->1步)'
+uses: 0
+status: draft
+failures: []

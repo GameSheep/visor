@@ -1,0 +1,18 @@
+# 复制为同目录 desktop.local.yaml，按实际使用的渠道填写。
+imap:
+  host: ""
+  port: 993
+  user: ""
+  password: ""
+smtp:
+  host: ""
+  port: 465
+  starttls: false
+  user: ""
+  password: ""
+telegram:
+  bot_token: ""
+contacts:
+  小王:
+    telegram: ""  # 收件人已与机器人建立会话的 chat_id
+    email: ""

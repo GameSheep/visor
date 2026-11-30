@@ -120,6 +120,7 @@ class Arbiter:
                  root: Path | None = None,
                  caller: Callable[..., str] | None = None) -> None:
         self.cfg = cfg
+        self.user_guide = ""
         self.registry = registry
         self.kb = kb
         self._clock = clock
@@ -419,11 +420,13 @@ class Arbiter:
         if self.cfg.laya.provider == "chinese_decision":
             from .llm_client import select_action
 
-            del payload["你可以做的动作（只能从这里选）"]
-            criteria = {spec.id: f"{spec.label}。{spec.desc}" for spec in self.registry.available(probe)}
-            criteria["others"] = "当前信息不足或需要的操作不在清单中，请求进一步规划"
+            criteria = {spec.id: f"{spec.label}（{spec.desc}）"
+                        for spec in self.registry.available(probe)}
+            criteria["others"] = "请求进一步规划（信息不足，或清单里没有合适的动作）"
             try:
-                obj = select_action(self.cfg.laya, json.dumps(payload, ensure_ascii=False), criteria)
+                obj = select_action(
+                    self.cfg.laya, _compact_situation(ctx), criteria,
+                    question="根据当前局面，从候选中选出这一帧最该执行的动作。")
             except Exception as exc:
                 log.warning("本地选择器不可用，升级规划器：%s", exc)
                 return None
@@ -442,7 +445,9 @@ class Arbiter:
             return None
         conf = _conf(obj)
         if conf < self.cfg.min_confidence:
-            log.info("laya 置信度 %.2f 不足 → 升级大模型", conf)
+            margin = obj.get("margin")
+            log.info("laya 置信度 %.2f 不足 → 升级大模型%s", conf,
+                     f"（归一化边际 {margin:.2f}）" if isinstance(margin, float) else "")
             return None
         return self._emit(action_id, params, Stage.LAYA, "",
                           str(obj.get("reason", ""))[:160], now)
@@ -579,7 +584,7 @@ class Arbiter:
             "trigger": trigger,
             "situation": situation,
             "actions": self.registry.prompt_block(probe),
-            "knowledge": self.kb.prompt_block(fp),
+            "knowledge": "\n".join(filter(None, (self.user_guide, self.kb.prompt_block(fp)))),
             "history": self._history_block(),
             "why": trigger,
         }
@@ -657,6 +662,22 @@ def _conf(obj: dict[str, Any]) -> float:
     except (TypeError, ValueError):
         return 0.0
     return max(0.0, min(1.0, v))
+
+
+def _compact_situation(ctx: dict[str, Any]) -> str:
+    """把局面摊成几行中文再交给本机分类模型。
+
+    为什么不再塞 JSON：0.8B 的分类头吃的是自然语言，`{"掉落光柱": 0,
+    "怪物": 1}` 这种括号引号只会白占它本就紧张的 2048 token 额度。
+    """
+    situation = ctx.get("situation") or {}
+    lines = [f"- {key}：{value}" for key, value in situation.items()
+             if value not in (None, "", {})] if isinstance(situation, dict) else [f"- {situation}"]
+    if ctx.get("history"):
+        lines.append("- 最近做过：" + str(ctx["history"]).replace("\n", "；"))
+    if ctx.get("knowledge"):
+        lines.append("- 人类说明与经验：" + str(ctx["knowledge"]).replace("\n", "；"))
+    return "现在的情况：\n" + "\n".join(lines)
 
 
 def _baseline(probe: dict[str, Any]) -> dict[str, Any]:

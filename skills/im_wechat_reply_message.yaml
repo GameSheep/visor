@@ -1,0 +1,51 @@
+name: im_wechat_reply_message
+description: 唤醒微信，切到目标联系人/群聊/文件传输助手，输入回复内容并在发送前请求人工确认
+category: messaging
+triggers:
+- 回信息
+- 回消息
+- 回复微信
+- 发微信
+- 给微信发
+- 文件传输助手
+- 回一下消息
+- 发条消息
+preconditions:
+- 微信已登录；发送消息为敏感操作，必须人工确认
+param_hints:
+  contact: 联系人或群名
+  message: 消息内容
+steps:
+- action: launch
+  app_name: wechat
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+f
+  confidence: 0.95
+- action: type_text
+  text: '{contact}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: extract_content
+  instruction: 核对当前微信顶部联系人确为「{contact}」
+  confidence: 0.95
+- action: type_text
+  text: '{message}'
+  into: 输入框
+  enter: false
+  confidence: 0.92
+- action: ask_human
+  question: 准备在微信给「{contact}」发送消息：「{message}」，确认发送吗？
+  confidence: 1.0
+guidance:
+- 输入消息时 enter 必须为 false，严禁未经用户确认直接发送。
+- 若回复上下文依赖对方刚发的话，先 extract_content 读清问题再拟定回复。
+error_handling:
+- 找不到联系人: 确认联系人备注名拼写或 ask_human
+success_criteria: 定位到正确微信会话，拟定消息并经用户确认后发出
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

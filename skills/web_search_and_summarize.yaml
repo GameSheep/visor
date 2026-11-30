@@ -1,0 +1,36 @@
+name: web_search_and_summarize
+description: 联网检索指定主题，综合多条权威结果并提炼结构化结论
+category: web
+triggers:
+- 上网搜
+- 网上搜索
+- 联网查
+- 查资料
+- 查一下
+- 搜索并总结
+- 查新闻
+- 查汇率
+- 查天气
+preconditions:
+- 本机可访问互联网
+param_hints:
+  query: 检索关键词或问题
+steps:
+- action: web_search
+  query: '{query}'
+  scope: web
+  confidence: 0.95
+- action: done
+  result: 已整理关于「{query}」的联网检索要点与来源链接
+  confidence: 0.95
+guidance:
+- 优先用 web_search 快速拿到多条结果和链接；若需要看网页长正文或截图，再 launch Chrome 打开对应链接精读。
+- 回答时保留关键数据、时间与出处链接，不要编造页面里没有的内容。
+error_handling:
+- web_search 返回空或超时: 改用 Chrome 打开搜索引擎手动检索并 extract_content
+success_criteria: 给出基于真实搜索结果的准确总结和来源链接
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

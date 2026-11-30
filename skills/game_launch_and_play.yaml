@@ -1,0 +1,45 @@
+name: game_launch_and_play
+description: 启动或切换至游戏窗口，识别画面任务/对话/按键提示，必要时联网查攻略并安全执行操作
+category: game
+triggers:
+- 打游戏
+- 玩游戏
+- 开游戏
+- 启动游戏
+- 帮我玩
+- 过任务
+- 推主线
+- 打副本
+- steam
+- wegame
+preconditions:
+- 游戏已安装或已在浏览器打开；不执行充值/氪金/删号操作
+param_hints:
+  game_name: 游戏名称或窗口标题
+  objective: 当前想完成的游戏目标
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+- action: extract_content
+  instruction: 识别当前游戏界面：所处场景、任务追踪文字、可点击按钮、弹窗及按键提示
+  confidence: 0.92
+guidance:
+- 先看清画面再动手：识别是否在战斗、对话、主城、菜单或加载界面。
+- 遇到陌生机制、Boss 卡关或解谜题，先调用 web_search(scope='guide') 查攻略，再结合画面决策。
+- 涉及商城购买、充值、分解高稀有度装备、删除角色等操作必须 ask_human 确认。
+- 对于已适配的刷图/网页游戏，可提示用户按 F8 开启高频视觉闭环（F9 随时急停）。
+error_handling:
+- 窗口未启动: 通过 Steam/WeGame 或桌面快捷方式启动，等待加载完成
+- 游戏弹窗遮挡: 先识别是奖励领取还是广告/充值弹窗，只关无害弹窗，充值窗口立即关闭或 ask_human
+- 连续操作画面无变化: 检查焦点是否留在游戏窗口内，必要时重新 launch 聚焦
+success_criteria: 稳定识别游戏界面并按目标推进任务或安全交接给游戏闭环
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

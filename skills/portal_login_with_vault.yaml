@@ -1,0 +1,44 @@
+name: portal_login_with_vault
+description: 使用加密凭据库隔离填充账号与密码登录网站或后台系统，绝不暴露明文密码
+category: recovery
+triggers:
+- 登录
+- 后台系统
+- login
+- sign in
+- 账号密码
+- 进入后台
+preconditions:
+- 对应服务账号已存入加密 CredentialVault
+param_hints:
+  service: 凭据库中的服务标识
+steps:
+- action: fill_credentials
+  service: '{service}'
+  field: username
+  into: 账号框
+  confidence: 0.95
+- action: fill_credentials
+  service: '{service}'
+  field: password
+  into: 密码框
+  confidence: 0.95
+- action: click_element
+  target: 登录
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+guidance:
+- 严禁在日志、提示词或回复中输出明文密码；一律通过 fill_credentials 动作安全注入。
+- 遇到图形验证码、滑块、短信/邮箱二次验证或扫码登录，立即 ask_human 请用户亲自完成。
+error_handling:
+- 凭据库未配置该服务: 立即 ask_human 请用户登录或录入凭据
+- 出现验证码/人机验证: 立即 ask_human，严禁自动破解验证码
+success_criteria: 安全完成登录并进入目标页面
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

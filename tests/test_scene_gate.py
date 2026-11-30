@@ -223,3 +223,24 @@ def test_negative_beats_positive_when_hud_still_visible(tmp_path):
     assert det.diag["gate_reason"].startswith("negative:"), (
         f"反例没优先于正向，实际原因 {det.diag['gate_reason']}"
         f"（正向 {det.diag['gate_best']:.3f} / 反例 {det.diag['gate_neg_best']:.3f}）")
+
+
+def test_unmatched_reports_best_score_and_nearest_template():
+    """没认出来时必须给出"最高分 + 最像哪张"。
+
+    这个数字是分诊的关键：0.78/0.80 是阈值差一点（补一张或调阈值就行），
+    0.30 是模板根本来自别的游戏（得重新裁）。两者在日志里长得一模一样，
+    所以必须把分数报出来。另外要保证报的是**最高**分，不是最后一张的分 ——
+    否则数字取决于模板遍历顺序，等于随机。
+    """
+    frame = _load(COMBAT)
+    # 阈值抬到 1.01：任何模板都不可能命中，但最高分仍应照实报出
+    det = _det(threshold=1.01)
+    st = det.process(frame, 1000)
+
+    assert st.in_game is False
+    assert st.gate_reason == "unmatched"
+    assert st.gate_best > 0.5, f"战斗画面至少该匹配到某个 HUD 部件，实际 {st.gate_best}"
+    assert st.gate_near, "要说清最像哪一张模板"
+    assert st.gate_best == pytest.approx(det.diag["gate_best"])
+    assert det.diag["gate_near"] == st.gate_near

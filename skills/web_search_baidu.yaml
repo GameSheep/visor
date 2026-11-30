@@ -1,0 +1,58 @@
+name: web_search_baidu
+description: 打开 Chrome 访问百度首页，在站内搜索框搜索关键词并过滤广告提取有效结果
+category: web
+triggers:
+- 百度
+- baidu
+- 百度搜索
+- 去百度搜
+- 搜一下
+- 上网搜
+- 网上查
+preconditions:
+- 需要联网；禁止把搜索词直接敲进浏览器地址栏
+param_hints:
+  query: 要搜索的关键词
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: https://www.baidu.com
+  into: 地址栏
+  enter: true
+  confidence: 0.95
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 10
+  confidence: 0.9
+- action: click_element
+  target: 百度搜索框
+  confidence: 0.9
+- action: type_text
+  text: '{query}'
+  into: 百度搜索框
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+- action: extract_content
+  instruction: 提取关于「{query}」的百度有机搜索结果、步骤与有效链接，忽略广告和热搜榜
+  confidence: 0.92
+guidance:
+- 确认结果页 URL 包含 baidu.com/s，而非其他默认搜索引擎。
+- 提取结果时自动忽略右侧热搜榜、大家还在搜与标注广告的推广项。
+error_handling:
+- 找不到百度搜索框: 点击「百度一下」按钮左侧输入区域或直接用 web_search 补充结果
+- 结果摘要不够完整: 点击最相关的第一条有机结果链接进入详情页再 extract_content
+success_criteria: 在百度搜索结果页提取出清晰、无广告干扰的答案与链接
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

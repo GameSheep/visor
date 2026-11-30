@@ -1,0 +1,138 @@
+name: auto_15_taobao_keyboard_sales
+description: 15_taobao_keyboard_sales
+category: general
+triggers:
+- 15_taobao_keyboard_sales
+preconditions: []
+param_hints: {}
+steps:
+- action: type_text
+  confidence: 0.95
+  text: https://s.taobao.com/search?q=机械键盘+青轴
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: wait_until
+  confidence: 0.9
+  direction: down
+  amount: 3
+  condition: page_loaded
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.9
+  keys: esc
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: wait_until
+  confidence: 0.9
+  direction: down
+  amount: 3
+  condition: page_loaded
+  timeout: 5.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: call_code_agent
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  code: "Add-Type -AssemblyName System.Windows.Forms\nAdd-Type -AssemblyName Microsoft.VisualBasic\n\
+    \n$chrome = Get-Process chrome -ErrorAction SilentlyContinue | Where-Object {\
+    \ $_.MainWindowTitle -ne \"\" } | Select-Object -First 1\nif (-not $chrome) {\
+    \ Write-Output \"NO_CHROME\"; exit }\n[Microsoft.VisualBasic.Interaction]::AppActivate($chrome.Id)\n\
+    Start-Sleep -Milliseconds 800\n\n# 用鼠标点击页面中央，确保焦点在网页正文\nAdd-Type @\"\nusing System;\n\
+    using System.Runtime.InteropServices;\npublic class M {\n  [DllImport(\"user32.dll\"\
+    )] public static extern bool SetCursorPos(int x,int y);\n  [DllImport(\"user32.dll\"\
+    )] public static extern void mouse_event(uint f,uint dx,uint dy,uint d,UIntPtr\
+    \ e);\n  [DllImport(\"user32.dll\")] public static extern bool GetWindowRect(IntPtr\
+    \ h, out RECT r);\n  public struct RECT { public int L,T,R,B; }\n}\n\"@\n$h =\
+    \ $chrome.MainWindowHandle\n$r = New-Object M+RECT\n[M]::GetWindowRect($h, [ref]$r)\
+    \ | Out-Null\n$cx = [int](($r.L + $r.R)/2); $cy = [int](($r.T + $r.B)/2)\n[M]::SetCursorPos($cx,\
+    \ $cy) | Out-Null\nStart-Sleep -Milliseconds 200\n[M]::mouse_event(0x0002,0,0,0,[UIntPtr]::Zero)\
+    \  # left down\n[M]::mouse_event(0x0004,0,0,0,[UIntPtr]::Zero)  # left up\nStart-Sleep\
+    \ -Milliseconds 500\n\n# 全选复制\n[System.Windows.Forms.SendKeys]::SendWait(\"^a\"\
+    )\nStart-Sleep -Milliseconds 600\n[System.Windows.Forms.SendKeys]::SendWait(\"\
+    ^c\")\nStart-Sleep -Milliseconds 1000\n\n$text = Get-Clipboard -Raw\nWrite-Output\
+    \ (\"LEN=\" + $text.Length)\nWrite-Output (\"HAS_YEN=\" + ($text -match '¥'))\n\
+    Write-Output (\"HAS_XIAOLIANG=\" + ($text -match '销量'))\nWrite-Output \"-----HEAD-----\"\
+    \nWrite-Output $text.Substring(0, [Math]::Min(2500, $text.Length))"
+  language: powershell
+  params: {}
+- action: hotkey
+  confidence: 0.95
+  keys: ctrl+l
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.82
+  text: 机械键盘 青轴
+  into: 搜索框
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.85
+  target: 销量
+  fallback: hotkey:esc
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取与「去淘宝搜一下机械键盘 青轴，按销量排序后把前5个商品名称和价格整理出来」相关的前排商品列表与价格
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.68
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #15_taobao_keyboard_sales (14步->10步)'
+uses: 0
+status: draft
+failures: []

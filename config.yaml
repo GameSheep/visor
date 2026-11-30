@@ -10,7 +10,7 @@ server:
   host: 0.0.0.0
   port: 8765
   # 本地自用**不需要 token**（页面直接打开就能用）。
-  # 要暴露到不可信网络再打开：require_token: true
+  # 非回环地址强制使用 token；此选项控制回环地址是否也需要鉴权。
   require_token: false
   # token: 留空则自动生成到 .token 文件；或用环境变量 AUTOGAME_TOKEN 覆盖
 
@@ -241,11 +241,11 @@ decision:
       base_url: http://127.0.0.1:11434
       model: qwen2.5:3b
       timeout_s: 8.0
-    # 慢规划器：自由推理"这局面该怎么办"，给更大的模型
+    # 慢规划器：自由推理"这局面该怎么办"，使用支持视觉理解的快速多模态模型
     planner:
       provider: openai
       base_url: https://api.deepseek.com
-      model: deepseek-chat
+      model: deepseek-flash
       timeout_s: 30.0
       api_key_env: AUTOGAME_ARBITER_KEY
     # 经验库：留空 = profiles/<当前profile>/knowledge（和人工整理的 game.md 同目录）

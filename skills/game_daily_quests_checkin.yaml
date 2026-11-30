@@ -1,0 +1,48 @@
+name: game_daily_quests_checkin
+description: 进入游戏后依次识别并完成每日签到、邮件领奖、活跃度/日常任务领取（严格屏蔽充值与商城按钮）
+category: game
+triggers:
+- 每日签到
+- 做日常
+- 清日常
+- 领奖励
+- 一键领取
+- 游戏签到
+- 收菜
+- 日常任务
+preconditions:
+- 游戏已登录进入主城或大厅
+param_hints:
+  game_name: 游戏窗口名
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: extract_content
+  instruction: 识别大厅红点入口：每日签到、邮件、活动领奖、日常任务，严禁识别充值/首充/礼包
+  confidence: 0.92
+- action: click_element
+  target: 签到
+  fallback: hotkey:escape
+  confidence: 0.88
+- action: click_element
+  target: 领取
+  confidence: 0.88
+- action: hotkey
+  keys: escape
+  confidence: 0.9
+guidance:
+- 任何含「充值/首充/元宝/钻石/礼包/购买/VIP」的红点一律忽略，绝不点击！
+- 领取完一个面板按 Esc 返回主界面再检查下一个红点。
+error_handling:
+- 弹出活动促销弹窗: 直接点关闭或按 Esc 关掉，不要误点购买
+- 画面在加载中: 先 wait_until 画面稳定再点击
+success_criteria: 安全完成免费日常签到与奖励领取且零付费误触
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

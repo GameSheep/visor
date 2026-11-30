@@ -1,0 +1,40 @@
+name: game_death_recovery_and_stuck
+description: 游戏角色阵亡或卡墙/失焦/弹窗卡死时的分级自救（选免费安全复活、脱困位移、按 Esc 清理异常界面）
+category: game
+triggers:
+- 卡住了
+- 卡墙
+- 角色死了
+- 复活
+- 脱困
+- 游戏卡死
+- 回到战斗
+- 失焦恢复
+preconditions:
+- 游戏运行中出现停滞、阵亡或异常遮挡
+param_hints:
+  game_name: 游戏窗口名
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: game_hud
+  scope: hud
+  confidence: 0.95
+- action: extract_content
+  instruction: 诊断异常原因：复活弹窗、断线重连、遮挡菜单还是人物撞墙
+  confidence: 0.94
+- action: hotkey
+  keys: escape
+  confidence: 0.88
+guidance:
+- 阵亡弹窗只选「免费复活 / 返回主城 / 复活点复活」，严禁点击消耗货币的「原地复活」！
+- 撞墙卡位时依次尝试 key_hold('a', 0.4)、key_hold('d', 0.4)、按空格闪避或点击角色反向地面脱困。
+error_handling:
+- 游戏掉线或崩溃: 明确回报断线提示并 ask_human 是否重新登录
+success_criteria: 角色安全复活脱困并恢复正常可交互状态
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

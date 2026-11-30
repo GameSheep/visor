@@ -1,0 +1,36 @@
+name: popup_dismiss_and_resume
+description: 识别并安全关闭遮挡当前任务的弹窗（更新提醒/提示框/广告），然后继续主流程
+category: recovery
+triggers:
+- 关闭弹窗
+- 弹窗
+- 提醒窗口
+- 更新提醒
+- 遮挡
+- 关掉提示
+preconditions:
+- 当前屏幕存在遮挡弹窗
+param_hints:
+  popup_button: 关闭弹窗按钮名（如 以后再说 / 关闭 / 取消 / 确定）
+steps:
+- action: extract_content
+  instruction: 先看清弹窗内容，判断点关闭/稍后是否安全（避免误点确定删除或立即重启）
+  confidence: 0.95
+- action: click_element
+  target: '{popup_button}'
+  fallback: hotkey:escape
+  confidence: 0.9
+- action: wait_until
+  condition: 弹窗消失
+  timeout: 5
+  confidence: 0.9
+guidance:
+- 关弹窗前先读清按钮含义：系统更新选「稍后/关闭」而非「立即重启」；未保存提示要先看是否该保存。
+error_handling:
+- 点关闭按钮无效: 尝试按 Esc 或 Alt+F4（仅在确认弹窗为独立前台窗时）
+success_criteria: 遮挡弹窗消失，原应用恢复可交互状态
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

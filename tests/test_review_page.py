@@ -35,21 +35,22 @@ def test_review_manifest_and_image():
                              headers={"X-Token": "e2e-test-token"})
             assert r.status_code == 200
             d = r.json()
+            r = await hc.post(f"{srv.url}/api/media-session", headers={"X-Token":"e2e-test-token"})
+            assert r.status_code == 200
             if has_batch:
                 assert d["total"] >= 90, f"batch 至少 90 项，实际 {d['total']}"
                 assert d["a_press"] == 0, "全部图片按 A 必须为 0"
                 first = d["items"][0]
                 assert first["image"].startswith("/review/img?src=batch&name=")
                 # 图片服务
-                r = await hc.get(f"{srv.url}{first['image']}"
-                                 f"&token=e2e-test-token")
+                r = await hc.get(f"{srv.url}{first['image']}")
                 assert r.status_code == 200
                 assert r.headers["content-type"].startswith("image/")
             else:
                 assert d["total"] == 0, "无素材时应返回空清单而不是报错"
             # 目录穿越防护
             r = await hc.get(f"{srv.url}/review/img?src=batch"
-                             f"&name=..%2F..%2Fconfig.yaml&token=e2e-test-token")
+                             f"&name=..%2F..%2Fconfig.yaml")
             assert r.status_code in (400, 404), "目录穿越必须被拒"
             # 页面加载
             r = await hc.get(f"{srv.url}/review")
@@ -82,7 +83,7 @@ def test_review_replay_manifest():
             first = d["items"][0]
             assert first["image"].startswith("/review/img?src=replay&name=user_farm/")
             # 图片可达
-            r = await hc.get(f"{srv.url}{first['image']}&token=e2e-test-token")
+            r = await hc.get(f"{srv.url}{first['image']}", headers={"X-Token":"e2e-test-token"})
             assert r.status_code == 200
 
     asyncio.run(main())

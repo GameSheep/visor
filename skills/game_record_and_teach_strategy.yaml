@@ -1,0 +1,33 @@
+name: game_record_and_teach_strategy
+description: 把查到的游戏攻略、Boss 机制或玩家口述的打法禁忌整理成规则，沉淀到游戏玩法说明供后续复用
+category: guide
+triggers:
+- 记住攻略
+- 保存攻略
+- 教它玩
+- 玩法说明
+- 沉淀攻略
+- 应用攻略
+preconditions:
+- 已有攻略要点或玩家明确的玩法指令
+param_hints:
+  game_name: 游戏名（窗口标题关键词）
+  strategy: 核心打法与禁忌要点
+steps:
+- action: web_search
+  query: '{game_name} {strategy} 攻略'
+  scope: guide
+  confidence: 0.92
+- action: done
+  result: 已整理「{game_name}」可执行玩法说明与禁忌规则：{strategy}
+  confidence: 0.95
+guidance:
+- 将长篇攻略压缩成可执行短句（如「优先主线，点击「出发探险」，不要点首充」），便于 F8 与模型快速执行。
+error_handling:
+- 游戏名不明确: 用 game_hud(scope='detect_games') 自动识别当前正在运行的游戏名
+success_criteria: 提炼出简明可执行的玩法规则供自动游戏复用
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

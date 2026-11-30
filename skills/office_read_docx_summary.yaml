@@ -1,0 +1,35 @@
+name: office_read_docx_summary
+description: 直接解析本地 Word (.docx) 文档正文与表格并提炼核心结论、风险点与待办事项
+category: office
+triggers:
+- docx
+- word文档
+- 读word
+- 读取文档
+- 总结文档
+- 合同
+- 方案文档
+- 标书
+preconditions:
+- 目标 .docx 文件位于本机可读路径
+param_hints:
+  file_path: Word 文档路径或桌面文件名
+steps:
+- action: office_tool
+  scope: read_doc
+  target: '{file_path}'
+  confidence: 0.96
+- action: done
+  result: 已解析 Word 文档「{file_path}」并整理核心要点
+  confidence: 0.95
+guidance:
+- 优先用 office_tool(scope='read_doc') 直接无损提取 Word 段落和表格，比打开 Word 滚动截屏快 10 倍且零漏字。
+- 若文档需要批注或可视化排版检查，再 launch('word') 打开复核。
+error_handling:
+- 只知道关键词不知道路径: 先调用 office_tool(scope='find_files') 在桌面/文档/下载目录定位完整路径
+success_criteria: 完整提取 Word 正文与表格并输出清晰结构化摘要
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

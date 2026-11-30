@@ -1,0 +1,67 @@
+name: auto_17_vscode_run_pytest
+description: 17_vscode_run_pytest
+category: general
+triggers:
+- 17_vscode_run_pytest
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: code
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: call_code_agent
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 120.0
+  scope: page
+  instruction: 确保本地 VS Code 已打开 C:\Code\auto-game 窗口，并使用项目 .venv 的 Python（.venv\Scripts\python.exe）限时运行一次
+    pytest，输出退出码与通过/失败/跳过数量。
+  field: password
+  code: "import subprocess, os, re, shutil\nwd = r'C:\\Code\\auto-game'\n# Switch/open\
+    \ VS Code to auto-game workspace cleanly\ncode_bin = shutil.which('code') or os.path.expandvars(r'%LOCALAPPDATA%\\\
+    Programs\\Microsoft VS Code\\Code.exe')\nif code_bin and os.path.exists(code_bin):\n\
+    \    try:\n        subprocess.Popen([code_bin, '-r', wd], stdout=subprocess.DEVNULL,\
+    \ stderr=subprocess.DEVNULL)\n    except Exception:\n        pass\npy = os.path.join(wd,\
+    \ '.venv', 'Scripts', 'python.exe')\nprint('PY exists:', os.path.exists(py))\n\
+    \nbase = [py, '-m', 'pytest', '-q', '--no-cov', '-p', 'no:cacheprovider']\ncore\
+    \ = ['tests/test_agent.py','tests/test_arbiter.py','tests/test_atomic.py',\n \
+    \       'tests/test_task.py','tests/test_fsm.py','tests/test_motion.py',\n   \
+    \     'tests/test_settings.py','tests/test_humanize.py']\n\ndef run(args, limit):\n\
+    \    try:\n        r = subprocess.run(args, cwd=wd, capture_output=True, text=True,\
+    \ timeout=limit)\n        return r.returncode, (r.stdout or '') + (r.stderr or\
+    \ ''), False\n    except subprocess.TimeoutExpired as e:\n        def dec(x):\n\
+    \            if x is None: return ''\n            return x.decode('utf-8','ignore')\
+    \ if isinstance(x, bytes) else str(x)\n        return None, dec(e.stdout) + dec(e.stderr),\
+    \ True\n\ncode, out, timed = run(base, 90)\nmode = 'FULL'\nif timed:\n    print('FULL\
+    \ RUN TIMEOUT (>90s), falling back to core suites...')\n    mode = 'CORE'\n  \
+    \  code, out, timed = run(base + core, 180)\n\nprint('MODE:', mode)\nprint('EXIT\
+    \ CODE:', code)\nlines = out.strip().splitlines()\nprint('----- last 25 lines\
+    \ -----')\nprint('\\n'.join(lines[-25:]))\n\nm = None\nfor ln in reversed(lines):\n\
+    \    if re.search(r'\\d+ (passed|failed|error)', ln):\n        m = ln; break\n\
+    print('SUMMARY LINE:', m)\n\npassed = failed = skipped = errors = 0\nif m:\n \
+    \   for k, pat in (('passed','passed'),('failed','failed'),('skipped','skipped'),('errors','error')):\n\
+    \        mm = re.search(r'(\\d+) ' + pat, m)\n        if mm:\n            if k=='passed':\
+    \ passed=int(mm.group(1))\n            elif k=='failed': failed=int(mm.group(1))\n\
+    \            elif k=='skipped': skipped=int(mm.group(1))\n            else: errors=int(mm.group(1))\n\
+    print(f'COUNTS passed={passed} failed={failed} skipped={skipped} errors={errors}')\n\
+    \nif failed or errors or code not in (0, 5):\n    fails = [ln for ln in lines\
+    \ if ln.startswith('FAILED') or ln.startswith('ERROR')]\n    print('--- first\
+    \ 3 failure lines ---')\n    for ln in fails[:3]:\n        print(ln[:400])"
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #17_vscode_run_pytest (2步->2步)'
+uses: 0
+status: draft
+failures: []

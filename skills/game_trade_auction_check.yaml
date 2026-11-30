@@ -1,0 +1,47 @@
+name: game_trade_auction_check
+description: 打开游戏交易行/拍卖行搜索目标装备或材料、按单价排序比价（任何购买/竞拍前必须人工确认）
+category: game
+triggers:
+- 交易行
+- 拍卖行
+- 查物价
+- 比价装备
+- 买材料
+- 扫货
+- 市场价格
+preconditions:
+- 角色处于可打开交易行的安全区域；下单购买强制人工确认
+param_hints:
+  game_name: 游戏名
+  item_name: 要查价的物品名
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: click_element
+  target: 交易行
+  confidence: 0.88
+- action: type_text
+  text: '{item_name}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: click_element
+  target: 单价
+  confidence: 0.86
+- action: extract_content
+  instruction: 读取「{item_name}」最低前 5 条挂单的单价、数量与属性
+  confidence: 0.94
+- action: ask_human
+  question: 已查到「{item_name}」交易行最低价列表，是否需要确认购买？
+  confidence: 1.0
+guidance:
+- 查价属于只读安全操作，但真正点击「购买 / 一口价 / 竞拍」消耗游戏资产前必须由玩家确认！
+error_handling:
+- 搜不到物品: 核对游戏内物品全称与繁简体差异
+success_criteria: 准确汇报最低价挂单明细并在购买前安全等待确认
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

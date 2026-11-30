@@ -39,6 +39,29 @@ def _setup_logging() -> None:
     )
 
 
+def start_desktop_trace_console() -> None:
+    """把桌面执行链的关键节点同步到当前控制台。
+
+    桌面任务跑在另一个进程里（监听器起的子进程，没有控制台），所以以前
+    `start_desktop.cmd` 的窗口只在任务开始/结束时有几行字。这里跟着
+    `logs/desktop/trace.log` 走：模型请求、OCR 结果、标签页判断、点击坐标、
+    按键、采集和交付都会当场打出来。
+    """
+    from autogame.desktop_trace import follow, path
+
+    def show(record) -> None:
+        at = record.get("at")
+        try:
+            stamp = time.strftime("%H:%M:%S", time.localtime(float(at)))
+        except (TypeError, ValueError, OSError):
+            stamp = "--:--:--"
+        print(f"[桌面 {stamp}] {record.get('msg')}", flush=True)
+
+    print(f"[桌面] 关键节点会显示在这里；原始记录：{path()}", flush=True)
+    threading.Thread(target=follow, args=(show,), kwargs={"stop": threading.Event()},
+                     name="desktop-trace-console", daemon=True).start()
+
+
 def _load_dashboard() -> str:
     return (ROOT / "web" / "dashboard.html").read_text(encoding="utf-8")
 
@@ -126,6 +149,7 @@ def main() -> None:
     args = parser.parse_args()
 
     _setup_logging()
+    start_desktop_trace_console()
     prof = None
     profile_id = args.profile or os.environ.get("AUTOGAME_PROFILE", "").strip()
     if not profile_id:
@@ -152,6 +176,11 @@ def main() -> None:
         cfg.capture.fps = args.fps
     if args.nav:
         cfg.decision.nav_enabled = True
+
+    if cfg.server.host not in {"127.0.0.1", "::1", "localhost"}:
+        if not cfg.server.token:
+            parser.error("局域网控制服务需要配置 token")
+        cfg.server.require_token = True
 
     executor = build_executor(cfg.executor)
     pipeline = VisionPipeline(cfg.vision)
@@ -184,13 +213,13 @@ def main() -> None:
         else:
             print(f"          http://<本机局域网IP>:{port}/settings   ← 从别的电脑/手机用这个")
         print(f"  仪表盘: {local}/")
-        print(f"  代理连接: ws://<游戏PC> → {f'http://{ips[0]}' if ips else local}/ws/agent?token=<token>")
+        print(f"  代理连接: ws://<游戏PC> → {f'http://{ips[0]}' if ips else local}/ws/agent（X-Token 请求头）")
     else:
         url = f"http://{cfg.server.host}:{port}"
         print(f"  autogame 服务端  {url}")
         print(f"  配置页: {url}/settings")
         print(f"  仪表盘: {url}/")
-        print(f"  代理连接: ws://<游戏PC> → {url}/ws/agent?token=<token>")
+        print(f"  代理连接: ws://<游戏PC> → {url}/ws/agent（X-Token 请求头）")
     print(f"  执行器: {cfg.executor.backend}  采集fps: {cfg.capture.fps}")
     print("=" * 62)
 

@@ -1,0 +1,345 @@
+name: auto_06_notepadpp_meeting_txt
+description: 06_notepadpp_meeting_txt
+category: general
+triggers:
+- 06_notepadpp_meeting_txt
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.95
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: notepad++
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.95
+  text: C:\Users\seal\Desktop\meeting.txt
+  into: 文件名输入框
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前『确认另存为』对话框的完整内容：文件名输入框中的文字、路径、按钮（保存/取消/是/否），判断是否已输入完整路径
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: alt+y
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前 Notepad++ 窗口标题、编辑区内容与状态栏，确认是否已保存为桌面 meeting.txt 且内容完整
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 确定
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.68
+  keys: ctrl+s
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.85
+  target: '#10'
+  fallback: type_text(meeting.txt, into=文件名输入框)
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 保存(S)
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: alt+y
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 确定
+  fallback: hotkey:enter
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.82
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: notepad++
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: '#10'
+  fallback: type_text(meeting.txt, into='文件名(N)')
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 保存(S)
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: alt+y
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前 Notepad++ 窗口标题、编辑区是否有会议纪要正文内容、以及是否还有弹窗
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 确定
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前 Notepad++ 编辑区内容，确认 meeting.txt 标签页是否为空、是否有正文
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: '#10'
+  fallback: type_text(meeting.txt, into='文件名(N)')
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 保存(S)
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: alt+y
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前 Notepad++ 窗口标题、编辑区内容与状态栏，确认 meeting.txt 是否已保存且内容是否写入
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 确定
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.9
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 查看当前 Notepad++ 编辑区内容，确认 meeting.txt 标签页里是否有会议纪要正文
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.85
+  text: C:\Users\seal\Desktop\meeting.txt
+  into: 文件名输入框
+  enter: true
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.9
+  keys: alt+y
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.85
+  keys: enter
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.85
+  text: '会议纪要
+
+    日期：2026-11-28
+
+
+    一、会议主题：项目进度同步
+
+    二、参会人员：全体成员
+
+    三、讨论要点：
+
+    1. 本周任务完成情况汇报
+
+    2. 下周工作计划安排
+
+    3. 风险与问题讨论
+
+    四、决议事项：
+
+    1. 按计划推进各项任务
+
+    2. 及时同步进度与问题
+
+    五、待办事项：
+
+    - 各成员按时提交周报
+
+    - 下次会议时间另行通知'
+  into: Notepad++ 编辑区
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: code_act
+  confidence: 0.95
+  target: 校验桌面 meeting.txt 内容
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  code: "import os\np=r'C:\\Users\\seal\\Desktop\\meeting.txt'\nprint('exists:',os.path.exists(p))\n\
+    print('size:',os.path.getsize(p) if os.path.exists(p) else -1)\nif os.path.exists(p):\n\
+    \    print(open(p,encoding='utf-8',errors='replace').read()[:300])"
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #06_notepadpp_meeting_txt (37步->29步)'
+uses: 0
+status: draft
+failures: []

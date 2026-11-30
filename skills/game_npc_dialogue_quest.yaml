@@ -1,0 +1,38 @@
+name: game_npc_dialogue_quest
+description: 识别游戏主线/支线任务追踪、NPC 对话选项与交互按键提示（F/E/空格），顺畅推进剧情任务
+category: game
+triggers:
+- 做主线
+- 推剧情
+- 过剧情
+- npc对话
+- 交任务
+- 接任务
+- 任务指引
+- 跑图任务
+preconditions:
+- 游戏已进入角色可操作状态
+param_hints:
+  game_name: 游戏窗口名
+steps:
+- action: launch
+  app_name: '{game_name}'
+  confidence: 0.95
+- action: extract_content
+  instruction: 识别左侧/右侧任务追踪栏目标、屏幕底部对话选项及交互键提示（按F/E/空格）
+  confidence: 0.92
+- action: click_element
+  target: 继续
+  fallback: hotkey:space
+  confidence: 0.88
+guidance:
+- 遇到分支剧情且涉及重大阵营/结局选择时，先用 extract_content 列出选项并用 ask_human 让玩家拍板。
+- 看到「按F交互」「按空格继续」直接用对应按键响应，比找鼠标落点更稳。
+error_handling:
+- 找不到任务目标 NPC: 按 M 打开地图查看金色感叹号/问号标记，或点击任务追踪文字触发自动寻路
+success_criteria: 顺利推进对话与任务节点，无误触付费或危险选项
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

@@ -114,7 +114,8 @@ def test_watchdog_reports_itself(ino: str):
     assert "watchdog_release" in ino
 
 
-def test_every_command_refreshes_last_rx(ino: str):
-    """任何一条命令都算"主机还活着"，否则长时间只发 mouse_move 会被误判超时。"""
+def test_only_valid_hold_refreshes_watchdog(ino: str):
     body = ino[ino.index("static bool handle_line"):]
-    assert "last_rx_ms = millis()" in body[:400]
+    assert body.count("last_rx_ms = millis()") == 1
+    down = body.split('op == "key_down"', 1)[1].split('op == "key_up"', 1)[0]
+    assert down.index("if (!code)") < down.index("last_rx_ms = millis()")

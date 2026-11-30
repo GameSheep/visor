@@ -1,0 +1,46 @@
+name: github_readme_summary
+description: 查看 GitHub 仓库页面并提炼 README 的核心功能与要点
+category: web
+triggers:
+- github
+- readme
+- 开源项目
+- 仓库总结
+- 项目介绍
+preconditions:
+- 仓库页面已在浏览器打开或已知仓库地址
+param_hints:
+  repo_url: GitHub 仓库 URL
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: '{repo_url}'
+  into: 地址栏
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 12
+  confidence: 0.9
+- action: scroll
+  direction: down
+  amount: 4
+  confidence: 0.9
+- action: extract_content
+  instruction: 读取 README 正文并总结项目定位、核心特性与安装用法
+  confidence: 0.92
+guidance:
+- 如果 README 较长，滚动 1~2 次把安装与使用段也纳入观察再总结。
+error_handling:
+- GitHub 访问缓慢: 等待 5 秒后刷新一次，仍超时则 ask_human
+success_criteria: 输出结构化、准确的 README 核心要点
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

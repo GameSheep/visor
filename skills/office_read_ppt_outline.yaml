@@ -1,0 +1,33 @@
+name: office_read_ppt_outline
+description: 直接解析 PowerPoint (.pptx) 每页幻灯片标题与文字，整理演讲大纲与重点
+category: office
+triggers:
+- pptx
+- ppt
+- 幻灯片
+- 演示文稿
+- 读ppt
+- 总结ppt
+- 演讲稿
+preconditions:
+- 目标 .pptx 文件存在
+param_hints:
+  file_path: PPT 文件路径
+steps:
+- action: office_tool
+  scope: read_doc
+  target: '{file_path}'
+  confidence: 0.96
+- action: done
+  result: 已提取 PPT「{file_path}」逐页大纲与核心结论
+  confidence: 0.95
+guidance:
+- 先用 office_tool(scope='read_doc') 按页提取全部文本；若某页包含关键图表，再打开 PowerPoint 针对该页截屏分析。
+error_handling:
+- 文件是旧版 .ppt 格式: launch('powerpoint') 打开文件后逐页 extract_content
+success_criteria: 输出逐页清晰大纲与核心汇报要点
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

@@ -207,6 +207,12 @@ class SceneState(BaseModel):
     monsters: list[Monster] = Field(default_factory=list)  # 战斗区域怪物
     in_game: bool = True  # 场景门：战斗 HUD 存在才为 True（False 时 FSM 禁止输出命令）
     gate_reason: str = ""  # 门禁判定原因：negative:<模板> / skillbar / unmatched / no_template / disabled
+    gate_best: float = 0.0  # 正向模板的最高匹配分（0-1）。"没认出来"时靠它区分
+    #   "差一点"（0.78/0.80，调阈值或补一张）和"根本不像"（0.3，模板是别的游戏）
+    gate_near: str = ""  # 分数最高的那张正向模板名
+    gate_threshold: Optional[float] = None  # 该帧检测实际使用的正向阈值
+    gate_alt: float = 0.0  # 同一帧改用"模板按原尺寸"匹配时的最高分。比 gate_best
+    #   高出很多 = 这个游戏的 HUD 不随窗口缩放，模板缩放策略要改，不是补模板
     loading: bool = False  # 加载/黑屏过场（FSM 保持不动）
     frame_delta: float = 0.0  # 与上一帧的变化像素占比（防撞墙用）
     ocr_used: bool = False

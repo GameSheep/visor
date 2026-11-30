@@ -1,0 +1,45 @@
+name: im_wechat_check_messages
+description: 唤醒微信，搜索并切换至目标联系人或群聊，读取最新聊天消息
+category: messaging
+triggers:
+- 微信
+- wechat
+- 看微信
+- 微信消息
+- 微信群
+- 查微信
+preconditions:
+- 微信桌面端已登录
+param_hints:
+  contact: 微信联系人或群名称
+steps:
+- action: launch
+  app_name: wechat
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+f
+  confidence: 0.95
+- action: type_text
+  text: '{contact}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 5
+  confidence: 0.9
+- action: extract_content
+  instruction: 核对微信聊天顶部名称为「{contact}」，提取中央消息区最底部最新消息
+  confidence: 0.92
+guidance:
+- 微信按 Ctrl+F 聚焦左上角搜索框后，输入名称并回车或点击匹配条目即可进入会话。
+- 先核对聊天窗口顶部名称，再读取最新消息，忽略左侧会话预览的截断文字。
+error_handling:
+- 微信未登录/显示二维码: 立即 ask_human 请用户扫码登录
+- 搜索有多个同名联系人: 用 extract_content 列出候选项并 ask_human 确认选哪一个
+success_criteria: 准确进入目标微信会话并读取最新聊天记录
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

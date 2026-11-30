@@ -1,0 +1,45 @@
+name: im_telegram_send_message
+description: 打开 Telegram 查找会话并起草消息，经人工确认后发送
+category: messaging
+triggers:
+- telegram
+- 电报
+- tg
+- 发tg
+- 电报消息
+preconditions:
+- Telegram 已登录或已配置 desktop.local.yaml
+param_hints:
+  contact: Telegram 会话名
+  message: 消息内容
+steps:
+- action: launch
+  app_name: telegram
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+k
+  fallback: hotkey:ctrl+f
+  confidence: 0.92
+- action: type_text
+  text: '{contact}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: type_text
+  text: '{message}'
+  into: 输入框
+  enter: false
+  confidence: 0.9
+- action: ask_human
+  question: 准备在 Telegram 给「{contact}」发送：「{message}」，确认发送吗？
+  confidence: 1.0
+guidance:
+- 若用户已在 desktop.local.yaml 配置 Telegram Bot 与联系人，也可在对话中直接说「给XX发Telegram：内容」。
+error_handling:
+- 无法连接 Telegram: 提示用户检查网络代理状态后 ask_human
+success_criteria: 定位到目标会话并经用户确认后发出消息
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

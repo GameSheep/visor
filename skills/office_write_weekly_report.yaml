@@ -1,0 +1,35 @@
+name: office_write_weekly_report
+description: 根据工作要点自动生成规范的工作周报/日报，并同时导出 Word (.docx) 与 Markdown 文件
+category: office
+triggers:
+- 写周报
+- 生成周报
+- 工作周报
+- 写日报
+- 工作汇报
+- 汇报材料
+preconditions:
+- 具备本周/今日工作事项要点
+param_hints:
+  title: 周报标题
+  points: 分条列出的工作要点
+steps:
+- action: office_tool
+  scope: create_report
+  target: '{title}'
+  query: weekly
+  text: '{points}'
+  confidence: 0.96
+- action: done
+  result: 已生成规范工作周报（含 .docx 与 .md 文件）
+  confidence: 0.95
+guidance:
+- 按「本周完成 → 数据/成果 → 风险阻塞 → 下周计划」结构组织语言，导出后返回真实文件路径方便直接发送或编辑。
+error_handling:
+- 用户未提供工作要点: 先问用户补充核心完成事项，或读取用户指定的日志/文档提取要点
+success_criteria: 成功落盘可直接在 Word/WPS 打开的规范周报文档
+created: '2026-11-27'
+source: 内置深度办公技能库
+uses: 0
+status: active
+failures: []

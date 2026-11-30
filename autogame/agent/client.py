@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import time
@@ -44,11 +45,12 @@ class AgentClient:
             self.url.replace("https://", "wss://", 1).replace("http://", "ws://", 1)
             .rstrip("/")
         )
-        url = f"{ws_url}/ws/agent?token={token}"
+        url = f"{ws_url}/ws/agent"
+        header_arg = "additional_headers" if "additional_headers" in inspect.signature(websockets.connect).parameters else "extra_headers"
         backoff = self.cfg.capture.reconnect_s
         while not self._stop.is_set():
             try:
-                async with websockets.connect(url, max_size=2**22, ping_interval=10) as ws:
+                async with websockets.connect(url, **{header_arg: {"X-Token": token}}, max_size=2**22, ping_interval=10) as ws:
                     log.info("已连接服务端 %s", self.url)
                     backoff = self.cfg.capture.reconnect_s
                     await self._session(ws)

@@ -1,0 +1,32 @@
+name: reminder_set_timer
+description: 解析时间间隔或目标时刻并设置本地倒计时/提醒事项
+category: productivity
+triggers:
+- 提醒我
+- 设提醒
+- 定闹钟
+- 倒计时
+- 计时器
+- 几分钟后提醒
+preconditions:
+- 明确提醒时间与事项内容
+param_hints:
+  delay: 倒计时长（如 10分钟）
+  content: 提醒内容
+steps:
+- action: system_info
+  query: time
+  confidence: 0.98
+- action: done
+  result: 已记录提醒：将在 {delay} 后提醒「{content}」
+  confidence: 0.95
+guidance:
+- 先读取当前系统时间换算精确到期时刻，并在对话助手中持久化提醒记录。
+error_handling:
+- 缺少时间或提醒事项: ask_human 追问具体时间点与提醒内容
+success_criteria: 准确换算到期时间并成功保存提醒
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

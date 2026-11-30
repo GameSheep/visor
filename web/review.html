@@ -53,15 +53,16 @@
 <main id="list"></main>
 
 <script>
+localStorage.removeItem("ag_token");
 const $ = id => document.getElementById(id);
-$("token").value = localStorage.getItem("ag_token") || "";
-$("token").addEventListener("change", () => localStorage.setItem("ag_token", $("token").value));
+$("token").value = sessionStorage.getItem("ag_token") || "";
+$("token").addEventListener("change", () => sessionStorage.setItem("ag_token", $("token").value));
 
-function tok() { return encodeURIComponent($("token").value.trim()); }
+function tok() { return $("token").value.trim(); }
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
 async function loadSources() {
-  const r = await fetch(`/api/review/sources?token=${tok()}`);
+  const r = await fetch("/api/review/sources",{headers:{"X-Token":tok()}});
   if (r.status === 401) { alert("token 无效"); return; }
   const d = await r.json();
   const sel = $("replayName");
@@ -75,15 +76,15 @@ async function loadSources() {
 }
 
 async function load() {
-  if (!$("token").value.trim()) { alert("请先填 token"); return; }
   const src = $("src").value;
   const list = $("list");
   list.innerHTML = "<p>加载中…</p>";
-  let url = `/api/review/manifest?src=${src}&token=${tok()}`;
+  await fetch("/api/media-session",{method:"POST",headers:{"X-Token":tok()}});
+  let url = `/api/review/manifest?src=${src}`;
   if (src === "replay" && $("replayName").value) {
     url += `&name=${encodeURIComponent($("replayName").value)}`;
   }
-  const r = await fetch(url);
+  const r = await fetch(url,{headers:{"X-Token":tok()}});
   if (r.status !== 200) { list.innerHTML = `<p>加载失败 ${r.status}</p>`; return; }
   const d = await r.json();
   const flt = $("filter").value;
@@ -124,7 +125,7 @@ async function load() {
         <span class="chip">${it.size ? it.size[0] + "x" + it.size[1] : ""}</span>
         ${chips}
       </div>
-      <img loading="lazy" src="${it.image}&token=${tok()}">
+      <img loading="lazy" src="${it.image}">
       ${steps}`;
     list.appendChild(card);
   }

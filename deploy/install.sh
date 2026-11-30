@@ -24,6 +24,15 @@ USER_NAME=autogame
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
+DIGEST=${2:-}
+if ! [[ "$DIGEST" =~ ^[a-fA-F0-9]{64}$ ]]; then
+    echo "用法: sudo deploy/install.sh <包> <受信发布渠道的 SHA-256>" >&2
+    exit 2
+fi
+cp -- "$PKG" "$TMP/package.tar.gz"
+PKG="$TMP/package.tar.gz"
+[[ "$(sha256sum "$PKG" | cut -d' ' -f1)" == "${DIGEST,,}" ]] || { echo "升级包摘要不符" >&2; exit 1; }
+
 echo "[1/6] 系统依赖"
 sudo apt-get update -qq
 sudo apt-get install -y -qq python3-venv python3-pip tar tesseract-ocr tesseract-ocr-chi-sim \
@@ -58,7 +67,7 @@ sudo chown -R "$USER_NAME:$USER_NAME" "$DATA"
 echo "[5/6] 装 release（校验 → 自检 → 切指针）"
 sudo cp "$PKG" "$DATA/packages/" 2>/dev/null || true
 sudo env AUTOGAME_HOME="$APP" AUTOGAME_DATA="$DATA" \
-    "$APP/venv/bin/python" "$TMP/tools/upgrade.py" install "$PKG" || {
+    "$APP/venv/bin/python" "$TMP/tools/upgrade.py" install "$PKG" --sha256 "$DIGEST" || {
         echo "安装失败：上面写了哪一步没过。current 指针没动，现场是干净的。" >&2
         exit 1
     }

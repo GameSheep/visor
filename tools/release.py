@@ -40,7 +40,8 @@ _INCLUDE_PROFILE_DIRS = ("_template", "generic_1280x720")
 _INCLUDE_FILES = (
     "run_server.py", "run_agent.py", "run_sim_agent.py",
     "requirements.txt", "requirements.lock", "config.yaml",
-    "README.md", "pytest.ini",
+    "README.md", "pytest.ini", "run_webgame.py", "start_desktop.cmd", "start_webgame.cmd",
+    "scripts/install_desktop.ps1", "desktop.example.yaml", "scripts/chrome_tabs.ps1", "scripts/read_chrome_links.ps1",
 )
 _SKIP_DIRS = {"__pycache__", ".git", ".venv", "venv", "logs", "assets", "dist",
               ".pytest_cache", ".idea", ".vscode", "node_modules", "snapshots"}
@@ -69,6 +70,8 @@ def collect(root: Path) -> list[Path]:
             if not p.is_file():
                 continue
             if any(part in _SKIP_DIRS for part in p.relative_to(root).parts):
+                continue
+            if p.relative_to(root).as_posix() == "docs/session.md":
                 continue
             if p.suffix.lower() in _SKIP_SUFFIX or p.name in _SKIP_NAMES:
                 continue
@@ -106,6 +109,11 @@ def build(root: str | Path, out_dir: str | Path | None = None,
                                   RECIPE_SCHEMA)
 
     ver = version or ENGINE_VERSION
+    from autogame.upgrade import release_dir
+    try:
+        release_dir(root, ver)
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
     files = collect(root)
     if not files:
         return {"ok": False, "error": f"{root} 下没找到要打包的文件"}
@@ -125,6 +133,7 @@ def build(root: str | Path, out_dir: str | Path | None = None,
     entries = {p.as_posix(): _sha256(root / p) for p in files}
     total = sum((root / p).stat().st_size for p in files)
     manifest = {
+        "build_id": hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest(),
         "engine_version": ver,
         "data_schema": DATA_SCHEMA,
         "min_data_schema": MIN_DATA_SCHEMA,
@@ -181,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
           + ("  [工作区有改动]" if res["dirty"] else ""))
     for w in res.get("warnings") or []:
         print("提示：" + w)
-    print(f"\n装到设备：python tools/upgrade.py install {res['path']}")
+    print(f"\n装到设备：python tools/upgrade.py install {res['path']} --sha256 {res['sha256']}")
     return 0
 
 

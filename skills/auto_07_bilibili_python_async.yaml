@@ -1,0 +1,127 @@
+name: auto_07_bilibili_python_async
+description: 07_bilibili_python_async
+category: general
+triggers:
+- 07_bilibili_python_async
+preconditions: []
+param_hints: {}
+steps:
+- action: launch
+  confidence: 0.98
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: chrome
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: type_text
+  confidence: 0.95
+  text: https://search.bilibili.com/all?keyword=Python异步教程
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: wait_until
+  confidence: 0.9
+  direction: down
+  amount: 3
+  condition: 页面加载完成
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.9
+  target: 最多播放
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: wait_until
+  confidence: 0.9
+  direction: down
+  amount: 3
+  condition: 画面稳定
+  timeout: 5.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.68
+  target: 一个视频告诉你“并发、并行、异步、同步”的区别 15
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: f
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.85
+  target: 全屏按钮
+  fallback: hotkey:f
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: f
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: click_element
+  confidence: 0.68
+  target: Pythonasyncio
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: hotkey
+  confidence: 0.94
+  keys: f
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #07_bilibili_python_async (11步->11步)'
+uses: 0
+status: draft
+failures: []

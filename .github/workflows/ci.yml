@@ -43,6 +43,36 @@ jobs:
       - name: Run tests (with coverage gate)
         run: python -m pytest -q --cov-fail-under=78
 
+  windows-desktop:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q tests/test_desktop.py tests/test_desktop_replay.py tests/test_webgame_restart.py tests/test_audit_regressions.py
+        env:
+          AUTOGAME_WINDOWS_SMOKE: "1"
+      - run: node --test tests/desktop-progress.test.cjs
+      - name: Verify packaged Windows entry points
+        shell: pwsh
+        run: |
+          python tools/release.py --require-clean
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $package = Get-ChildItem dist/autogame-*.tar.gz | Select-Object -First 1
+          $stage = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP desktop-smoke)
+          tar -xf $package.FullName -C $stage.FullName
+          Push-Location $stage.FullName
+          ./scripts/install_desktop.ps1 -Python (Get-Command python).Source
+          ./.venv/Scripts/python.exe run_server.py --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./.venv/Scripts/python.exe run_webgame.py --help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path scripts/read_chrome_links.ps1)) { throw "Missing UI Automation reader" }
+          Pop-Location
+
   preflight:
     name: 部署自检（dryrun，无显示环境）
     runs-on: ubuntu-latest

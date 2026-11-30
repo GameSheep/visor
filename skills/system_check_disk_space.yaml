@@ -1,0 +1,29 @@
+name: system_check_disk_space
+description: 查询电脑 C 盘及各逻辑分区的剩余可用空间、总容量与已用百分比
+category: system
+triggers:
+- c盘
+- d盘
+- 磁盘空间
+- 硬盘空间
+- 可用空间
+- 剩多少空间
+- 空间还剩
+- 存储空间
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  query: disk
+  confidence: 0.98
+guidance:
+- 使用 system_info(query='disk') 直接读取全部逻辑分区精确 GB 数值，比打开资源管理器 OCR 更快更准。
+- 如果某分区使用率超过 90%，在结果中主动提醒用户注意清理空间。
+error_handling:
+- 需要图形化确认: launch('explorer') 打开此电脑并 extract_content 核对
+success_criteria: 准确回报目标磁盘或全部分区的可用空间和总容量
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

@@ -1,0 +1,46 @@
+name: auto_20_settings_wifi_name
+description: 20_settings_wifi_name
+category: general
+triggers:
+- 20_settings_wifi_name
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  confidence: 0.98
+  direction: down
+  amount: 3
+  timeout: 10.0
+  query: network
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: launch
+  confidence: 0.82
+  direction: down
+  amount: 3
+  timeout: 10.0
+  app_name: ms-settings:network-wifi
+  scope: page
+  field: password
+  language: python
+  params: {}
+- action: extract_content
+  confidence: 0.68
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  instruction: 提取与「帮我打开系统设置里的网络和Internet，查看当前连接的Wi-Fi名称」相关的关键信息
+  field: password
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #20_settings_wifi_name (4步->3步)'
+uses: 0
+status: draft
+failures: []

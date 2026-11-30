@@ -1,0 +1,60 @@
+name: shopping_compare_prices
+description: 在购物网站搜索商品，按销量或价格排序并整理前几名商品的名称与价格
+category: web
+triggers:
+- 淘宝
+- 京东
+- 拼多多
+- 买
+- 商品
+- 比价
+- 按销量
+- 价格整理
+- 查价格
+preconditions:
+- 浏览器可打开购物站点，不执行任何下单付款动作
+param_hints:
+  site_url: 购物网站地址
+  product: 商品名称/规格
+steps:
+- action: launch
+  app_name: chrome
+  confidence: 0.95
+- action: hotkey
+  keys: ctrl+l
+  confidence: 0.95
+- action: type_text
+  text: '{site_url}'
+  into: 地址栏
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 页面加载完成
+  timeout: 12
+  confidence: 0.9
+- action: type_text
+  text: '{product}'
+  into: 搜索框
+  enter: true
+  confidence: 0.92
+- action: wait_until
+  condition: 画面稳定
+  timeout: 10
+  confidence: 0.9
+- action: click_element
+  target: 销量
+  confidence: 0.88
+- action: extract_content
+  instruction: 整理前5个「{product}」的商品名称、价格和销量
+  confidence: 0.92
+guidance:
+- 只浏览和比价，严禁点击立即购买、结算或付款按钮。
+- 如遇扫码登录或滑块验证，立即 ask_human 请用户协助通过。
+error_handling:
+- 需要登录或验证码: 立即 ask_human，禁止尝试绕过验证码
+success_criteria: 整理出清晰的商品名称、价格与排序对比清单
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

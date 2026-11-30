@@ -1,198 +1,1178 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>autogame 监控台</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>autogame · 活体神经工作台</title>
 <style>
-  :root { --bg:#0f1216; --panel:#171c23; --fg:#d8dde3; --accent:#4fc3f7; --ok:#66bb6a; --warn:#ffb74d; --bad:#ef5350; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
-  header { display:flex; align-items:center; gap:16px; padding:10px 18px; background:var(--panel); border-bottom:1px solid #2a313b; position:sticky; top:0; }
-  header h1 { font-size:16px; margin:0; letter-spacing:1px; }
-  #state-badge { padding:2px 12px; border-radius:12px; font-weight:600; background:#333; }
-  .st-PAUSED{background:#455a64;} .st-SCANNING{background:#1b5e20;} .st-APPROACHING{background:#e65100;}
-  .st-COOLDOWN{background:#37474f;} .st-PANIC{background:var(--bad);color:#fff;}
-  .st-RECOVERING{background:#6a1b9a;color:#fff;animation:pulse 1.2s infinite;}
-  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.55} }
-  main { display:grid; grid-template-columns: 1fr 340px; gap:14px; padding:14px; max-width:1400px; margin:0 auto; }
-  .panel { background:var(--panel); border:1px solid #2a313b; border-radius:10px; padding:12px; }
-  #stream { width:100%; border-radius:8px; background:#000; min-height:420px; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  button { padding:7px 16px; border:1px solid #3a4350; border-radius:8px; background:#222a33; color:var(--fg); cursor:pointer; font-size:14px; }
-  button:hover { border-color:var(--accent); }
-  button.danger { background:#3e2020; border-color:#7f2d2d; }
-  button.primary { background:#173450; border-color:#2a6f9e; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th,td { text-align:left; padding:4px 8px; border-bottom:1px solid #232a33; }
-  .kpi { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .kpi div { background:#1d242d; border-radius:8px; padding:8px; text-align:center; }
-  .kpi b { display:block; font-size:20px; color:var(--accent); }
-  #events { height:210px; overflow-y:auto; font:12px/1.6 Consolas, monospace; }
-  #events div { border-bottom:1px dashed #222a33; padding:1px 0; }
-  input { padding:7px 10px; border:1px solid #3a4350; border-radius:8px; background:#0d1117; color:var(--fg); width:100%; }
-  .muted { color:#8a939f; font-size:12px; }
-  .tok { color:var(--warn); }
+:root{
+  --bg:#f7f7f5;
+  --surface:#ffffff;
+  --subtle:#f2f3f5;
+  --hover:#f5f6f8;
+  --ink:#111827;
+  --ink-2:#374151;
+  --muted:#596270;
+  --line:#e5e7eb;
+  --line-strong:#d1d5db;
+  --accent:#2563eb;
+  --accent-hover:#1d4ed8;
+  --accent-soft:#eff6ff;
+  --accent-line:#bfdbfe;
+  --accent-ring:rgba(37,99,235,0.16);
+  --good:#047857;
+  --good-bg:#ecfdf5;
+  --good-line:#a7f3d0;
+  --warn:#92400e;
+  --warn-bg:#fffbeb;
+  --warn-line:#fde68a;
+  --bad:#b91c1c;
+  --bad-bg:#fef2f2;
+  --bad-line:#fecaca;
+  --r:12px;
+  --r-sm:8px;
+}
+*{box-sizing:border-box}
+::selection{background:var(--accent-soft);color:var(--accent-hover)}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+
+/* Topbar */
+header{
+  background:var(--surface);border-bottom:1px solid var(--line);
+  height:54px;padding:0 24px;display:flex;align-items:center;gap:12px;
+  position:sticky;top:0;z-index:30;
+}
+.brand{
+  display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;
+  letter-spacing:-.01em;color:var(--ink);text-decoration:none;flex:none;
+}
+.brand svg{color:var(--accent)}
+
+.status-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--subtle);color:var(--ink-2);
+}
+.status-pill .dot{width:7px;height:7px;border-radius:50%;background:#9ca3af;flex:none}
+.st-SCANNING{background:var(--good-bg);color:var(--good);border-color:var(--good-line)}
+.st-SCANNING .dot{background:var(--good)}
+.st-APPROACHING,.st-COOLDOWN{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+.st-APPROACHING .dot,.st-COOLDOWN .dot{background:var(--accent)}
+.st-RECOVERING{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.st-RECOVERING .dot{background:var(--warn)}
+.st-PANIC{background:var(--bad-bg);color:var(--bad);border-color:var(--bad-line)}
+.st-PANIC .dot{background:var(--bad)}
+
+.ctl-group{display:inline-flex;align-items:center;gap:4px;margin-left:4px}
+.spacer{flex:1}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:32px;padding:0 12px;border-radius:var(--r-sm);border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;
+  cursor:pointer;transition:background .15s,border-color .15s,color .15s;text-decoration:none;white-space:nowrap;
+}
+.btn:hover{background:var(--hover);border-color:#9ca3af}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.btn.danger{background:var(--bad-bg);border-color:var(--bad-line);color:var(--bad)}
+.btn.danger:hover{background:#fee2e2;border-color:#fca5a5}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn.ghost:hover{background:var(--subtle);color:var(--ink)}
+.btn.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-hover)}
+.btn.xs{height:26px;padding:0 9px;font-size:12px}
+
+.token-wrap{display:none;align-items:center}
+.token-wrap.on{display:flex}
+.token-wrap input{
+  width:150px;height:32px;padding:0 10px;border:1px solid var(--line-strong);
+  border-radius:var(--r-sm);background:var(--surface);font-size:12.5px;
+}
+
+/* Container */
+.shell{max-width:1200px;margin:0 auto;padding:20px 24px 64px;display:flex;flex-direction:column;gap:18px}
+@media(max-width:760px){header{padding:0 12px;overflow-x:auto}.shell{padding:14px 12px 48px}}
+
+/* Hero Omni-Bar */
+.omni-wrap{
+  background:var(--surface);border:1px solid var(--line-strong);border-radius:14px;
+  padding:14px 16px 12px;transition:border-color .15s,box-shadow .15s;
+}
+.omni-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+.omni-top{display:flex;align-items:flex-start;gap:10px}
+.omni-icon{color:var(--accent);margin-top:4px;flex:none}
+#omniInput{
+  flex:1;border:0;outline:0;resize:none;background:transparent;color:var(--ink);
+  font-size:15px;line-height:1.55;min-height:26px;max-height:180px;padding:1px 0;
+  caret-color:var(--accent);
+}
+#omniInput::placeholder{color:#64748b}
+.omni-kbd{
+  font-size:11.5px;color:var(--muted);background:var(--subtle);border:1px solid var(--line);
+  border-radius:5px;padding:2px 6px;flex:none;margin-top:3px;
+}
+.omni-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-top:10px;padding-top:10px;border-top:1px solid var(--line);
+}
+.omni-modes{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.mode-chip{
+  border:1px solid transparent;background:transparent;padding:3px 9px;border-radius:999px;
+  font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;transition:all .15s;
+}
+.mode-chip:hover{background:var(--subtle);color:var(--ink)}
+.mode-chip.on{background:var(--accent-soft);color:var(--accent-hover);border-color:var(--accent-line);font-weight:600}
+.intent-preview{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;
+  padding:3px 10px;border-radius:999px;background:var(--subtle);color:var(--ink-2);
+}
+.intent-preview.teach,.intent-preview.ingest{background:var(--accent-soft);color:var(--accent-hover)}
+.intent-preview.reflex{background:var(--good-bg);color:var(--good)}
+.intent-preview.config{background:var(--warn-bg);color:var(--warn)}
+
+.starters{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;
+}
+.starter-lbl{font-size:12px;color:var(--muted)}
+.starter{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink-2);
+  font-size:12px;padding:3px 10px;border-radius:999px;cursor:pointer;transition:all .15s;
+}
+.starter:hover{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-hover)}
+
+/* Action receipt banner */
+.receipt{
+  display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:11px 16px;border-radius:10px;border:1px solid var(--good-line);background:var(--good-bg);
+  color:#065f46;font-size:13px;
+}
+.receipt.on{display:flex}
+.receipt.err{border-color:var(--bad-line);background:var(--bad-bg);color:var(--bad)}
+.receipt-body{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.receipt-body b{font-weight:600}
+.receipt-body span{font-size:12px;opacity:.88}
+
+/* Collapsible Live Stage */
+.stage-card{
+  display:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;
+}
+.stage-card.on{display:block}
+.stage-box{
+  position:relative;width:100%;max-height:360px;aspect-ratio:16/9;background:var(--subtle);
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+}
+.stage-box img{width:100%;height:100%;object-fit:contain;display:none;background:#111827}
+.stage-box.live img{display:block}
+.stage-box.live .stage-empty{display:none}
+.stage-empty{text-align:center;color:var(--muted);font-size:13px;padding:20px}
+
+/* Main 2-column living neural workspace */
+.workspace{display:grid;grid-template-columns:1.05fr 1fr;gap:18px;align-items:start}
+@media(max-width:940px){.workspace{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;
+}
+.card-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;
+}
+.card-hd h2{margin:0;font-size:16.5px;font-weight:600;color:var(--ink);letter-spacing:-.015em;display:flex;align-items:center;gap:8px}
+.card-hd .meta{font-size:12px;color:var(--muted);font-weight:400}
+
+.seg-tabs{display:inline-flex;gap:2px;background:var(--subtle);padding:3px;border-radius:8px}
+.seg-tabs button{
+  border:1px solid transparent;background:transparent;padding:4px 10px;border-radius:6px;
+  font-size:12px;font-weight:500;color:var(--ink-2);cursor:pointer;transition:all .15s;
+}
+.seg-tabs button.on{background:var(--surface);color:var(--ink);font-weight:600;border-color:var(--line)}
+
+/* Feed items & inline correction */
+.feed{
+  list-style:none;margin:0;padding:0;max-height:540px;overflow-y:auto;
+  scrollbar-width:thin;scrollbar-color:var(--line-strong) transparent;
+}
+.feed-item{
+  padding:12px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;
+}
+.feed-item:first-child{padding-top:2px}
+.feed-item:last-child{border-bottom:0;padding-bottom:2px}
+.feed-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.feed-title{font-size:13.5px;font-weight:600;color:var(--ink);flex:1;min-width:150px;line-height:1.45}
+.feed-meta{font-size:12px;color:var(--muted);white-space:nowrap}
+.feed-body{font-size:13px;color:var(--ink-2);line-height:1.55}
+.feed-opt{
+  font-size:12.5px;color:var(--accent-hover);background:var(--accent-soft);
+  padding:6px 10px;border-radius:7px;line-height:1.5;
+}
+.feed-empty{padding:18px 0;font-size:13px;color:var(--muted)}
+
+.correct-box{
+  display:flex;gap:8px;align-items:center;margin-top:4px;
+  padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--accent-line);
+}
+.correct-box input{
+  flex:1;border:1px solid var(--line-strong);border-radius:6px;padding:6px 10px;
+  background:var(--surface);font-size:13px;color:var(--ink);outline:none;caret-color:var(--accent);
+}
+.correct-box input::placeholder{color:#64748b}
+.correct-box input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+
+/* Badges & interactive chips */
+.badge{
+  display:inline-flex;align-items:center;font-size:11.5px;padding:1px 8px;border-radius:999px;
+  background:var(--subtle);color:var(--ink-2);font-weight:600;border:1px solid var(--line);
+}
+.badge.ok{background:var(--good-bg);color:var(--good);border-color:var(--good-line)}
+.badge.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.badge.accent{background:var(--accent-soft);color:var(--accent-hover);border-color:var(--accent-line)}
+
+.tier-tag{
+  font-size:11px;font-weight:600;padding:2px 7px;border-radius:5px;
+  background:var(--subtle);color:var(--muted);
+}
+
+/* Interactive toggle pills (Spinal & Brain layers) */
+.chip-wrap{display:flex;flex-wrap:wrap;gap:7px}
+.toggle-chip{
+  display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;
+  border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);
+  font-size:12.5px;font-weight:500;cursor:pointer;transition:all .15s;
+}
+.toggle-chip:hover{border-color:#9ca3af;background:var(--hover)}
+.toggle-chip .ind{width:8px;height:8px;border-radius:50%;background:#cbd5e1;flex:none}
+.toggle-chip.on{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-hover);font-weight:600}
+.toggle-chip.on .ind{background:var(--accent)}
+
+.reflex-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;
+  border:1px solid var(--good-line);background:var(--good-bg);color:var(--good);
+  font-size:12.5px;font-weight:500;
+}
+.reflex-chip button{
+  border:0;background:transparent;color:inherit;cursor:pointer;padding:0 2px;
+  font-size:14px;line-height:1;opacity:.7;
+}
+.reflex-chip button:hover{opacity:1;color:var(--bad)}
+
+.scope-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.scope-pill{
+  border:1px solid var(--line);background:var(--bg);color:var(--ink-2);
+  padding:4px 11px;border-radius:999px;font-size:12.5px;font-weight:500;cursor:pointer;transition:all .15s;
+}
+.scope-pill:hover{border-color:var(--line-strong);color:var(--ink)}
+.scope-pill.on{background:var(--ink);border-color:var(--ink);color:#fff}
+
+.meter-bar{
+  height:6px;background:var(--subtle);border-radius:999px;overflow:hidden;margin:8px 0 12px;
+}
+.meter-fill{height:100%;background:var(--accent);border-radius:999px;transition:width .3s}
+
+.divider{height:1px;background:var(--line);margin:14px 0}
+
+/* Auto-training panel inside left card */
+.xp-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  font-size:12px;font-weight:600;border:1px solid var(--accent-line);
+  background:var(--accent-soft);color:var(--accent-hover);cursor:pointer;transition:all .15s;
+}
+.xp-pill:hover{background:#dbeafe}
+.xp-launch{
+  display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:10px;
+  background:var(--bg);border:1px solid var(--line);margin-bottom:12px;
+}
+.xp-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.xp-inp{
+  flex:1;min-width:150px;height:34px;padding:0 10px;border:1px solid var(--line-strong);
+  border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font-size:13px;outline:none;
+  caret-color:var(--accent);
+}
+.xp-inp::placeholder{color:#64748b}
+.xp-inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-ring)}
+.xp-sel{
+  height:34px;padding:0 9px;border:1px solid var(--line-strong);border-radius:var(--r-sm);
+  background:var(--surface);color:var(--ink);font-size:13px;outline:none;
+}
+.xp-live{
+  display:none;flex-direction:column;gap:8px;padding:12px;border-radius:10px;
+  border:1px solid var(--accent-line);background:var(--accent-soft);margin-bottom:12px;
+}
+.xp-live.on{display:flex}
+.xp-log{
+  margin:0;max-height:130px;overflow-y:auto;padding:8px 10px;border-radius:7px;
+  background:var(--surface);border:1px solid var(--line);
+  font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink-2);
+  white-space:pre-wrap;word-break:break-word;
+}
+.xp-pack-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);
+}
+
+/* Slide-over Settings Drawer */
+.drawer-mask{
+  position:fixed;inset:0;background:rgba(17,24,39,0.28);z-index:60;
+  opacity:0;pointer-events:none;transition:opacity .18s ease;
+}
+.drawer-mask.on{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;top:0;right:0;bottom:0;width:min(420px,92vw);
+  background:var(--surface);border-left:1px solid var(--line);z-index:70;
+  transform:translateX(100%);transition:transform .2s ease;
+  display:flex;flex-direction:column;
+}
+.drawer.on{transform:translateX(0)}
+.drawer-hd{
+  padding:16px 20px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.drawer-hd h3{margin:0;font-size:15px;font-weight:600}
+.drawer-body{flex:1;overflow-y:auto;padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+.num-field{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;
+}
+.num-field:last-child{border-bottom:0}
+.num-field label{color:var(--ink-2)}
+.num-field input{
+  width:88px;padding:5px 8px;border:1px solid var(--line-strong);border-radius:6px;
+  background:var(--surface);text-align:right;font-size:13px;color:var(--ink);
+}
+.diag-row{
+  display:flex;justify-content:space-between;gap:12px;padding:6px 0;
+  border-bottom:1px solid var(--line);font-size:12.5px;
+}
+.diag-row span:first-child{color:var(--muted)}
+.diag-row span:last-child{color:var(--ink);text-align:right}
 </style>
 </head>
 <body>
 <header>
-  <h1>🎮 autogame</h1>
-  <span id="state-badge" class="st-PAUSED">PAUSED</span>
-  <span class="muted" id="frame-info">-</span>
-  <span style="flex:1"></span>
-  <a href="/settings" style="color:var(--accent); text-decoration:none">⚙️ 设置</a>
-  <span class="muted">Token <input id="token" type="password" placeholder="粘贴 token（同 .token 文件）" style="width:220px"></span>
+  <a class="brand" href="/">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/></svg>
+    <span>autogame</span>
+  </a>
+  <span id="state-badge" class="status-pill st-PAUSED"><span class="dot"></span><span id="state-text">待机</span></span>
+  <button type="button" class="xp-pill num" id="xpBadge" title="打开自动修炼与 J1900 大脑打包">Lv.1 · 0 XP</button>
+
+  <div class="ctl-group" role="group" aria-label="运行控制">
+    <button class="btn primary xs" type="button" onclick="ctl('start')">启动</button>
+    <button class="btn xs" type="button" onclick="ctl('stop')">暂停</button>
+    <button class="btn danger xs" type="button" onclick="ctl('panic')">急停</button>
+    <button class="btn ghost xs" type="button" onclick="ctl('reset')">复位</button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <button class="btn ghost xs" id="toggleStageBtn" type="button">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+    实时画面
+  </button>
+  <button class="btn ghost xs" id="quickReviewBtn" type="button">立即复盘</button>
+  <button class="btn xs" id="openDrawerBtn" type="button">高级设置</button>
+
+  <div class="token-wrap" id="tokenWrap">
+    <input id="token" type="password" placeholder="输入 Token">
+  </div>
 </header>
-<main>
-  <div class="panel">
-    <img id="stream" alt="检测画面流">
-    <div class="row">
-      <button class="primary" onclick="ctl('start')">▶ 启动</button>
-      <button onclick="ctl('stop')">⏸ 暂停</button>
-      <button class="danger" onclick="ctl('panic')">⛔ 急停</button>
-      <button onclick="ctl('reset')">♻ 复位</button>
-      <span class="muted" id="ws-msg">画面流需 token（输入框填好后自动刷新）</span>
+
+<div class="shell">
+  <!-- 唯一入口：万能一句话指令栏 -->
+  <section class="omni-wrap" aria-label="万能指令与教学栏">
+    <div class="omni-top">
+      <svg class="omni-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>
+      <textarea id="omniInput" rows="1" placeholder="说一句任务、教一条经验、设一个本能快捷键，或直接粘贴整段攻略……"></textarea>
+      <span class="omni-kbd mono">Ctrl+K</span>
+    </div>
+    <div class="omni-foot">
+      <div class="omni-modes" id="omniModes">
+        <span class="intent-preview" id="intentPreview">自动分流：输入即识别</span>
+        <button type="button" class="mode-chip on" data-mode="auto">自动</button>
+        <button type="button" class="mode-chip" data-mode="teach">教经验</button>
+        <button type="button" class="mode-chip" data-mode="reflex">设本能</button>
+        <button type="button" class="mode-chip" data-mode="config">改配置</button>
+        <button type="button" class="mode-chip" data-mode="task">执行</button>
+      </div>
+      <button class="btn primary" id="omniSubmit" type="button">发送</button>
+    </div>
+    <div class="starters" id="omniStarters">
+      <span class="starter-lbl">试试直接说：</span>
+      <button type="button" class="starter" data-fill="网上学一下 火炬之光 攻略">联网学攻略：火炬之光</button>
+      <button type="button" class="starter" data-fill="以后淘宝搜完商品跳过推广卡片，直接按销量排序">教经验：淘宝跳过广告</button>
+      <button type="button" class="starter" data-fill="遇到弹窗广告就秒按 Esc 关掉">设本能：遇弹窗按 Esc</button>
+      <button type="button" class="starter" data-fill="把游戏急救血量改到 35%">改配置：急救血量 35%</button>
+      <button type="button" class="starter" data-fill="打包 J1900 大脑">一键打包 J1900</button>
+    </div>
+  </section>
+
+  <!-- 即时操作回执（带一键撤销） -->
+  <div class="receipt" id="receipt" role="status">
+    <div class="receipt-body">
+      <b id="receiptMsg"></b>
+      <span id="receiptDetail"></span>
+    </div>
+    <button class="btn xs" id="receiptUndo" type="button" style="display:none">撤销</button>
+    <button class="btn ghost xs" id="receiptClose" type="button">关闭</button>
+  </div>
+
+  <!-- 可折叠实时画面（无流时默认不占空间） -->
+  <section class="stage-card" id="stageCard">
+    <div class="card-hd" style="margin-bottom:10px">
+      <h2>实时检测画面 <span class="meta mono" id="frame-info">待机</span></h2>
+      <span class="meta" id="dash-mode">本地待机</span>
+    </div>
+    <div class="stage-box" id="stageBox">
+      <img id="stream" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" alt="实时画面">
+      <div class="stage-empty" id="ws-msg">当前未接入游戏画面流。启动代理或开始任务后自动显示。</div>
+    </div>
+  </section>
+
+  <!-- 一屏活体工作台：左=现场复盘与一键纠偏，右=三层大脑所见即所得 -->
+  <div class="workspace">
+    <!-- 左栏：复盘与实时事件 -->
+    <div class="col">
+      <section class="card">
+        <div class="card-hd">
+          <h2>现场与复盘流</h2>
+          <div class="seg-tabs" id="leftTabs">
+            <button type="button" class="on" data-tab="summaries">任务总结 (<span id="sumCount">0</span>)</button>
+            <button type="button" data-tab="train">自动修炼 <span id="trainDot"></span></button>
+            <button type="button" data-tab="events">运行事件 (<span id="evCount">0</span>)</button>
+          </div>
+        </div>
+
+        <ul class="feed" id="summariesFeed">
+          <li class="feed-empty">暂无任务总结。执行任务后会自动生成总结与最优方案，每条都支持一键纠偏。</li>
+        </ul>
+
+        <div id="trainPanel" style="display:none">
+          <div class="xp-launch">
+            <div class="xp-row">
+              <select class="xp-sel" id="xpKind">
+                <option value="learn_web">联网自动学攻略</option>
+                <option value="stk_race">SuperTuxKart 自动跑圈进化</option>
+                <option value="run_batch">循环跑内置基准编号</option>
+                <option value="run_goal">循环实跑自定义任务</option>
+                <option value="study_video">离线学习游戏录像 (.mp4)</option>
+                <option value="evolve">离线复盘整理记忆</option>
+              </select>
+              <select class="xp-sel" id="xpRounds" title="循环轮次（每轮自动复盘进化）">
+                <option value="1">1 轮</option>
+                <option value="2">2 轮</option>
+                <option value="3">3 轮</option>
+              </select>
+              <button class="btn primary" id="xpStartBtn" type="button">开始修炼</button>
+            </div>
+            <div class="xp-row">
+              <input class="xp-inp" id="xpArg" placeholder="输入游戏名（如：火炬之光 / 跑跑卡丁车），免打开 PowerShell 自动入库">
+            </div>
+          </div>
+
+          <div class="xp-live" id="xpLiveBox">
+            <div class="feed-top">
+              <span class="badge accent">运行中</span>
+              <span class="feed-title" id="xpLiveTitle"></span>
+              <button class="btn danger xs" id="xpStopBtn" type="button">停止</button>
+            </div>
+            <pre class="xp-log" id="xpLiveLog"></pre>
+          </div>
+
+          <ul class="feed" id="xpJobsFeed" style="max-height:290px">
+            <li class="feed-empty">暂无自动修炼记录。选一个模式点「开始修炼」，或直接让 AI 调 /api/xp/jobs 循环刷经验。</li>
+          </ul>
+
+          <div class="xp-pack-bar">
+            <span id="xpPackInfo">J1900 便携大脑包：尚未打包</span>
+            <div class="xp-row">
+              <button class="btn xs" id="xpPackBtn" type="button">打包 J1900 大脑</button>
+              <a class="btn primary xs" id="xpPackDl" href="/api/xp/pack/download" style="display:none">下载 .tar.gz</a>
+            </div>
+          </div>
+        </div>
+
+        <ul class="feed" id="eventsFeed" style="display:none">
+          <li class="feed-empty">暂无运行事件。启动或下发任务后会实时记录在这里。</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- 右栏：三层活体大脑 -->
+    <div class="col">
+      <!-- Tier 0: 脊髓本能层 -->
+      <section class="card">
+        <div class="card-hd">
+          <h2>脊髓本能 <span class="tier-tag mono">&lt;2ms</span></h2>
+          <button class="btn ghost xs" id="addReflexShortcut" type="button">+ 一句话加本能</button>
+        </div>
+        <div class="chip-wrap" id="innateChips"></div>
+        <div class="divider"></div>
+        <div class="chip-wrap" id="conditionedChips">
+          <span class="meta" style="font-size:12.5px">暂无自定义条件反射，在顶部说「遇到 XX 就按 Esc」即可固化。</span>
+        </div>
+      </section>
+
+      <!-- Tier 1: 小脑知识与技能（按游戏/应用自动分组） -->
+      <section class="card">
+        <div class="card-hd">
+          <h2>小脑经验与能力 <span class="tier-tag" id="scopeStats">0 条</span></h2>
+          <button class="btn ghost xs" id="addScopeNoteBtn" type="button">+ 给当前补一条</button>
+        </div>
+        <div class="scope-bar" id="scopeBar"></div>
+        <ul class="feed" id="knowledgeFeed" style="max-height:260px">
+          <li class="feed-empty">还没有人工教授的经验。直接在顶部输入一句话即可学会。</li>
+        </ul>
+      </section>
+
+      <!-- Tier 2: 大脑自进化与核心开关 -->
+      <section class="card">
+        <div class="card-hd">
+          <h2>大脑策略与自进化 <span class="tier-tag num" id="memStats">0 条</span></h2>
+          <a class="btn ghost xs" href="/settings#params">全部设置</a>
+        </div>
+        <div class="meter-bar" aria-label="长期记忆容量"><div class="meter-fill" id="memFill" style="width:0%"></div></div>
+        <div class="chip-wrap" id="brainChips"></div>
+        <div class="divider"></div>
+        <ul class="feed" id="championFeed" style="max-height:200px">
+          <li class="feed-empty">暂无冠军策略档案（补充经验或跑完多轮游戏演化后自动沉淀）。</li>
+        </ul>
+      </section>
     </div>
   </div>
-  <div>
-    <div class="panel">
-      <div class="kpi">
-        <div><b id="k-picks">0</b>拾取</div>
-        <div><b id="k-abandons">0</b>放弃</div>
-        <div><b id="k-taps">0</b>按A</div>
+</div>
+
+<!-- 侧滑抽屉：高级数值阈值、底层诊断与传统配置页入口 -->
+<div class="drawer-mask" id="drawerMask"></div>
+<aside class="drawer" id="drawer" aria-label="高级设置与运行诊断">
+  <div class="drawer-hd">
+    <h3>高级参数与底层诊断</h3>
+    <button class="btn ghost xs" id="closeDrawerBtn" type="button">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <div>
+      <div class="card-hd" style="margin-bottom:8px"><h2>快捷数值阈值</h2><span class="meta">改完立即热生效</span></div>
+      <div class="num-field">
+        <label for="thHp">游戏急救血量阈值 (0.05–0.80)</label>
+        <input id="thHp" type="number" step="0.02" min="0.05" max="0.80">
       </div>
-      <div class="kpi" style="margin-top:8px">
-        <div><b id="k-nav">0</b>导航步</div>
-        <div><b id="k-rc">0</b>再挑战</div>
-        <div><b id="k-list">0</b>列表点击</div>
+      <div class="num-field">
+        <label for="thStuck">游戏卡墙复位时长 (秒)</label>
+        <input id="thStuck" type="number" step="0.1" min="0.3" max="20">
       </div>
-      <table style="margin-top:10px">
-        <tr><th>执行器</th><td id="exec-backend">-</td></tr>
-        <tr><th>已发送</th><td id="exec-sent">-</td></tr>
-        <tr><th>已丢弃(限速)</th><td id="exec-dropped">-</td></tr>
-        <tr><th>急停状态</th><td id="exec-panic">-</td></tr>
-        <tr><th>模式</th><td id="dash-mode">-</td></tr>
-        <tr><th>场景光柱</th><td id="sc-pillars">-</td></tr>
-        <tr><th>A框</th><td id="sc-aframe">-</td></tr>
-        <tr><th>掉落列表</th><td id="sc-list">-</td></tr>
-        <tr><th>加载/过场</th><td id="sc-loading">-</td></tr>
-        <tr><th>门禁</th><td id="sc-gate">-</td></tr>
-        <tr><th>帧差</th><td id="sc-delta">-</td></tr>
-      </table>
+      <div class="num-field">
+        <label for="thRetry">验收失败重试上限 (次)</label>
+        <input id="thRetry" type="number" step="1" min="0" max="5">
+      </div>
     </div>
-    <div class="panel" style="margin-top:14px">
-      <b>自主恢复</b>
-      <table style="margin-top:6px">
-        <tr><th>卡壳判定</th><td id="au-verdict">-</td></tr>
-        <tr><th>恢复等级</th><td id="au-level">-</td></tr>
-        <tr><th>恢复循环</th><td id="au-cycle">-</td></tr>
-        <tr><th>视觉模型</th><td id="au-vlm">-</td></tr>
-        <tr><th>视觉建议</th><td id="au-vlm-advice">-</td></tr>
-        <tr><th>文本顾问</th><td id="au-llm">-</td></tr>
-        <tr><th>拟人化</th><td id="au-human">-</td></tr>
-        <tr><th>帧间隔</th><td id="au-frame">-</td></tr>
-      </table>
+
+    <div>
+      <div class="card-hd" style="margin-bottom:8px"><h2>底层运行诊断</h2></div>
+      <div class="diag-row"><span>执行器后端</span><span class="mono" id="d-backend">-</span></div>
+      <div class="diag-row"><span>已发 / 丢弃 / 急停</span><span class="num" id="d-exec">-</span></div>
+      <div class="diag-row"><span>拾取 / 放弃 / 按A</span><span class="num" id="d-stats">-</span></div>
+      <div class="diag-row"><span>当前门禁 / 光柱</span><span id="d-scene">-</span></div>
+      <div class="diag-row"><span>自主恢复</span><span id="d-rec">-</span></div>
+      <div class="diag-row"><span>视觉大模型 VLM</span><span id="d-vlm">-</span></div>
+      <div class="diag-row"><span>帧间隔</span><span class="mono" id="d-gap">-</span></div>
     </div>
-    <div class="panel" style="margin-top:14px">
-      <b>事件流</b>
-      <div id="events"></div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;padding-top:6px">
+      <a class="btn primary" href="/settings#params">打开完整底层参数（VLM / 拟人化 / 告警 / 摄像头）</a>
+      <a class="btn" href="/settings#evolve">打开传统表单视图与引擎版本维护</a>
     </div>
   </div>
-</main>
+</aside>
+
 <script>
+localStorage.removeItem("ag_token");
 const $ = id => document.getElementById(id);
-let pollTimer = null;
-function tok() { return encodeURIComponent($("token").value.trim()); }
-function ctl(action) {
-  fetch(`/api/control/${action}`, {method:"POST", headers:{"X-Token": tok()}})
-    .then(r => r.json()).then(j => { if(j.error) alert(j.error); refresh(); })
-    .catch(e => alert("控制失败: " + e));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STATE_LABEL = {PAUSED:"待机",SCANNING:"运行中",APPROACHING:"趋近中",COOLDOWN:"冷却中",RECOVERING:"自动恢复",PANIC:"已急停"};
+
+let STATE = null;
+let OMNI_MODE = "auto";
+let ACTIVE_SCOPE = "全部";
+let LAST_UNDO = null;
+let OPEN_CORRECT_KEY = "";
+
+function tok() { return ($("token").value || "").trim(); }
+function hdrs(json) {
+  const h = {};
+  if (tok()) h["X-Token"] = tok();
+  if (json) h["Content-Type"] = "application/json";
+  return h;
 }
-function refresh() {
-  fetch(`/api/state?token=${tok()}`)
-    .then(r => { if (r.status===401) throw new Error("token 无效"); return r.json(); })
-    .then(d => {
-      const st = d.state || "PAUSED";
-      $("state-badge").textContent = st;
-      $("state-badge").className = "st-" + st;
-      $("k-picks").textContent = d.stats.picks;
-      $("k-abandons").textContent = d.stats.abandons;
-      $("k-taps").textContent = d.stats.a_taps;
-      $("k-nav").textContent = d.stats.nav_moves || 0;
-      $("k-rc").textContent = d.stats.rechallenges || 0;
-      $("k-list").textContent = d.stats.list_clicks || 0;
-      $("exec-backend").textContent = d.executor.backend;
-      $("exec-sent").textContent = d.executor.sent;
-      $("exec-dropped").textContent = d.executor.dropped;
-      $("exec-panic").textContent = d.executor.panicked ? "已急停!" : "正常";
-      // 模式是"为什么它不动"的第一现场：FSM 还在跑、模式是观察时，
-      // 光看 state 会以为一切正常。
-      const md = d.mode || null;
-      $("dash-mode").textContent = md
-        ? `${md.label}（${md.reason}）` + (md.allows_action ? "" :
-            ` · 已拦下 ${d.suppressed || 0} 个动作`)
-        : "-";
-      const sc = d.scene;
-      $("sc-pillars").textContent = sc ? sc.pillars.length : "-";
-      $("sc-aframe").textContent = sc && sc.aframe ? `(${sc.aframe.x},${sc.aframe.y})` : "无";
-      $("sc-list").textContent = sc ? `条目x${(sc.item_list || []).length}` : "-";
-      $("sc-loading").textContent = sc && sc.loading ? "加载中(保持不动)" : "正常";
-      $("sc-gate").textContent = sc ? (sc.in_game ? "战斗(放行)" : "非战斗(拦截)") : "-";
-      $("frame-info").textContent = d.frame_seq ? `帧 #${d.frame_seq}` : "等待画面...";
-      // 自主恢复状态
-      const au = d.autonomy || {};
-      const sig = au.signals || {};
-      const rec = au.recovery || {};
-      $("au-verdict").textContent = au.enabled
-        ? `${sig.verdict || "-"}（冻结${sig.frozen_for||0}s / 空闲${sig.idle_for||0}s / 停滞${sig.stall_for||0}s）`
-        : "已关闭";
-      $("au-level").textContent = rec.active
-        ? `L${rec.level} ${rec.step}（${rec.reason}）`
-        : `待机（已执行 ${(au.stats||{}).recoveries||0} 次恢复）`;
-      $("au-cycle").textContent = `${rec.cycle||0} 轮 / 步数 ${rec.steps_done||0}`;
-      const vlm = au.vlm || {};
-      $("au-vlm").textContent = vlm.enabled
-        ? `${vlm.provider}/${vlm.model}${vlm.tripped ? " [熔断中]" : ""} 调用${(vlm.stats||{}).ok||0}/${(vlm.stats||{}).calls||0}`
-        : "未启用（config.yaml: decision.vlm.enabled）";
-      const adv = vlm.last_advice;
-      $("au-vlm-advice").textContent = adv
-        ? `${adv.action}${adv.valid ? "" : "(未采纳)"} ${adv.reason||adv.why||""}`.slice(0, 60)
-        : "-";
-      const llm = au.llm || {};
-      $("au-llm").textContent = llm.enabled
-        ? `${llm.model} 咨询${llm.queries||0}次`
-        : "未启用";
-      // 拟人化：疲劳度 / 走神 / 休息 / 偏好（降短期统计风险，不是安全方案）
-      const hu = au.humanize || {};
-      const mo = hu.mood || {};
-      $("au-human").textContent = hu.enabled
-        ? `疲劳${Math.round((hu.fatigue||0)*100)}% 延时x${hu.latency_scale||1}`
-          + ` 走神${hu.drifts||0} 休息${hu.breaks||0}${hu.breaking ? " [休息中]" : ""}`
-          + (mo.patience != null
-              ? ` | 耐心${mo.effective ? mo.effective.patience : mo.patience}`
-                + ` 贪心${mo.effective ? mo.effective.greed : mo.greed}`
-              : "")
-        : "已关闭（config.yaml: decision.humanize.enabled）";
-      $("au-frame").textContent = d.frame_stalled
-        ? `⚠ 中断 ${d.frame_gap_s}s`
-        : (d.frame_gap_s == null ? "-" : `${d.frame_gap_s}s`);
-      const ev = $("events");
-      ev.innerHTML = (d.events || []).slice().reverse()
-        .map(e => `<div><span class="tok">${new Date(e.ts*1000).toLocaleTimeString()}</span> [${e.state}] ${e.event}${e.reason? " ("+e.reason+")":""}</div>`).join("");
-    })
-    .catch(e => { $("ws-msg").textContent = "状态获取失败: " + e.message; });
+async function api(url, opts) {
+  const r = await fetch(url, Object.assign({headers: hdrs(false)}, opts || {}));
+  if (r.status === 401) { $("tokenWrap").classList.add("on"); throw new Error("需要访问 Token"); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.detail || d.error || ("HTTP " + r.status));
+  return d;
 }
-function refreshStream() {
-  if (!$("token").value.trim()) return;
-  $("stream").src = `/api/stream.mjpg?token=${tok()}&t=${Date.now()}`;
-  $("ws-msg").textContent = "";
+function post(url, body) {
+  return api(url, {method:"POST", headers: hdrs(true), body: JSON.stringify(body || {})});
 }
-$("token").addEventListener("change", () => { localStorage.setItem("ag_token", $("token").value); refreshStream(); });
-$("token").value = localStorage.getItem("ag_token") || "";
-refreshStream();
-refresh();
-pollTimer = setInterval(refresh, 1000);
+
+/* ---------- Receipt + Undo ---------- */
+function showReceipt(msg, detail, undo, isErr) {
+  LAST_UNDO = undo || null;
+  const box = $("receipt");
+  box.className = "receipt on" + (isErr ? " err" : "");
+  $("receiptMsg").textContent = msg || "";
+  $("receiptDetail").textContent = detail || "";
+  $("receiptUndo").style.display = LAST_UNDO ? "" : "none";
+}
+$("receiptClose").onclick = () => { $("receipt").className = "receipt"; LAST_UNDO = null; };
+$("receiptUndo").onclick = async () => {
+  if (!LAST_UNDO) return;
+  const u = LAST_UNDO;
+  $("receiptUndo").disabled = true;
+  try {
+    if (u.kind === "delete_note" && u.id) {
+      await api("/api/teaching/note/" + encodeURIComponent(u.id), {method:"DELETE"});
+    } else if (u.kind === "delete_notes" && Array.isArray(u.ids)) {
+      for (const nid of u.ids) {
+        await api("/api/teaching/note/" + encodeURIComponent(nid), {method:"DELETE"}).catch(() => {});
+      }
+    } else if (u.kind === "config_patch" && u.patch) {
+      await post("/api/config", {patch: u.patch});
+    }
+    showReceipt("已撤销刚才的操作", "", null, false);
+    refreshWorkbench();
+  } catch (e) {
+    showReceipt("撤销失败：" + e.message, "", null, true);
+  } finally {
+    $("receiptUndo").disabled = false;
+  }
+};
+
+/* ---------- Omni-Bar live preview ---------- */
+function localPreview(raw) {
+  const s = (raw || "").trim();
+  if (!s) return {cls:"", text: OMNI_MODE === "auto" ? "自动分流：输入即识别" : ("固定模式：" + OMNI_MODE)};
+  if (OMNI_MODE !== "auto") {
+    const map = {teach:"教经验", reflex:"脊髓本能", config:"改配置", task:"执行指令"};
+    return {cls: OMNI_MODE, text: "已锁定：" + (map[OMNI_MODE] || OMNI_MODE)};
+  }
+  if (s.includes("\n") || s.length >= 120) return {cls:"ingest", text:"将识别为：整段吸收攻略"};
+  if (/^(?:网上|联网|去网上|自动)(?:学习|学一下|抓|搜并学|搜集)/.test(s)) return {cls:"teach", text:"将识别为：后台联网学攻略"};
+  if (/^(?:一键\s*)?(?:打包|导出|生成)(?:\s*一下)?(?:\s*j1900)?(?:\s*便携)?\s*(?:大脑|经验包)/i.test(s)) return {cls:"config", text:"将识别为：打包 J1900 大脑包"};
+  if (/^(?:循环|批量)(?:刷|跑|测试)/.test(s)) return {cls:"config", text:"将识别为：后台循环修炼"};
+  if (/^(?:立即|马上|现在)?(?:复盘|自进化|整理记忆|开始学习)/.test(s)) return {cls:"config", text:"将识别为：复盘并整理记忆"};
+  if (/(?:防锁屏|本能|每轮总结|双门禁|程序直达|自进化|拟人化|血量|卡墙|重试)/.test(s) && /(?:关|开|启|禁|别|改到|设为|调到)/.test(s)) {
+    return {cls:"config", text:"将识别为：实时修改配置"};
+  }
+  if (/(?:esc|alt\+f4|ctrl\+w|空格|回车|按\s*r|按\s*f|晃鼠标|微动鼠标)/i.test(s) && /(?:遇到|本能|秒按|自动按|反射|就)/.test(s)) {
+    return {cls:"reflex", text:"将识别为：固化脊髓本能 (<2ms)"};
+  }
+  if (/^(?:以后|记住|下次|注意|不要|别点|遇到|如果|当|补充|纠正)/.test(s)) {
+    return {cls:"teach", text:"将识别为：沉淀经验到三层记忆"};
+  }
+  return {cls:"", text:"将识别为：执行指令"};
+}
+function paintPreview() {
+  const inp = $("omniInput");
+  inp.style.height = "auto";
+  inp.style.height = Math.min(180, Math.max(26, inp.scrollHeight)) + "px";
+  const p = localPreview(inp.value);
+  const el = $("intentPreview");
+  el.textContent = p.text;
+  el.className = "intent-preview" + (p.cls ? " " + p.cls : "");
+}
+$("omniInput").addEventListener("input", paintPreview);
+$("omniInput").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitOmni(); }
+});
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault(); $("omniInput").focus(); $("omniInput").select();
+  }
+  if (e.key === "Escape") closeDrawer();
+});
+
+document.querySelectorAll("#omniModes .mode-chip").forEach(btn => {
+  btn.onclick = () => {
+    OMNI_MODE = btn.dataset.mode;
+    document.querySelectorAll("#omniModes .mode-chip").forEach(b => b.classList.toggle("on", b === btn));
+    paintPreview();
+    $("omniInput").focus();
+  };
+});
+document.querySelectorAll("#omniStarters .starter").forEach(btn => {
+  btn.onclick = () => {
+    $("omniInput").value = btn.dataset.fill;
+    OMNI_MODE = "auto";
+    document.querySelectorAll("#omniModes .mode-chip").forEach(b => b.classList.toggle("on", b.dataset.mode === "auto"));
+    paintPreview();
+    $("omniInput").focus();
+  };
+});
+
+async function submitOmni() {
+  const text = ($("omniInput").value || "").trim();
+  if (!text) return;
+  const b = $("omniSubmit");
+  b.disabled = true; b.textContent = "处理中…";
+  try {
+    const res = await post("/api/omni", {text, mode: OMNI_MODE});
+    $("omniInput").value = "";
+    paintPreview();
+    showReceipt(res.message || "已生效", res.detail || "", res.undo, !res.ok);
+    refreshWorkbench();
+  } catch (e) {
+    showReceipt("操作未完成：" + e.message, "", null, true);
+  } finally {
+    b.disabled = false; b.textContent = "发送";
+  }
+}
+$("omniSubmit").onclick = submitOmni;
+
+/* ---------- Controls & Quick Review ---------- */
+async function ctl(action) {
+  try {
+    const res = await post(`/api/control/${action}`, {});
+    showReceipt(res.error || `已执行「${action}」`, "", null, !!res.error);
+    refreshWorkbench();
+  } catch (e) { showReceipt("控制失败：" + e.message, "", null, true); }
+}
+$("quickReviewBtn").onclick = async () => {
+  const b = $("quickReviewBtn");
+  b.disabled = true; b.textContent = "复盘中…";
+  try {
+    const res = await post("/api/omni", {text:"复盘", mode:"review"});
+    showReceipt(res.message, res.detail, null, !res.ok);
+    refreshWorkbench();
+  } catch (e) { showReceipt("复盘失败：" + e.message, "", null, true); }
+  finally { b.disabled = false; b.textContent = "立即复盘"; }
+};
+
+/* ---------- Live Stage Toggle ---------- */
+let STAGE_OPEN = false;
+$("toggleStageBtn").onclick = () => {
+  STAGE_OPEN = !STAGE_OPEN;
+  $("stageCard").classList.toggle("on", STAGE_OPEN);
+  $("toggleStageBtn").classList.toggle("on", STAGE_OPEN);
+  if (STAGE_OPEN) connectStream();
+};
+async function connectStream() {
+  try {
+    const r = await fetch("/api/media-session", {method:"POST", headers: hdrs(false)});
+    if (!r.ok) return;
+    const img = $("stream");
+    img.onload = () => { $("stageBox").classList.add("live"); };
+    img.onerror = () => { $("stageBox").classList.remove("live"); };
+    img.src = `/api/stream.mjpg?t=${Date.now()}`;
+  } catch (_) {}
+}
+
+/* ---------- Drawer ---------- */
+function openDrawer() { $("drawer").classList.add("on"); $("drawerMask").classList.add("on"); }
+function closeDrawer() { $("drawer").classList.remove("on"); $("drawerMask").classList.remove("on"); }
+$("openDrawerBtn").onclick = openDrawer;
+$("closeDrawerBtn").onclick = closeDrawer;
+$("drawerMask").onclick = closeDrawer;
+
+async function patchConfig(patch, okMsg) {
+  try {
+    await post("/api/config", {patch});
+    if (okMsg) showReceipt(okMsg, "已原地热生效并写入 config.runtime.yaml", null, false);
+    refreshWorkbench();
+  } catch (e) { showReceipt("配置更新失败：" + e.message, "", null, true); }
+}
+$("thHp").onchange = () => patchConfig({neural:{instinct:{game_hp_threshold: Number($("thHp").value)}}}, "已更新游戏急救血量阈值");
+$("thStuck").onchange = () => patchConfig({neural:{instinct:{game_stuck_seconds: Number($("thStuck").value)}}}, "已更新游戏卡墙复位时长");
+$("thRetry").onchange = () => patchConfig({neural:{max_eval_retries: Number($("thRetry").value)}}, "已更新验收失败重试上限");
+
+/* ---------- Left Tabs ---------- */
+function switchLeftTab(tab) {
+  document.querySelectorAll("#leftTabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  $("summariesFeed").style.display = tab === "summaries" ? "" : "none";
+  $("trainPanel").style.display = tab === "train" ? "" : "none";
+  $("eventsFeed").style.display = tab === "events" ? "" : "none";
+}
+document.querySelectorAll("#leftTabs button").forEach(btn => {
+  btn.onclick = () => switchLeftTab(btn.dataset.tab);
+});
+$("xpBadge").onclick = () => switchLeftTab("train");
+
+const XP_PLACEHOLDERS = {
+  learn_web: "输入游戏名（如：火炬之光 / 跑跑卡丁车），自动联网提炼写入三层知识库",
+  stk_race: "输入赛道名（默认 olivermath，如 lighthouse / hacienda / sandtrack），按 F9 随时急停",
+  run_batch: "输入内置任务编号，如：1,7,15（留空则跑第 9 项快捷验证）",
+  run_goal: "输入自定义任务目标，例如：去淘宝搜机械键盘按销量排前5",
+  study_video: "输入本地 MP4 录像路径，如：logs/real_videos/task_07_bilibili_python_async.mp4",
+  evolve: "无需输入参数，直接点击「开始修炼」即可离线复盘全部历史日志",
+};
+$("xpKind").onchange = () => {
+  const k = $("xpKind").value;
+  $("xpArg").placeholder = XP_PLACEHOLDERS[k] || "";
+  $("xpArg").disabled = (k === "evolve");
+  $("xpRounds").style.display = (k === "run_batch" || k === "run_goal" || k === "stk_race") ? "" : "none";
+};
+$("xpKind").onchange();
+
+$("xpStartBtn").onclick = async () => {
+  const kind = $("xpKind").value;
+  const arg = ($("xpArg").value || "").trim();
+  const rounds = Number($("xpRounds").value || 1);
+  const body = {kind, rounds};
+  if (kind === "learn_web") {
+    if (!arg) { showReceipt("请输入要联网学习的游戏名或主题", "", null, true); return; }
+    body.topic = arg; body.game = arg;
+  } else if (kind === "stk_race") {
+    body.track = arg || "olivermath"; body.laps = 1; body.launch = false;
+  } else if (kind === "run_batch") {
+    body.tasks = arg || "9";
+  } else if (kind === "run_goal") {
+    if (!arg) { showReceipt("请输入要循环执行的任务描述", "", null, true); return; }
+    body.goal = arg;
+  } else if (kind === "study_video") {
+    if (!arg) { showReceipt("请输入本地 MP4 录像路径", "", null, true); return; }
+    body.video_path = arg;
+  }
+  $("xpStartBtn").disabled = true;
+  try {
+    const res = await post("/api/xp/jobs", body);
+    showReceipt(`已启动后台修炼：${res.job.title}`, "无需打开 PowerShell，日志会实时同步在下方", null, false);
+    if (kind !== "evolve") $("xpArg").value = "";
+    refreshWorkbench();
+  } catch (e) { showReceipt("启动失败：" + e.message, "", null, true); }
+  finally { $("xpStartBtn").disabled = false; }
+};
+$("xpStopBtn").onclick = async () => {
+  try {
+    const res = await post("/api/xp/stop", {});
+    showReceipt(res.message || "已发送停止信号", "", null, !res.ok);
+    refreshWorkbench();
+  } catch (e) { showReceipt(e.message, "", null, true); }
+};
+$("xpPackBtn").onclick = async () => {
+  $("xpPackBtn").disabled = true;
+  try {
+    const res = await post("/api/xp/jobs", {kind:"pack", hid_only:true});
+    showReceipt("已开始打包 J1900 便携大脑包", `任务 ${res.job.id}，完成后可直接点击下载`, null, false);
+    refreshWorkbench();
+  } catch (e) { showReceipt("打包失败：" + e.message, "", null, true); }
+  finally { $("xpPackBtn").disabled = false; }
+};
+
+function renderXpHub(xh) {
+  if (!xh || !xh.ok) return;
+  const xp = xh.xp || {};
+  $("xpBadge").textContent = `Lv.${xp.level || 1} · ${xp.xp || 0} XP`;
+  const active = xh.active_job;
+  $("trainDot").textContent = active ? "· 运行中" : "";
+  const liveBox = $("xpLiveBox");
+  if (active) {
+    liveBox.classList.add("on");
+    $("xpLiveTitle").textContent = `${active.title} (${Math.round((active.progress || 0) * 100)}%)`;
+    $("xpLiveLog").textContent = (active.logs || []).slice(-18).join("\n") || "准备启动中…";
+    $("xpLiveLog").scrollTop = $("xpLiveLog").scrollHeight;
+  } else {
+    liveBox.classList.remove("on");
+  }
+  const jobs = xh.jobs || [];
+  $("xpJobsFeed").innerHTML = jobs.length ? jobs.map(j => {
+    const cls = j.status === "done" ? "ok" : (j.status === "failed" ? "warn" : (j.status === "running" ? "accent" : ""));
+    const delta = j.xp_delta ? ` · +${j.xp_delta} XP` : "";
+    const msg = (j.result && j.result.message) || j.error || "";
+    return `<li class="feed-item">
+      <div class="feed-top">
+        <span class="badge ${cls}">${esc(j.status)}</span>
+        <span class="feed-title">${esc(j.title)}</span>
+        <span class="feed-meta num">${esc(j.finished_at || j.created_at)}${esc(delta)}</span>
+      </div>
+      ${msg ? `<div class="feed-body">${esc(msg)}</div>` : ""}
+    </li>`;
+  }).join("") : '<li class="feed-empty">暂无自动修炼记录。选一个模式点「开始修炼」，或由 AI 直接调 /api/xp/jobs 循环刷经验。</li>';
+
+  const pk = xh.latest_pack || {};
+  if (pk.exists) {
+    $("xpPackInfo").textContent = `J1900 大脑包就绪：${pk.filename} (${pk.size_kb} KB · ${pk.updated_at})`;
+    $("xpPackDl").style.display = "";
+  } else {
+    $("xpPackInfo").textContent = "J1900 便携大脑包：尚未打包（点右侧一键生成）";
+    $("xpPackDl").style.display = "none";
+  }
+}
+
+/* ---------- Shortcut Chips ---------- */
+$("addReflexShortcut").onclick = () => {
+  OMNI_MODE = "reflex";
+  document.querySelectorAll("#omniModes .mode-chip").forEach(b => b.classList.toggle("on", b.dataset.mode === "reflex"));
+  $("omniInput").placeholder = "例如：遇到弹窗广告就秒按 Esc 关掉 / 卡墙时按 R 复位";
+  paintPreview();
+  $("omniInput").focus();
+};
+$("addScopeNoteBtn").onclick = () => {
+  OMNI_MODE = "teach";
+  document.querySelectorAll("#omniModes .mode-chip").forEach(b => b.classList.toggle("on", b.dataset.mode === "teach"));
+  const sc = ACTIVE_SCOPE === "全部" ? "通用" : ACTIVE_SCOPE;
+  $("omniInput").value = `[${sc}] `;
+  paintPreview();
+  $("omniInput").focus();
+};
+
+/* ---------- Render Living Neural Workbench ---------- */
+function renderInnate(neural) {
+  const inst = (neural && neural.instinct) || {};
+  const items = [
+    {k:"enabled", label:"本能总开关", on: !!inst.enabled},
+    {k:"anti_lock_enabled", label:"云电脑防锁屏", on: !!inst.anti_lock_enabled},
+    {k:"auto_dismiss_help", label:"关误触帮助窗", on: !!inst.auto_dismiss_help},
+    {k:"console_click_shield", label:"控制台防冻结", on: !!inst.console_click_shield},
+  ];
+  $("innateChips").innerHTML = items.map(it =>
+    `<button type="button" class="toggle-chip ${it.on ? "on" : ""}" data-ik="${it.k}" data-on="${it.on ? "1" : "0"}"><span class="ind"></span>${esc(it.label)}</button>`
+  ).join("");
+  $("innateChips").querySelectorAll("button[data-ik]").forEach(b => {
+    b.onclick = () => {
+      const next = b.dataset.on !== "1";
+      const patch = {neural:{instinct:{}}};
+      patch.neural.instinct[b.dataset.ik] = next;
+      patchConfig(patch, `${b.textContent}：${next ? "已开启" : "已关闭"}`);
+    };
+  });
+}
+
+function renderConditioned(refs) {
+  if (!refs || !refs.length) {
+    $("conditionedChips").innerHTML = '<span class="meta" style="font-size:12.5px">暂无自定义条件反射，在顶部说「遇到 XX 就按 Esc」即可固化。</span>';
+    return;
+  }
+  $("conditionedChips").innerHTML = refs.map(r => {
+    const key = (r.payload && r.payload.keys) || r.action_kind || "";
+    const kw = (r.trigger_keywords || []).slice(0, 2).join("/");
+    return `<span class="reflex-chip"><span class="mono">${esc(key)}</span> ${esc(kw || r.name)}<button type="button" title="删除条件反射" data-del-ref="${esc(r.name)}">×</button></span>`;
+  }).join("");
+  $("conditionedChips").querySelectorAll("button[data-del-ref]").forEach(b => {
+    b.onclick = async () => {
+      try {
+        await api("/api/teaching/reflex/" + encodeURIComponent(b.dataset.delRef), {method:"DELETE"});
+        showReceipt("已删除条件反射", "", null, false);
+        refreshWorkbench();
+      } catch (e) { showReceipt(e.message, "", null, true); }
+    };
+  });
+}
+
+function renderCerebellum(teaching, skills) {
+  const notes = (teaching && teaching.notes) || [];
+  const guides = (teaching && teaching.guides) || {};
+  const scopes = new Set(["全部", "通用"]);
+  notes.forEach(n => scopes.add(n.scope || "通用"));
+  Object.keys(guides).forEach(g => scopes.add(g));
+  if (!scopes.has(ACTIVE_SCOPE)) ACTIVE_SCOPE = "全部";
+
+  $("scopeStats").textContent = `${notes.length} 经验 · ${Object.keys(guides).length} 玩法 · ${(skills || []).length} 技能`;
+  $("scopeBar").innerHTML = Array.from(scopes).map(sc =>
+    `<button type="button" class="scope-pill ${sc === ACTIVE_SCOPE ? "on" : ""}" data-sc="${esc(sc)}">${esc(sc)}</button>`
+  ).join("");
+  $("scopeBar").querySelectorAll("button[data-sc]").forEach(b => {
+    b.onclick = () => { ACTIVE_SCOPE = b.dataset.sc; renderCerebellum(teaching, skills); };
+  });
+
+  const rows = [];
+  Object.entries(guides).forEach(([g, txt]) => {
+    if (ACTIVE_SCOPE === "全部" || ACTIVE_SCOPE === g) {
+      rows.push(`<li class="feed-item">
+        <div class="feed-top"><span class="badge accent">玩法说明</span><span class="badge">${esc(g)}</span></div>
+        <div class="feed-body">${esc(String(txt).slice(0, 220))}</div>
+      </li>`);
+    }
+  });
+  notes.forEach(n => {
+    const sc = n.scope || "通用";
+    if (ACTIVE_SCOPE === "全部" || ACTIVE_SCOPE === sc) {
+      const kBadge = n.instinct_keys ? `<span class="badge ok mono">${esc(n.instinct_keys)}</span>` : "";
+      rows.push(`<li class="feed-item">
+        <div class="feed-top">
+          <span class="badge">${esc(sc)}</span>${kBadge}
+          <span class="feed-title">当「${esc(n.when)}」</span>
+          <button type="button" class="btn ghost xs" data-del-note="${esc(n.id)}">删除</button>
+        </div>
+        <div class="feed-body">${esc(n.todo)}</div>
+      </li>`);
+    }
+  });
+
+  $("knowledgeFeed").innerHTML = rows.length
+    ? rows.join("")
+    : `<li class="feed-empty">「${esc(ACTIVE_SCOPE)}」暂无人工经验。直接在顶部输入一句话即可教它。</li>`;
+  $("knowledgeFeed").querySelectorAll("button[data-del-note]").forEach(b => {
+    b.onclick = async () => {
+      try {
+        await api("/api/teaching/note/" + encodeURIComponent(b.dataset.delNote), {method:"DELETE"});
+        showReceipt("已删除经验条目", "", null, false);
+        refreshWorkbench();
+      } catch (e) { showReceipt(e.message, "", null, true); }
+    };
+  });
+}
+
+function renderBrain(neural, teaching) {
+  const ms = (teaching && teaching.memory_stats) || {};
+  const pct = Math.min(100, Math.round(((ms.used_chars || 0) * 100) / Math.max(1, ms.budget_chars || 3000)));
+  $("memStats").textContent = `${ms.entries || 0} 条 · ${pct}%`;
+  $("memFill").style.width = pct + "%";
+
+  const switches = [
+    {p:"always_summarize", label:"每轮必总结", on: !!neural.always_summarize},
+    {p:"human_teaching_recall", label:"召回人工经验", on: !!neural.human_teaching_recall},
+    {p:"strict_eval_gate", label:"防假完成双门禁", on: !!neural.strict_eval_gate},
+    {p:"auto_program_direct", label:"小脑 0ms 直达", on: !!neural.auto_program_direct},
+    {p:"strategy_evolution_enabled", label:"策略自进化", on: !!neural.strategy_evolution_enabled},
+  ];
+  $("brainChips").innerHTML = switches.map(s =>
+    `<button type="button" class="toggle-chip ${s.on ? "on" : ""}" data-bk="${s.p}" data-on="${s.on ? "1" : "0"}"><span class="ind"></span>${esc(s.label)}</button>`
+  ).join("");
+  $("brainChips").querySelectorAll("button[data-bk]").forEach(b => {
+    b.onclick = () => {
+      const next = b.dataset.on !== "1";
+      const patch = {neural:{}};
+      patch.neural[b.dataset.bk] = next;
+      patchConfig(patch, `${b.textContent}：${next ? "已开启" : "已关闭"}`);
+    };
+  });
+
+  const champs = (teaching && teaching.champions) || [];
+  $("championFeed").innerHTML = champs.length ? champs.map(c => {
+    const rules = (c.inferred_rules || []).slice(-2).map(r => `<div class="feed-body">· ${esc(r)}</div>`).join("");
+    return `<li class="feed-item">
+      <div class="feed-top">
+        <span class="badge ok">${esc(c.name)}</span>
+        <span class="feed-meta" style="margin-left:auto">轮次 ${c.rounds_completed || 0} · 最佳 ${Number(c.best_score || 0).toFixed(2)}</span>
+      </div>
+      ${c.optimal_plan ? `<div class="feed-opt">最优方案：${esc(c.optimal_plan)}</div>` : ""}
+      ${rules}
+    </li>`;
+  }).join("") : '<li class="feed-empty">暂无冠军策略档案（补充经验或跑完演化后自动生成）。</li>';
+}
+
+function renderSummaries(sums) {
+  const list = sums || [];
+  $("sumCount").textContent = String(list.length);
+  if (!list.length) {
+    $("summariesFeed").innerHTML = '<li class="feed-empty">暂无任务总结。执行任务后会自动生成总结与最优方案，每条都支持一键纠偏。</li>';
+    return;
+  }
+  $("summariesFeed").innerHTML = list.map((s, idx) => {
+    const ok = s.status === "done" || s.status === "completed";
+    const eff = s.efficiency != null ? `有效率 ${Math.round(Number(s.efficiency) * 100)}%` : "";
+    const key = `${idx}_${s.task_id || ""}`;
+    const open = OPEN_CORRECT_KEY === key;
+    return `<li class="feed-item">
+      <div class="feed-top">
+        <span class="badge ${ok ? "ok" : "warn"}">${esc(s.status || "-")}</span>
+        <span class="feed-title">${esc(s.goal || s.task_id || "任务")}</span>
+        <span class="feed-meta">${esc(eff)}</span>
+        <button type="button" class="btn ghost xs" data-corr="${esc(key)}">${open ? "收起" : "纠偏"}</button>
+      </div>
+      ${s.task_summary ? `<div class="feed-body">${esc(s.task_summary)}</div>` : ""}
+      ${s.optimal_strategy ? `<div class="feed-opt">最优方案：${esc(s.optimal_strategy)}</div>` : ""}
+      ${open ? `<div class="correct-box">
+        <input id="corrInp_${idx}" placeholder="告诉它这次哪里不对、下次该怎么做（回车直接记住）" autocomplete="off">
+        <button type="button" class="btn primary xs" data-corr-save="${idx}">记住</button>
+      </div>` : ""}
+    </li>`;
+  }).join("");
+
+  $("summariesFeed").querySelectorAll("button[data-corr]").forEach(b => {
+    b.onclick = () => {
+      OPEN_CORRECT_KEY = (OPEN_CORRECT_KEY === b.dataset.corr) ? "" : b.dataset.corr;
+      renderSummaries(list);
+      if (OPEN_CORRECT_KEY) {
+        const idx = OPEN_CORRECT_KEY.split("_")[0];
+        const inp = $("corrInp_" + idx);
+        if (inp) inp.focus();
+      }
+    };
+  });
+  $("summariesFeed").querySelectorAll("button[data-corr-save]").forEach(b => {
+    const idx = Number(b.dataset.corrSave);
+    const s = list[idx];
+    const save = async () => {
+      const inp = $("corrInp_" + idx);
+      const txt = (inp && inp.value || "").trim();
+      if (txt.length < 2) return;
+      b.disabled = true; b.textContent = "保存中…";
+      try {
+        const res = await post("/api/omni", {text: txt, mode: "teach", context_goal: s.goal || ""});
+        OPEN_CORRECT_KEY = "";
+        showReceipt(res.message, res.detail, res.undo, !res.ok);
+        refreshWorkbench();
+      } catch (e) { showReceipt("纠偏失败：" + e.message, "", null, true); }
+      finally { b.disabled = false; b.textContent = "记住"; }
+    };
+    b.onclick = save;
+    const inp = $("corrInp_" + idx);
+    if (inp) inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) save(); });
+  });
+}
+
+function renderRuntime(d) {
+  const st = d.state || "PAUSED";
+  $("state-badge").className = "status-pill st-" + st;
+  $("state-text").textContent = STATE_LABEL[st] || st;
+  $("frame-info").textContent = d.frame_seq ? `帧 #${d.frame_seq}` : "待机";
+  const md = d.mode || null;
+  $("dash-mode").textContent = md ? md.label : "就绪";
+
+  // Diagnostics inside drawer
+  $("d-backend").textContent = (d.executor && d.executor.backend) || "-";
+  $("d-exec").textContent = `${(d.executor || {}).sent || 0} / ${(d.executor || {}).dropped || 0} / ${(d.executor || {}).panicked ? "已急停" : "正常"}`;
+  $("d-stats").textContent = `${(d.stats || {}).picks || 0} / ${(d.stats || {}).abandons || 0} / ${(d.stats || {}).a_taps || 0}`;
+  const sc = d.scene;
+  $("d-scene").textContent = sc ? `${sc.in_game ? "已放行" : "拦截中"} · 光柱 ${sc.pillars.length}` : "未检测";
+  const au = d.autonomy || {}, rec = au.recovery || {}, vlm = au.vlm || {};
+  $("d-rec").textContent = rec.active ? `L${rec.level} ${rec.step}` : `待机 (累计 ${(au.stats || {}).recoveries || 0})`;
+  $("d-vlm").textContent = vlm.enabled ? `${vlm.model}` : "未启用";
+  $("d-gap").textContent = d.frame_gap_s == null ? "-" : `${d.frame_gap_s}s`;
+
+  const evs = (d.events || []).slice().reverse().slice(0, 20);
+  $("evCount").textContent = String(evs.length);
+  $("eventsFeed").innerHTML = evs.length ? evs.map(e =>
+    `<li class="feed-item"><div class="feed-top"><span class="badge">${esc(e.state)}</span><span class="feed-title">${esc(e.event)}</span><span class="feed-meta mono">${new Date(e.ts * 1000).toLocaleTimeString()}</span></div>${e.reason ? `<div class="feed-body">${esc(e.reason)}</div>` : ""}</li>`
+  ).join("") : '<li class="feed-empty">暂无运行事件。启动或下发任务后会实时记录在这里。</li>';
+}
+
+async function refreshWorkbench() {
+  try {
+    const d = await api("/api/workbench/state");
+    STATE = d;
+    renderRuntime(d.runtime || {});
+    const neural = d.neural || {};
+    const inst = neural.instinct || {};
+    if (document.activeElement !== $("thHp")) $("thHp").value = inst.game_hp_threshold ?? 0.28;
+    if (document.activeElement !== $("thStuck")) $("thStuck").value = inst.game_stuck_seconds ?? 1.5;
+    if (document.activeElement !== $("thRetry")) $("thRetry").value = neural.max_eval_retries ?? 2;
+
+    renderInnate(neural);
+    renderConditioned((d.teaching || {}).conditioned_reflexes || []);
+    renderCerebellum(d.teaching || {}, d.skills || []);
+    renderBrain(neural, d.teaching || {});
+    renderXpHub(d.xp_hub);
+    if (!OPEN_CORRECT_KEY) renderSummaries((d.teaching || {}).recent_summaries || []);
+  } catch (_) {}
+}
+
+$("token").addEventListener("change", () => {
+  sessionStorage.setItem("ag_token", $("token").value);
+  refreshWorkbench();
+});
+$("token").value = sessionStorage.getItem("ag_token") || "";
+paintPreview();
+refreshWorkbench();
+setInterval(() => { if (!OPEN_CORRECT_KEY) refreshWorkbench(); }, 3500);
 </script>
 </body>
 </html>

@@ -1,0 +1,77 @@
+name: auto_18_mirror_fallback_uv
+description: 18_mirror_fallback_uv
+category: general
+triggers:
+- 18_mirror_fallback_uv
+preconditions: []
+param_hints: {}
+steps:
+- action: code_act
+  confidence: 0.95
+  target: code_task_18_mirror_fallback_uv
+  direction: down
+  amount: 3
+  timeout: 10.0
+  scope: page
+  field: password
+  code: "import os, re, ssl, urllib.request\n\nWORKDIR = os.environ.get(\"AUTOGAME_WORKDIR\"\
+    , r\"C:\\Code\\auto-game\")\nctx = ssl.create_default_context(); ctx.check_hostname\
+    \ = False; ctx.verify_mode = ssl.CERT_NONE\n\ndef fetch(url, timeout=8):\n   \
+    \ req = urllib.request.Request(url, headers={\"User-Agent\": \"Mozilla/5.0\"})\n\
+    \    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:\n  \
+    \      return r.status, r.read().decode(\"utf-8\", \"ignore\")\n\ndef ver_key(v):\n\
+    \    return tuple(int(x) for x in v.split(\".\") if x.isdigit())\n\nMAIN = (\"\
+    主用-清华TUNA\", \"https://pypi.tuna.tsinghua.edu.cn/simple/uv/\")\nBACKUPS = [\n\
+    \    (\"备用-阿里云\", \"https://mirrors.aliyun.com/pypi/simple/uv/\"),\n    (\"备用-华为云\"\
+    , \"https://repo.huaweicloud.com/repository/pypi/simple/uv/\"),\n    (\"备用-腾讯云\"\
+    , \"https://mirrors.cloud.tencent.com/pypi/simple/\"),\n    (\"备用-PyPI官方\", \"\
+    https://pypi.org/simple/uv/\"),\n]\n\nsrc_name, src_url, html = None, None, None\n\
+    try:\n    st, body = fetch(MAIN[1], timeout=6)\n    versions = re.findall(r\"\
+    uv-(\\d+\\.\\d+\\.\\d+)(?:-py3|\\.tar\\.gz|-cp|-manylinux|-macosx|-win)\", body)\n\
+    \    if st < 400 and versions:\n        src_name, src_url, html = MAIN[0], MAIN[1],\
+    \ body\nexcept Exception as e:\n    print(\"[主用镜像站不可用] %s\" % e)\n\nif src_name\
+    \ is None:\n    print(\"主用镜像站(TUNA)不可用或解析失败 -> 切换备用站点继续搜索\")\n    for name, url\
+    \ in BACKUPS:\n        try:\n            st, body = fetch(url, timeout=6)\n  \
+    \          versions = re.findall(r\"uv-(\\d+\\.\\d+\\.\\d+)(?:-py3|\\.tar\\.gz|-cp|-manylinux|-macosx|-win)\"\
+    , body)\n            if st < 400 and versions:\n                src_name, src_url,\
+    \ html = name, url, body\n                print(\"[OK] 已切换到 %s (%s) status=%s\"\
+    \ % (name, url, st))\n                break\n        except Exception as e:\n\
+    \            print(\"[FAIL] %s %s -> %s\" % (name, url, e))\n\nif src_name is\
+    \ None:\n    print(\"所有镜像站均不可用，改用官方安装脚本地址\")\n    src_name, src_url, html = \"\
+    官方 astral.sh\", \"https://astral.sh/uv/\", \"\"\n\nvs = sorted(set(re.findall(r\"\
+    uv-(\\d+\\.\\d+\\.\\d+)\", html or \"\")), key=ver_key)\nlatest = vs[-1] if vs\
+    \ else \"未知\"\n\n# 尝试抓取官方安装脚本开头文本（作为教程来源佐证）\ninstaller_note = \"\"\ntry:\n   \
+    \ st2, ps1 = fetch(\"https://astral.sh/uv/install.ps1\", timeout=6)\n    first\
+    \ = [l.strip() for l in ps1.splitlines() if l.strip().startswith(\"#\")][:3]\n\
+    \    installer_note = \"\\n\".join(first)\n    print(\"[OK] 官方安装脚本可达 status=%s\"\
+    \ % st2)\nexcept Exception as e:\n    print(\"[WARN] 官方安装脚本不可达: %s\" % e)\n\n\
+    tut = []\ntut.append(\"# uv 安装教程\")\ntut.append(\"\")\ntut.append(\"镜像来源: %s (%s)\"\
+    \ % (src_name, src_url))\ntut.append(\"检索到 uv 最新版本: %s\" % latest)\ntut.append(\"\
+    \")\ntut.append(\"## 1. Windows 推荐 - 独立安装器（无需 Python 环境）\")\ntut.append('  powershell\
+    \ -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"')\n\
+    tut.append(\"\")\ntut.append(\"## 2. macOS / Linux - 独立安装器\")\ntut.append(\" \
+    \ curl -LsSf https://astral.sh/uv/install.sh | sh\")\ntut.append(\"\")\ntut.append(\"\
+    ## 3. 通过 PyPI 安装（可配国内镜像加速）\")\ntut.append(\"  pip install uv\")\ntut.append(\"\
+    \  pip install uv -i https://pypi.tuna.tsinghua.edu.cn/simple        # 清华 TUNA\"\
+    )\ntut.append(\"  pip install uv -i https://mirrors.aliyun.com/pypi/simple/  \
+    \       # 阿里云\")\ntut.append(\"  pip install uv -i https://repo.huaweicloud.com/repository/pypi/simple/\
+    \  # 华为云\")\ntut.append(\"\")\ntut.append(\"## 4. 其他包管理器\")\ntut.append(\"  winget\
+    \ install --id=astral-sh.uv -e\")\ntut.append(\"  scoop install main/uv\")\ntut.append(\"\
+    \  brew install uv\")\ntut.append(\"\")\ntut.append(\"## 5. 核验安装\")\ntut.append(\"\
+    \  uv --version\")\nif installer_note:\n    tut.append(\"\")\n    tut.append(\"\
+    ## 附录: 官方 install.ps1 头部注释\")\n    tut.append(installer_note)\n\ntext = \"\\n\"\
+    .join(tut)\nout_path = os.path.join(WORKDIR, \"uv_install_tutorial.md\")\nwith\
+    \ open(out_path, \"w\", encoding=\"utf-8\") as f:\n    f.write(text)\n\n# 回读核验\n\
+    back = open(out_path, encoding=\"utf-8\").read()\nprint(\"\\n=== 教程正文 ===\")\n\
+    print(back)\nprint(\"\\n回读核验: 字符数=%d, 含安装命令=%s\" % (len(back), \"install.ps1\"\
+    \ in back))\nprint(\"ARTIFACT: %s\" % out_path)\n"
+  language: python
+  params: {}
+guidance: []
+error_handling: []
+success_criteria: 任务执行成功
+created: '2026-11-29'
+source: '自我进化蒸馏 #18_mirror_fallback_uv (1步->1步)'
+uses: 0
+status: draft
+failures: []

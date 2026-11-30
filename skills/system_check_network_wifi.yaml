@@ -1,0 +1,28 @@
+name: system_check_network_wifi
+description: 查看当前连接的 Wi-Fi 名称（SSID）、信号强度、本机 IP 与网络连通状态
+category: system
+triggers:
+- wi-fi
+- wifi
+- 无线网
+- 连的什么网
+- 网络状态
+- 查ip
+- ip地址
+- 网络和internet
+preconditions: []
+param_hints: {}
+steps:
+- action: system_info
+  query: network
+  confidence: 0.98
+guidance:
+- 先调用 system_info(query='network') 直接读取本机 IP 和 Wi-Fi SSID；如果任务明确要求打开系统设置界面，再 launch('ms-settings:network-wifi')。
+error_handling:
+- 未读到 Wi-Fi 名称: 打开 ms-settings:network-wifi 并 extract_content 核对
+success_criteria: 准确返回当前 Wi-Fi 名称与本机网络信息
+created: '2026-11-27'
+source: 内置核心技能库
+uses: 0
+status: active
+failures: []

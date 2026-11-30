@@ -82,3 +82,9 @@ profiles/*/groups/*.json.lock
 
 # 「上次那套」的运行记录（每个玩家的进度，不入库）
 profiles/*/last_task.json
+webgame-buttons/
+game-guides.json
+game-guides.json.lock
+/desktop.local.yaml
+/desktop-experience/
+/webgame-experience/

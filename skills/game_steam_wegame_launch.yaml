@@ -1,0 +1,48 @@
+name: game_steam_wegame_launch
+description: 通过 Steam 或 WeGame 游戏平台查找并启动目标游戏，自动等待更新/加载进入主菜单
+category: game
+triggers:
+- steam启动
+- wegame启动
+- 从steam打开
+- 启动游戏平台
+- 库里启动
+- 打开steam
+preconditions:
+- 已安装 Steam 或 WeGame 且目标游戏已下载
+param_hints:
+  launcher: steam 或 wegame
+  game_name: 游戏名称
+steps:
+- action: launch
+  app_name: '{launcher}'
+  confidence: 0.95
+- action: wait_until
+  condition: 画面稳定
+  timeout: 8
+  confidence: 0.9
+- action: click_element
+  target: 库
+  confidence: 0.88
+- action: type_text
+  text: '{game_name}'
+  into: 搜索框
+  enter: true
+  confidence: 0.9
+- action: click_element
+  target: 开始游戏
+  confidence: 0.9
+- action: wait_until
+  condition: 画面稳定
+  timeout: 15
+  confidence: 0.9
+guidance:
+- 启动后如遇到着色器编译或大型补丁更新，耐心等待并向用户汇报进度，不要反复狂点开始按钮。
+error_handling:
+- 平台要求扫码登录或令牌验证: 立即 ask_human 请玩家完成账号验证
+success_criteria: 目标游戏成功拉起并进入主菜单
+created: '2026-11-27'
+source: 内置深度游戏技能库
+uses: 0
+status: active
+failures: []

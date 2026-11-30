@@ -234,11 +234,21 @@ class Overlay:
             self._hwnd = 0
 
     def _dpi(self) -> None:
-        """按物理像素算坐标：不设这个，缩放 125% 时窗会偏、字会糊。"""
+        """按物理像素算坐标：不设这个，缩放 125% 时窗会偏、字会糊。
+
+        `argtypes` 不能省：`DPI_AWARENESS_CONTEXT` 是句柄，`-4` 不声明类型时会被
+        当成 32 位整数，64 位下变成 0x00000000FFFFFFFC —— 一个不存在的上下文，
+        调用直接失败，线程留在"DPI 不感知"，于是 2560 宽的屏报成 2048（被 1.25
+        除过），窗口还会被系统拉伸得发虚。
+        """
         try:
-            ctypes.windll.user32.SetThreadDpiAwarenessContext(-4)
+            user32 = ctypes.windll.user32
+            user32.SetThreadDpiAwarenessContext.argtypes = [wintypes.HANDLE]
+            user32.SetThreadDpiAwarenessContext.restype = wintypes.HANDLE
+            if not user32.SetThreadDpiAwarenessContext(wintypes.HANDLE(-4)):
+                log.warning("状态框线程设不了 DPI 感知，坐标可能偏、字会糊")
         except Exception:  # noqa: BLE001
-            pass
+            log.warning("状态框设置 DPI 感知失败", exc_info=True)
 
     def _style(self, root: Any) -> int:
         """点穿、不进 Alt-Tab、不抢焦点、不被截进画面。返回真实顶层 HWND。
