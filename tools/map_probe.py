@@ -28,8 +28,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from autogame.vision.imgio import imread_any, imwrite_any  # noqa: E402
-from autogame.vision.minimap import MapLocator  # noqa: E402
+from visor.vision.imgio import imread_any, imwrite_any  # noqa: E402
+from visor.vision.minimap import MapLocator  # noqa: E402
 
 
 def parse_roi(s: str) -> list[int]:

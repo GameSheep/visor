@@ -4,7 +4,7 @@
   .venv/Scripts/python run_server.py                     # 使用 config.yaml 默认配置
   .venv/Scripts/python run_server.py --config my.yaml    # 指定配置
   .venv/Scripts/python run_server.py --sim               # 内置模拟器代理（快速本地联调）
-  AUTOGAME_TOKEN=xxx .venv/Scripts/python run_server.py  # 指定 token
+  VISOR_TOKEN=xxx .venv/Scripts/python run_server.py  # 指定 token
 """
 
 from __future__ import annotations
@@ -20,11 +20,11 @@ from pathlib import Path
 
 import uvicorn
 
-from autogame.config import load_config
-from autogame.executor import build_executor
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import load_config
+from visor.executor import build_executor
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ def start_desktop_trace_console() -> None:
     `logs/desktop/trace.log` 走：模型请求、OCR 结果、标签页判断、点击坐标、
     按键、采集和交付都会当场打出来。
     """
-    from autogame.desktop_trace import follow, path
+    from visor.desktop_trace import follow, path
 
     def show(record) -> None:
         at = record.get("at")
@@ -117,7 +117,7 @@ def _ensure_port_free(host: str, port: int) -> None:
                 print('   taskkill /PID <PID> /F               # 结束旧进程', file=sys.stderr)
             else:
                 print(f"   ss -lptn 'sport = :{port}'", file=sys.stderr)
-                print("   systemctl stop autogame              # 若由 systemd 托管", file=sys.stderr)
+                print("   systemctl stop visor              # 若由 systemd 托管", file=sys.stderr)
             print(f" 或换端口：python run_server.py --port {port + 1}", file=sys.stderr)
             print("=" * 62, file=sys.stderr)
             raise SystemExit(2)
@@ -126,17 +126,17 @@ def _ensure_port_free(host: str, port: int) -> None:
 def _default_config() -> str:
     """配置文件按"数据优先"找：数据根有就用它，否则用引擎自带的样例。
 
-    设备上数据根是 /var/lib/autogame，config.yaml 属于这台机器自己的设置，
+    设备上数据根是 /var/lib/visor，config.yaml 属于这台机器自己的设置，
     升级换代码时不能被覆盖；开发机上两者同一目录，行为与以前一致。
     """
-    from autogame import paths
+    from visor import paths
 
     data_cfg = paths.data("config.yaml")
     return str(data_cfg if data_cfg.exists() else paths.code("config.yaml"))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="autogame 服务端")
+    parser = argparse.ArgumentParser(description="visor 服务端")
     parser.add_argument("--config", default=_default_config())
     parser.add_argument("--profile", default="",
                         help="游戏适配包 id（profiles/<id>/）：决定门禁模板、标答台账、"
@@ -151,15 +151,15 @@ def main() -> None:
     _setup_logging()
     start_desktop_trace_console()
     prof = None
-    profile_id = args.profile or os.environ.get("AUTOGAME_PROFILE", "").strip()
+    profile_id = args.profile or os.environ.get("VISOR_PROFILE", "").strip()
     if not profile_id:
-        from autogame.profile import active_profile_id
+        from visor.profile import active_profile_id
 
         profile_id = active_profile_id()      # 数据根里的 `profile` 指针
         if profile_id:
             log.info("使用数据根里的 profile 指针: %s", profile_id)
     if profile_id:
-        from autogame.profile import load_profile
+        from visor.profile import load_profile
         prof = load_profile(profile_id)
         log.info("使用 profile: %s  基准 %dx%d  状态 %s  模板 %s",
                  prof.id, prof.reference_resolution[0], prof.reference_resolution[1],
@@ -204,7 +204,7 @@ def main() -> None:
     if cfg.server.host in ("0.0.0.0", "::", ""):
         ips = _lan_ips()
         local = f"http://127.0.0.1:{port}"
-        print(f"  autogame 服务端  监听 {cfg.server.host}:{port}（局域网可访问）")
+        print(f"  visor 服务端  监听 {cfg.server.host}:{port}（局域网可访问）")
         print(f"  配置页: {local}/settings")
         if ips:
             print(f"          http://{ips[0]}:{port}/settings   ← 从别的电脑/手机用这个")
@@ -216,7 +216,7 @@ def main() -> None:
         print(f"  代理连接: ws://<游戏PC> → {f'http://{ips[0]}' if ips else local}/ws/agent（X-Token 请求头）")
     else:
         url = f"http://{cfg.server.host}:{port}"
-        print(f"  autogame 服务端  {url}")
+        print(f"  visor 服务端  {url}")
         print(f"  配置页: {url}/settings")
         print(f"  仪表盘: {url}/")
         print(f"  代理连接: ws://<游戏PC> → {url}/ws/agent（X-Token 请求头）")
@@ -239,8 +239,8 @@ def _run_sim_agent(cfg, executor) -> None:  # noqa: ANN001
     import cv2
     import websockets
 
-    from autogame.agent.client import AgentClient
-    from autogame.sim.scene import SimCapture, SimWorld
+    from visor.agent.client import AgentClient
+    from visor.sim.scene import SimCapture, SimWorld
 
     world = SimWorld(
         width=cfg.sim.width, height=cfg.sim.height,

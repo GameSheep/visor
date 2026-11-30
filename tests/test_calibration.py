@@ -37,8 +37,8 @@ def test_sample_range_suggested_range_detects_pillar():
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
     r = sample_range(hsv, (590, 290, 40, 130))
     assert len(r["ranges"]) == 1, "金柱场景应得单一区间"
-    from autogame.config import VisionConfig
-    from autogame.vision.detector import Detector
+    from visor.config import VisionConfig
+    from visor.vision.detector import Detector
 
     cfg = VisionConfig()
     cfg.hsv = {"calibrated": r["ranges"][0]}

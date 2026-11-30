@@ -28,9 +28,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import VisionConfig, load_config  # noqa: E402
-from autogame.sim.scene import SimWorld  # noqa: E402
-from autogame.vision.detector import Detector  # noqa: E402
+from visor.config import VisionConfig, load_config  # noqa: E402
+from visor.sim.scene import SimWorld  # noqa: E402
+from visor.vision.detector import Detector  # noqa: E402
 
 
 def bench(fn, runs: int, warmup: int = 5) -> dict:
@@ -55,7 +55,7 @@ def make_frame(w: int, h: int) -> np.ndarray:
     """生成带光柱/A框的基准帧（以 720p sim 世界为基底，按需放大）。"""
     world = SimWorld(width=1280, height=720, seed=1234)
     world.pillars.clear()
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars.append(SimPillar(160, 40, "gold"))
     world.pillars.append(SimPillar(-90, -60, "pink"))
@@ -68,8 +68,8 @@ def make_frame(w: int, h: int) -> np.ndarray:
 def replay_rates(rates: list[int], slots: int, profile: str | None,
                  samples_dir: Path | None = None) -> None:
     """模拟游戏 PC 定时送入 JPEG；板端过载时取最新帧，分别统计丢帧和超期。"""
-    from autogame.vision.imgio import imread_any
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.vision.imgio import imread_any
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = load_config(ROOT / "config.yaml", profile=profile)
     frames = []
@@ -154,7 +154,7 @@ def main() -> None:
     results: dict[str, dict] = {}
 
     print("=" * 70)
-    print(" autogame 性能基准  (CPU:", os.cpu_count(), "cores )")
+    print(" visor 性能基准  (CPU:", os.cpu_count(), "cores )")
     print("=" * 70)
 
     # 1) 检测器单帧耗时（各分辨率）

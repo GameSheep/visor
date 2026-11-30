@@ -5,10 +5,10 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from autogame.config import DecisionConfig, ExecutorConfig, LLMConfig
-from autogame.decision.fsm import DecisionEngine
-from autogame.decision.llm_advisor import LLMAdvisor
-from autogame.executor import DryRunExecutor
+from visor.config import DecisionConfig, ExecutorConfig, LLMConfig
+from visor.decision.fsm import DecisionEngine
+from visor.decision.llm_advisor import LLMAdvisor
+from visor.executor import DryRunExecutor
 
 
 class _OllamaStub(BaseHTTPRequestHandler):
@@ -50,7 +50,7 @@ def _mk_engine(llm_cfg: LLMConfig):
 
 
 def _scene(ts=1000):
-    from autogame.protocol import Pillar, SceneState
+    from visor.protocol import Pillar, SceneState
 
     return SceneState(
         ts_ms=ts, w=1280, h=720, character=(640, 360),

@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from autogame import system_tools
-from autogame.assistant import desktop_services as services
-from autogame.assistant.desktop import DesktopAssistant, intent
-from autogame.config import AppConfig
-from autogame.desktop_posts import PostQueue
-from autogame.executor import DryRunExecutor
-from autogame.gui_agent import (
+from visor import system_tools
+from visor.assistant import desktop_services as services
+from visor.assistant.desktop import DesktopAssistant, intent
+from visor.config import AppConfig
+from visor.desktop_posts import PostQueue
+from visor.executor import DryRunExecutor
+from visor.gui_agent import (
     ActionVerifier,
     AgentAction,
     BUILTIN_SKILLS,
@@ -28,10 +28,10 @@ from autogame.gui_agent import (
     SkillLibrary,
     classify_risk,
 )
-from autogame.gui_agent.benchmark import SimDesktop
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.gui_agent.benchmark import SimDesktop
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 # ═══════════════════════ 1. Built-in Skill Library & Smart Guidance ═══════════════════════
@@ -167,7 +167,7 @@ def test_verifier_passes_readonly_system_info_and_web_search_without_frame_diff(
 
 
 def test_windows_driver_new_actions_and_wechat_ocr(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     events: list[tuple] = []
     fg = {"hwnd": 50, "exe": "explorer.exe", "title": "桌面"}
@@ -275,8 +275,8 @@ def test_new_desktop_intents_parsed_cleanly(text, expected_kind):
 
 
 def test_desktop_assistant_new_skills_end_to_end(tmp_path, monkeypatch):
-    monkeypatch.setattr("autogame.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
-    monkeypatch.setattr("autogame.game_guides.paths.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.game_guides.paths.data", lambda *p: tmp_path.joinpath(*p))
     asst = DesktopAssistant(PostQueue(tmp_path / "posts"))
 
     # Time & system
@@ -324,7 +324,7 @@ def test_desktop_assistant_new_skills_end_to_end(tmp_path, monkeypatch):
 # ═══════════════════════ 5. Server Skills & System Info REST APIs ═══════════════════════
 
 def test_server_skills_and_system_info_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     cfg = AppConfig()
     cfg.server.require_token = True
     cfg.server.token = "secret_tok"

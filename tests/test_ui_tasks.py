@@ -8,12 +8,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from autogame.config import DecisionConfig, ExecutorConfig, VisionConfig
-from autogame.decision.recipe import PRESET_RECIPES, RecipeRunner
-from autogame.decision.fsm import DecisionEngine
-from autogame.executor import DryRunExecutor
-from autogame.protocol import Command, ListEntry, SceneState
-from autogame.vision.ui_panels import GridConfig, detect_grid_slots, detect_text_rows
+from visor.config import DecisionConfig, ExecutorConfig, VisionConfig
+from visor.decision.recipe import PRESET_RECIPES, RecipeRunner
+from visor.decision.fsm import DecisionEngine
+from visor.executor import DryRunExecutor
+from visor.protocol import Command, ListEntry, SceneState
+from visor.vision.ui_panels import GridConfig, detect_grid_slots, detect_text_rows
 
 GOLD = (36, 190, 255)   # BGR 亮金
 
@@ -148,7 +148,7 @@ def test_all_presets_exist():
 
 def test_ground_label_detection_on_real_frame():
     """真实 tartarus 帧：地面掉落标签（黄条）检出。"""
-    from autogame.vision.detector import Detector, ROOT_TEMPLATES
+    from visor.vision.detector import Detector, ROOT_TEMPLATES
     fp = Path("tests/fixtures/frames/tar_0150.png")
     if not fp.exists():
         fp = Path("assets/frames/tar_0150.png")
@@ -261,9 +261,9 @@ async def test_ui_task_uses_the_frame_that_produced_its_scene(tmp_path, monkeypa
     import asyncio
     from types import SimpleNamespace
 
-    from autogame.config import AppConfig
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.config import AppConfig
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = AppConfig()
     cfg.server.event_log = str(tmp_path / "events.jsonl")
@@ -309,9 +309,9 @@ async def test_slow_action_keeps_seeing_frames_and_skips_superseded_results(
     import time
     from types import SimpleNamespace
 
-    from autogame.config import AppConfig
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.config import AppConfig
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = AppConfig()
     cfg.server.event_log = str(tmp_path / "events.jsonl")

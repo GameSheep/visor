@@ -8,9 +8,9 @@ import time
 import cv2
 import numpy as np
 
-from autogame.config import VisionConfig
-from autogame.sim.scene import SimPillar, SimWorld
-from autogame.vision.detector import Detector
+from visor.config import VisionConfig
+from visor.sim.scene import SimPillar, SimWorld
+from visor.vision.detector import Detector
 
 
 def process2(det, frame, ts=1000):
@@ -71,7 +71,7 @@ def test_rechallenge_click_restarts_map():
 
 def _no_auto():
     """关闭自主探索：本测试只验证『再次挑战』防抖，不接受额外命令。"""
-    from autogame.config import DecisionConfig
+    from visor.config import DecisionConfig
     cfg = DecisionConfig(tick_hz=10.0)
     cfg.autonomy.enabled = False
     return cfg
@@ -79,10 +79,10 @@ def _no_auto():
 
 def test_rechallenge_fsm_clicks_button():
     """FSM：无光柱 + 按钮可见（连续2帧）→ 点击按钮中心。"""
-    from autogame.config import DecisionConfig, ExecutorConfig
-    from autogame.decision.fsm import DecisionEngine, State
-    from autogame.executor import DryRunExecutor
-    from autogame.protocol import ButtonHit, SceneState
+    from visor.config import DecisionConfig, ExecutorConfig
+    from visor.decision.fsm import DecisionEngine, State
+    from visor.executor import DryRunExecutor
+    from visor.protocol import ButtonHit, SceneState
 
     ecfg = ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000)
     ex = DryRunExecutor(ecfg)

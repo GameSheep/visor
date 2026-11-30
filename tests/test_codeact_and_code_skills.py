@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from autogame.gui_agent import (
+from visor.gui_agent import (
     AgentAction,
     BoundedMemory,
     CodeActRunner,

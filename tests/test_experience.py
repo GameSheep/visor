@@ -16,14 +16,14 @@ from pathlib import Path
 
 import pytest
 
-from autogame import experience as xp
-from autogame.assistant.patch import PatchStore
-from autogame.config import AppConfig
-from autogame.experience import ExperienceError, ExperienceStore
-from autogame.executor import DryRunExecutor
-from autogame.monitor import BAD, WARN, Finding
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor import experience as xp
+from visor.assistant.patch import PatchStore
+from visor.config import AppConfig
+from visor.experience import ExperienceError, ExperienceStore
+from visor.executor import DryRunExecutor
+from visor.monitor import BAD, WARN, Finding
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 TOKEN = "t"
 
@@ -38,7 +38,7 @@ def _prof(tmp_path):
     (root / "profile.yaml").write_text(
         "id: u\nname: 单元\nstatus: partial\nreference_resolution: [360, 200]\nconfig: {}\n",
         encoding="utf-8")
-    from autogame.profile import load_profile
+    from visor.profile import load_profile
     return load_profile(root)
 
 
@@ -215,7 +215,7 @@ def test_public_view_hides_internals_but_shows_why_blocked(tmp_path):
 # ═══════════ 3. 接进体检与页面 ═══════════
 
 def _hub(prof=None):
-    from autogame import assistant as asst_mod
+    from visor import assistant as asst_mod
 
     cfg = AppConfig()
     cfg.server.token = TOKEN
@@ -251,7 +251,7 @@ def test_warn_level_findings_also_become_candidates(tmp_path):
 def test_http_experience_endpoints(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     prof = _prof(tmp_path)
     cfg, hub = _hub(prof)
@@ -277,7 +277,7 @@ def test_http_experience_endpoints(tmp_path):
 def test_http_reject(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     prof = _prof(tmp_path)
     cfg, hub = _hub(prof)
@@ -293,7 +293,7 @@ def test_http_reject(tmp_path):
 def test_http_experience_without_profile_is_explicit(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     cfg, hub = _hub(None)
     c = TestClient(create_app(cfg, hub, "<h1>x</h1>"))
@@ -361,7 +361,7 @@ def test_candidate_carries_a_rule_that_can_actually_match(tmp_path):
     而且条件里只能出现真的会产出的事实字段 —— 否则它会被写进 rules.yaml、
     在页面上显示成"已经学会"，然后一次都不命中。
     """
-    from autogame import evolve as ev
+    from visor import evolve as ev
 
     prof = _prof(tmp_path)
     st = _store(prof, min_seen=1)
@@ -476,7 +476,7 @@ def test_http_promote_reloads_the_rule_into_the_running_process(tmp_path):
     """
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     prof = _prof(tmp_path)
     rules = _rule_gen(prof)
@@ -565,8 +565,8 @@ def test_promote_applies_the_config_patch_for_real(tmp_path):
     """晋升配置补丁：overlay 有内容、内存里的 cfg 真的变了、能回滚。"""
     import yaml
 
-    from autogame.config import AppConfig, runtime_overlay_path
-    from autogame.server.settings import apply_patch
+    from visor.config import AppConfig, runtime_overlay_path
+    from visor.server.settings import apply_patch
 
     prof = _prof(tmp_path)
     cfg = AppConfig()
@@ -599,7 +599,7 @@ def test_promote_applies_the_config_patch_for_real(tmp_path):
 
 def test_config_patch_failure_does_not_lose_the_lesson(tmp_path):
     """配置补丁坏了，手册照写 —— 手册那部分已经是有价值的知识。"""
-    from autogame.config import AppConfig
+    from visor.config import AppConfig
 
     prof = _prof(tmp_path)
     cfg = AppConfig()
@@ -640,8 +640,8 @@ def test_public_row_exposes_the_config_advice(tmp_path):
 def test_http_promote_says_what_it_changed(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.config import runtime_overlay_path
-    from autogame.server.app import create_app
+    from visor.config import runtime_overlay_path
+    from visor.server.app import create_app
 
     prof = _prof(tmp_path)
     cfg, hub = _hub(prof)

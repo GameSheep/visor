@@ -67,8 +67,8 @@ def run_closed_loop_stress(rounds: int = 3) -> dict:
 
             from test_e2e import ServerFixture, _run_bridge
 
-            from autogame.agent.client import AgentClient
-            from autogame.sim.scene import SimCapture, SimWorld
+            from visor.agent.client import AgentClient
+            from visor.sim.scene import SimCapture, SimWorld
 
             srv = ServerFixture()
             srv.start()

@@ -14,7 +14,7 @@ steps:
   timeout: 10.0
   scope: page
   field: password
-  code: "import os, re, ssl, urllib.request\n\nWORKDIR = os.environ.get(\"AUTOGAME_WORKDIR\"\
+  code: "import os, re, ssl, urllib.request\n\nWORKDIR = os.environ.get(\"VISOR_WORKDIR\"\
     , r\"C:\\Code\\auto-game\")\nctx = ssl.create_default_context(); ctx.check_hostname\
     \ = False; ctx.verify_mode = ssl.CERT_NONE\n\ndef fetch(url, timeout=8):\n   \
     \ req = urllib.request.Request(url, headers={\"User-Agent\": \"Mozilla/5.0\"})\n\

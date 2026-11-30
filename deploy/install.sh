@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # 首次安装（可升级布局）—— 只在**新机器**上跑一次，之后升级只用一条命令：
 #
-#     sudo /opt/autogame/venv/bin/python /opt/autogame/releases/$(cat /opt/autogame/current)/tools/upgrade.py \
-#          install autogame-0.2.1.tar.gz
+#     sudo /opt/visor/venv/bin/python /opt/visor/releases/$(cat /opt/visor/current)/tools/upgrade.py \
+#          install visor-0.2.1.tar.gz
 #
 # 或者用没有版本号的固定入口（推荐）：
 #
-#     sudo autogame-install autogame-0.2.1.tar.gz
+#     sudo visor-install visor-0.2.1.tar.gz
 #
-# 用法：sudo deploy/install.sh dist/autogame-0.2.0.tar.gz
+# 用法：sudo deploy/install.sh dist/visor-0.2.0.tar.gz
 set -euo pipefail
 
 PKG=${1:-}
@@ -18,9 +18,9 @@ if [ -z "$PKG" ] || [ ! -f "$PKG" ]; then
 fi
 PKG=$(cd "$(dirname "$PKG")" && pwd)/$(basename "$PKG")
 
-APP=/opt/autogame
-DATA=/var/lib/autogame
-USER_NAME=autogame
+APP=/opt/visor
+DATA=/var/lib/visor
+USER_NAME=visor
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -41,7 +41,7 @@ sudo apt-get install -y -qq python3-venv python3-pip tar tesseract-ocr tesseract
 echo "[2/6] 用户与目录"
 id "$USER_NAME" >/dev/null 2>&1 || sudo useradd --system --home "$APP" --shell /usr/sbin/nologin "$USER_NAME"
 # 串口执行器要 dialout：服务单元里有 SupplementaryGroups=dialout，这里补组，
-# 让人手工 `sudo -u autogame` 调试时也能开串口。
+# 让人手工 `sudo -u visor` 调试时也能开串口。
 getent group dialout >/dev/null && sudo usermod -aG dialout "$USER_NAME" || true
 sudo mkdir -p "$APP/releases" "$APP/bin" "$APP/venv"
 sudo mkdir -p "$DATA/profiles" "$DATA/logs" "$DATA/snapshots" "$DATA/packages"
@@ -66,7 +66,7 @@ sudo chown -R "$USER_NAME:$USER_NAME" "$DATA"
 
 echo "[5/6] 装 release（校验 → 自检 → 切指针）"
 sudo cp "$PKG" "$DATA/packages/" 2>/dev/null || true
-sudo env AUTOGAME_HOME="$APP" AUTOGAME_DATA="$DATA" \
+sudo env VISOR_HOME="$APP" VISOR_DATA="$DATA" \
     "$APP/venv/bin/python" "$TMP/tools/upgrade.py" install "$PKG" --sha256 "$DIGEST" || {
         echo "安装失败：上面写了哪一步没过。current 指针没动，现场是干净的。" >&2
         exit 1
@@ -75,25 +75,25 @@ sudo env AUTOGAME_HOME="$APP" AUTOGAME_DATA="$DATA" \
 sudo chown -R "$USER_NAME:$USER_NAME" "$DATA"
 
 echo "[6/6] 服务"
-sudo cp "$TMP/deploy/autogame" "$APP/bin/autogame"
-sudo chmod 755 "$APP/bin/autogame"
-sudo cp "$TMP/deploy/autogame.service" /etc/systemd/system/autogame.service
+sudo cp "$TMP/deploy/visor" "$APP/bin/visor"
+sudo chmod 755 "$APP/bin/visor"
+sudo cp "$TMP/deploy/visor.service" /etc/systemd/system/visor.service
 # 固定入口：以后升级不用记 release 目录
-sudo tee /usr/local/bin/autogame-install >/dev/null <<'EOF'
+sudo tee /usr/local/bin/visor-install >/dev/null <<'EOF'
 #!/bin/sh
-# 升级到新包：sudo autogame-install autogame-x.y.z.tar.gz
+# 升级到新包：sudo visor-install visor-x.y.z.tar.gz
 set -eu
-APP=/opt/autogame
+APP=/opt/visor
 VER=$(cat "$APP/current")
-env AUTOGAME_HOME="$APP" AUTOGAME_DATA=/var/lib/autogame \
+env VISOR_HOME="$APP" VISOR_DATA=/var/lib/visor \
     "$APP/venv/bin/python" "$APP/releases/$VER/tools/upgrade.py" install "$@"
-chown -R autogame:autogame /var/lib/autogame 2>/dev/null || true
-echo "重启服务后生效：systemctl restart autogame"
+chown -R visor:visor /var/lib/visor 2>/dev/null || true
+echo "重启服务后生效：systemctl restart visor"
 EOF
-sudo chmod 755 /usr/local/bin/autogame-install
+sudo chmod 755 /usr/local/bin/visor-install
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now autogame
+sudo systemctl enable --now visor
 sleep 1
 
 VER=$(cat "$APP/current")
@@ -102,6 +102,6 @@ echo
 echo "完成。引擎 $VER 跑在 $IP"
 echo "  配置页   http://${IP:-<设备IP>}:8765/settings"
 echo "  token    sudo cat $DATA/.token"
-echo "  升级     sudo autogame-install autogame-x.y.z.tar.gz"
-echo "  回退     sudo env AUTOGAME_HOME=$APP AUTOGAME_DATA=$DATA $APP/venv/bin/python $APP/releases/$VER/tools/upgrade.py rollback"
-echo "  日志     journalctl -u autogame -f"
+echo "  升级     sudo visor-install visor-x.y.z.tar.gz"
+echo "  回退     sudo env VISOR_HOME=$APP VISOR_DATA=$DATA $APP/venv/bin/python $APP/releases/$VER/tools/upgrade.py rollback"
+echo "  日志     journalctl -u visor -f"

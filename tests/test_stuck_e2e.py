@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import time
 
-from autogame.config import DecisionConfig, ExecutorConfig, VisionConfig
-from autogame.decision.fsm import DecisionEngine, State
-from autogame.executor import DryRunExecutor
-from autogame.sim.scene import SimPillar, SimWorld
-from autogame.vision.detector import Detector
+from visor.config import DecisionConfig, ExecutorConfig, VisionConfig
+from visor.decision.fsm import DecisionEngine, State
+from visor.executor import DryRunExecutor
+from visor.sim.scene import SimPillar, SimWorld
+from visor.vision.detector import Detector
 
 
 def _rig():

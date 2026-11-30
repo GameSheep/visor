@@ -17,7 +17,7 @@ def test_xp_teach_ingest_status_pack_and_unpack_roundtrip(tmp_path: Path, monkey
     dst_j1900 = tmp_path / "j1900_box"
     src_data.mkdir()
     dst_j1900.mkdir()
-    monkeypatch.setenv("AUTOGAME_DATA", str(src_data))
+    monkeypatch.setenv("VISOR_DATA", str(src_data))
 
     # Create a config.runtime.yaml with a secret to verify scrubbing on pack
     (src_data / "config.runtime.yaml").write_text(
@@ -91,7 +91,7 @@ def test_xp_teach_ingest_status_pack_and_unpack_roundtrip(tmp_path: Path, monkey
 
     # 6. Unpack onto simulated fresh J1900 data directory and verify XP survives intact!
     assert xp.main(["unpack", str(pack_path), "--target", str(dst_j1900)]) == 0
-    monkeypatch.setenv("AUTOGAME_DATA", str(dst_j1900))
+    monkeypatch.setenv("VISOR_DATA", str(dst_j1900))
     capsys.readouterr()
     assert xp.main(["status", "--json"]) == 0
     dst_rep = json.loads(capsys.readouterr().out)
@@ -105,14 +105,14 @@ def test_xp_background_api_learn_web_pack_download_and_omni_trigger(tmp_path: Pa
     import time as _time
     from fastapi.testclient import TestClient
 
-    from autogame.config import load_config
-    from autogame.executor import DryRunExecutor
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
-    from autogame.xp_runner import XPJobManager
+    from visor.config import load_config
+    from visor.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
+    from visor.xp_runner import XPJobManager
 
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     base_cfg = tmp_path / "config.yaml"
     base_cfg.write_text("decision:\n  tick_hz: 2.0\n", encoding="utf-8")
     cfg = load_config(base_cfg)
@@ -124,7 +124,7 @@ def test_xp_background_api_learn_web_pack_download_and_omni_trigger(tmp_path: Pa
     c = TestClient(app)
 
     # Mock online search inside XPJobManager test to stay 100% deterministic offline
-    from autogame.assistant import desktop_services as ds
+    from visor.assistant import desktop_services as ds
 
     monkeypatch.setattr(
         ds,

@@ -1,7 +1,7 @@
 # 掉落物名词表（字条模板）
 
 这里每个图片文件 = 一个物品名。**文件名就是物品名**，`vision.nametags.enabled: true` 后
-由 `autogame/vision/nametags.py` 装载。
+由 `visor/vision/nametags.py` 装载。
 
 ```
 强化石.png                    → 词条「强化石」

@@ -22,10 +22,10 @@ import numpy as np
 import pytest
 import yaml
 
-from autogame import evolve
-from autogame.config import load_config
-from autogame.decision.knowledge import KnowledgeBase
-from autogame.profile import load_profile
+from visor import evolve
+from visor.config import load_config
+from visor.decision.knowledge import KnowledgeBase
+from visor.profile import load_profile
 
 LESSON = """# 测试用手册
 
@@ -424,9 +424,9 @@ def test_history_records_both_outcomes(tmp_profile):
 
 def test_arbiter_uses_rules_when_fsm_idle(tmp_profile):
     """FSM 停手够久 → 规则接上，走 l05_rule 这一级。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter, Stage
-    from autogame.config import ArbiterConfig
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter, Stage
+    from visor.config import ArbiterConfig
 
     rules_file = tmp_profile.root / "rules.yaml"
     rules_file.write_text("""rules:
@@ -451,9 +451,9 @@ def test_arbiter_does_not_let_rules_take_over_running_fsm(tmp_profile):
     这是"补位不夺权"的边界。规则写错时，如果它能长期抢过 FSM，整个角色行为
     会跑偏，而且很难从日志看出来是谁干的。
     """
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
-    from autogame.config import ArbiterConfig
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
+    from visor.config import ArbiterConfig
 
     rules_file = tmp_profile.root / "rules.yaml"
     rules_file.write_text("""rules:
@@ -520,7 +520,7 @@ def test_model_draft_writes_valid_rules(tmp_profile, monkeypatch):
     由引擎解释执行。它写不出任意代码，所以写坏了最多是"这条规则不生效"，
     而不是"设备变砖"。
     """
-    from autogame.decision import llm_client
+    from visor.decision import llm_client
 
     payload = json.dumps({"rules": [
         {"id": "r_pick", "when": {"fact": "pillars", "op": ">=", "value": 1},
@@ -546,7 +546,7 @@ def test_model_draft_rejects_bad_rules_and_stays_empty(tmp_profile, monkeypatch)
     知识（knowledge/）那一半照样生效，所以这一代仍然有价值，只是没有硬规则。
     如果这里抛错，模型一抽风整个进化流程就断了 —— 那是把模型当成了必要条件。
     """
-    from autogame.decision import llm_client
+    from visor.decision import llm_client
 
     payload = json.dumps({"rules": [
         {"id": "r_bad", "when": {"fact": "hp_frac", "op": "<", "value": 0.3},
@@ -566,7 +566,7 @@ def test_model_draft_rejects_bad_rules_and_stays_empty(tmp_profile, monkeypatch)
 # ---------------- 8. 卡住类规则：不能等 FSM 停手才生效 ----------------
 
 def _stall_cfg(tmp_path, rules_yaml: str):
-    from autogame.config import ArbiterConfig
+    from visor.config import ArbiterConfig
 
     rules_file = tmp_path / "rules.yaml"
     rules_file.write_text(rules_yaml, encoding="utf-8")
@@ -591,8 +591,8 @@ def test_stall_rule_fires_while_the_fsm_is_busy(tmp_path):
     这类规则如果也要求"FSM 停手 1.5 秒"，它永远轮不到求值 —— 用户会看到
     "我加了规则一点用没有"，而规则本身完全正确。
     """
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     arb = Arbiter(_stall_cfg(tmp_path, _STALL_RULE), ActionRegistry(),
                   KnowledgeBase(tmp_path / "knowledge"))
@@ -605,8 +605,8 @@ def test_stall_rule_fires_while_the_fsm_is_busy(tmp_path):
 
 def test_stall_rule_is_throttled_after_it_fires(tmp_path):
     """救场，不是接管：命中后要隔一会儿才允许再拦，否则每帧都被它抢走。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     arb = Arbiter(_stall_cfg(tmp_path, _STALL_RULE), ActionRegistry(),
                   KnowledgeBase(tmp_path / "knowledge"))
@@ -619,8 +619,8 @@ def test_stall_rule_is_throttled_after_it_fires(tmp_path):
 
 def test_stall_rule_does_not_match_another_action(tmp_path):
     """条件里的 repeat_key 必须真的比 —— 否则"点墙"的经验会去治"按 A"。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     arb = Arbiter(_stall_cfg(tmp_path, _STALL_RULE), ActionRegistry(),
                   KnowledgeBase(tmp_path / "knowledge"))
@@ -631,8 +631,8 @@ def test_stall_rule_does_not_match_another_action(tmp_path):
 
 def test_default_trigger_is_still_idle(tmp_path):
     """不写 on 的规则保持原语义（补位不夺权）。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     rules = """rules:
   - id: r_pick
@@ -698,8 +698,8 @@ def test_missing_fact_makes_the_rule_unknown_instead_of_firing(tmp_path):
 
 def test_stall_rule_is_not_suppressed_at_the_start_of_a_run(tmp_path):
     """帧时间从 0 开始 —— 限流不能用 0.0 当"从没拦过"，否则开跑前 10 秒被白白抑制。"""
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     arb = Arbiter(_stall_cfg(tmp_path, _STALL_RULE), ActionRegistry(),
                   KnowledgeBase(tmp_path / "knowledge"))
@@ -713,8 +713,8 @@ def test_stall_gap_follows_the_config(tmp_path):
     写死 10 秒的结果是 —— 节奏慢的游戏里救场来不及（第二次卡住要等 10 秒），
     节奏快的游戏里救场太频繁（同一段卡住被反复拐走）。
     """
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.arbiter import Arbiter
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.arbiter import Arbiter
 
     cfg = _stall_cfg(tmp_path, _STALL_RULE)
     cfg.rule_stall_gap_s = 30.0
@@ -726,6 +726,6 @@ def test_stall_gap_follows_the_config(tmp_path):
 
 
 def test_stall_gap_defaults_to_ten_seconds(tmp_path):
-    from autogame.config import ArbiterConfig
+    from visor.config import ArbiterConfig
 
     assert ArbiterConfig().rule_stall_gap_s == 10.0

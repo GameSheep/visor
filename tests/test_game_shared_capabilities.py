@@ -3,9 +3,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from autogame.games.artifacts import GameArtifacts
-from autogame.games.control import StableSignal
-from autogame.games.navigation import fit_projected_loop
+from visor.games.artifacts import GameArtifacts
+from visor.games.control import StableSignal
+from visor.games.navigation import fit_projected_loop
 
 
 def test_broad_ribbon_alignment_uses_outline_when_the_center_has_no_edge():

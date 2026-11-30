@@ -7,9 +7,9 @@ from typing import Any
 
 import numpy as np
 
-from autogame.game_rl import ReturnConditionedLinearPolicy
-from autogame.game_runtime import ExperienceReplayBuffer, GameExperienceStore
-from autogame.gui_agent import (
+from visor.game_rl import ReturnConditionedLinearPolicy
+from visor.game_runtime import ExperienceReplayBuffer, GameExperienceStore
+from visor.gui_agent import (
     KART_PARAM_BOUNDS,
     AgentAction,
     BoundedMemory,

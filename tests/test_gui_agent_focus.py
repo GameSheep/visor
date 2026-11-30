@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from autogame.gui_agent import AgentAction
-from autogame.gui_agent import windows_driver as wd
+from visor.gui_agent import AgentAction
+from visor.gui_agent import windows_driver as wd
 
 
 def _fake_desktop(fg: dict, *, region=(200, 100, 1000, 700)):

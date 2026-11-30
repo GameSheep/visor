@@ -19,10 +19,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import DecisionConfig, ExecutorConfig, VisionConfig  # noqa: E402
-from autogame.decision.fsm import DecisionEngine  # noqa: E402
-from autogame.executor import DryRunExecutor  # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import DecisionConfig, ExecutorConfig, VisionConfig  # noqa: E402
+from visor.decision.fsm import DecisionEngine  # noqa: E402
+from visor.executor import DryRunExecutor  # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 SAMPLES = ROOT / "assets" / "samples"
 REF = ROOT / "assets" / "ref"

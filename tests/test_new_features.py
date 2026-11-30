@@ -6,12 +6,12 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import DecisionConfig, ExecutorConfig, VisionConfig
-from autogame.decision.fsm import DecisionEngine, State
-from autogame.executor import DryRunExecutor
-from autogame.executor.pca9685 import _MockBus
-from autogame.executor import Pca9685Executor
-from autogame.protocol import Command, ListEntry, SceneState
+from visor.config import DecisionConfig, ExecutorConfig, VisionConfig
+from visor.decision.fsm import DecisionEngine, State
+from visor.executor import DryRunExecutor
+from visor.executor.pca9685 import _MockBus
+from visor.executor import Pca9685Executor
+from visor.protocol import Command, ListEntry, SceneState
 
 
 # ---------------- PCA9685 机械执行器 ----------------
@@ -98,7 +98,7 @@ def test_item_list_detection_on_synthetic():
         frame[y:y + 26, 950:1230] = (120, 170, 255)  # 亮色条行
     cfg = VisionConfig()
     cfg.item_list.enabled = True
-    from autogame.vision.detector import Detector, ROOT_TEMPLATES
+    from visor.vision.detector import Detector, ROOT_TEMPLATES
     det = Detector(cfg, ROOT_TEMPLATES)
     st = det.process(frame, 1000)
     assert len(st.item_list) >= 2, f"应检出≥2条列表条目，实际 {st.item_list}"
@@ -126,7 +126,7 @@ def test_loading_screen_holds_fsm():
 
 
 def test_loading_flag_from_dark_frame():
-    from autogame.vision.detector import Detector, ROOT_TEMPLATES
+    from visor.vision.detector import Detector, ROOT_TEMPLATES
     cfg = VisionConfig()
     det = Detector(cfg, ROOT_TEMPLATES)
     black = np.zeros((720, 1280, 3), dtype=np.uint8)

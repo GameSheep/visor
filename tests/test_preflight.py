@@ -20,9 +20,9 @@ import json
 import sys
 import types
 
-from autogame import preflight
-from autogame.config import AppConfig
-from autogame.executor import DryRunExecutor
+from visor import preflight
+from visor.config import AppConfig
+from visor.executor import DryRunExecutor
 
 
 # ---------------------------------------------------------------- 夹具
@@ -59,7 +59,7 @@ def _fake_serial(monkeypatch, reply: str) -> _FakeSer:
 
 
 def _rp2040(cfg: AppConfig):
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg.executor.backend = "rp2040"
     cfg.executor.serial_port = "FAKE"
@@ -72,7 +72,7 @@ class _Hub:
     def __init__(self, executor, *, w: int = 1280, h: int = 720,
                  character=(640, 360), in_game: bool = True, gap: float = 0.4,
                  seq: int = 12, paused: bool = False):
-        from autogame.assistant.modes import Mode, ModeManager
+        from visor.assistant.modes import Mode, ModeManager
 
         self.executor = executor
         self.modes = ModeManager()
@@ -191,7 +191,7 @@ def test_probe_reports_a_broken_port_with_an_actionable_hint(monkeypatch):
 
 
 def test_pca9685_mock_admits_it_does_not_move_servos(monkeypatch):
-    from autogame.executor.pca9685 import Pca9685Executor
+    from visor.executor.pca9685 import Pca9685Executor
 
     cfg = _cfg()
     cfg.executor.backend = "pca9685"
@@ -202,7 +202,7 @@ def test_pca9685_mock_admits_it_does_not_move_servos(monkeypatch):
 
 
 def test_hidg_probe_reports_a_missing_node(monkeypatch):
-    from autogame.executor import RPi5HidgExecutor
+    from visor.executor import RPi5HidgExecutor
 
     cfg = _cfg()
     cfg.executor.backend = "rpi5_hidg"
@@ -399,9 +399,9 @@ def test_text_output_lists_hints_for_failures(monkeypatch):
 def test_http_endpoint_returns_the_same_verdict(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = AppConfig()
     cfg.server.token = "t"
@@ -419,9 +419,9 @@ def test_http_endpoint_returns_the_same_verdict(tmp_path):
 def test_http_endpoint_requires_the_token(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = AppConfig()
     cfg.server.token = "t"
@@ -498,7 +498,7 @@ def test_rp2040_without_pyserial_says_what_to_install():
     """构造时的报错要带修法，不能只有一句 ModuleNotFoundError。"""
     import pytest
 
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg = _cfg()
     cfg.executor.backend = "rp2040"

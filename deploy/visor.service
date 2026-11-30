@@ -1,0 +1,40 @@
+[Unit]
+Description=visor vision/decision server (upgradeable release layout)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=visor
+Group=visor
+# 串口执行器（executor.backend=rp2040）：/dev/ttyACM* 属 dialout，不加这行
+# 服务一起来就 "Permission denied: /dev/ttyACM0"，而页面只显示"执行器不可用"，
+# 归因不到权限上。免密 sudo、组授权都不需要，这一行就是授权本身。
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/visor
+Environment=VISOR_HOME=/opt/visor
+Environment=VISOR_DATA=/var/lib/visor
+Environment=VISOR_SUPERVISED=1
+ExecStart=/opt/visor/bin/visor
+Restart=always
+RestartSec=3
+# 升级工具切完指针后由它自己重启；这里兜住"进程意外退出"
+StartLimitIntervalSec=0
+
+# ---- 硬约束：引擎目录只读，只有数据根可写 ----
+# 这不是提醒，是内核保证。"引擎绝对不能改"靠的就是这几行：
+# 进程根本没有写 /opt/visor/releases 的权限，改不了自己的代码。
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/visor
+ReadWritePaths=/var/lib/visor
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+# USB gadget / 串口执行器需要设备节点（按需保留，别给整机）
+DeviceAllow=/dev/ttyACM0 rw
+DeviceAllow=/dev/ttyUSB0 rw
+DeviceAllow=char-usb_device rw
+
+[Install]
+WantedBy=multi-user.target

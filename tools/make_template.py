@@ -33,8 +33,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.vision.detector import ROOT_TEMPLATES, _tpl_usable  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.vision.detector import ROOT_TEMPLATES, _tpl_usable  # noqa: E402
 
 BASE_WIDTH = 1280  # 模板统一按 1280 宽基准存储，运行时按画面宽度比例缩放
 

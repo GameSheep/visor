@@ -13,16 +13,16 @@ import time
 
 import numpy as np
 
-from autogame.game_mcp_server import GameMCPServer, mount_mcp_routes
-from autogame.game_plugins import RealtimeARPGPlugin, StrategyRTSPlugin, TurnBasedCardPlugin, create_builtin_plugin
-from autogame.game_rl import ReturnConditionedLinearPolicy, VisualStateEncoder, cosine_similarity
-from autogame.game_runtime import (
+from visor.game_mcp_server import GameMCPServer, mount_mcp_routes
+from visor.game_plugins import RealtimeARPGPlugin, StrategyRTSPlugin, TurnBasedCardPlugin, create_builtin_plugin
+from visor.game_rl import ReturnConditionedLinearPolicy, VisualStateEncoder, cosine_similarity
+from visor.game_runtime import (
     AsyncGameEnv,
     ExperienceReplayBuffer,
     GameExperienceEntry,
     GameExperienceStore,
 )
-from autogame.gui_agent import (
+from visor.gui_agent import (
     AgentAction,
     ControlProtocolMode,
     EvalCheck,
@@ -31,8 +31,8 @@ from autogame.gui_agent import (
     TrajectoryControlMonitor,
     run_control_eval_suite,
 )
-from autogame.gui_agent.benchmark import SimDesktop
-from autogame.office_tools import create_xlsx, set_xlsx_cells
+from visor.gui_agent.benchmark import SimDesktop
+from visor.office_tools import create_xlsx, set_xlsx_cells
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +330,7 @@ def test_openra_reflex_loop_and_mcp_jsonrpc_stdio_and_fastapi(tmp_path):
     srv.serve_stdio(stdin=in_buf, stdout=out_buf)
     resps = [json.loads(line) for line in out_buf.getvalue().splitlines() if line.strip()]
     assert len(resps) == 7  # notification produces no response
-    assert resps[0]["result"]["serverInfo"]["name"] == "autogame-mcp"
+    assert resps[0]["result"]["serverInfo"]["name"] == "visor-mcp"
     tool_names = {t["name"] for t in resps[1]["result"]["tools"]}
     assert {"game_observe", "game_train_policy", "deploy_unit", "gather_resources"} <= tool_names
     deploy_payload = json.loads(resps[2]["result"]["content"][0]["text"])
@@ -365,7 +365,7 @@ def test_two_layer_completion_judge_rejects_false_done_and_never_lies(tmp_path):
     2) Layer-2 Visual Judge rejects fake `done`, forces repair step, and approves only after real fix;
     3) Exhausting retries returns honest `ask_human` instead of fake `done`;
     4) Popup close verifier rejects sidebar ad flicker when modal center didn't change."""
-    from autogame.gui_agent import (
+    from visor.gui_agent import (
         ActionVerifier,
         JudgeVerdict,
         deterministic_completion_audit,
@@ -511,7 +511,7 @@ def test_two_layer_completion_judge_rejects_false_done_and_never_lies(tmp_path):
     )
     assert v_bili_ok.passed is True
 
-    from autogame.gui_agent.router import build_action_candidates
+    from visor.gui_agent.router import build_action_candidates
     _sc, _cr, acts_bili = build_action_candidates(
         "帮我在Bilibili搜索Python异步教程，打开播放量最高的视频并全屏",
         {
@@ -533,15 +533,15 @@ def test_two_layer_completion_judge_rejects_false_done_and_never_lies(tmp_path):
 
 def test_real_20_audit_fixes_regression(tmp_path):
     """Regression suite covering all 9 real-desktop audit fixes (Tasks 03, 05, 06, 07, 08, 11, 14, 17, 20)."""
-    from autogame.gui_agent import (
+    from visor.gui_agent import (
         ActionVerifier,
         AgentAction,
         SkillCard,
         deterministic_completion_audit,
     )
-    from autogame.gui_agent.router import _extract_quoted_or_keyword, build_action_candidates
-    from autogame.gui_agent.uia_inspector import UIAControl, WindowControlInspector
-    from autogame.gui_agent.windows_driver import clean_baidu_doc
+    from visor.gui_agent.router import _extract_quoted_or_keyword, build_action_candidates
+    from visor.gui_agent.uia_inspector import UIAControl, WindowControlInspector
+    from visor.gui_agent.windows_driver import clean_baidu_doc
 
     # Task 17: SkillCard with Python f-string braces inside `code` must NOT crash render_steps()!
     sk = SkillCard(
@@ -669,6 +669,6 @@ def test_real_20_audit_fixes_regression(tmp_path):
     assert list(acts_bili_retry.keys()) == ["hotkey_fullscreen"]
 
     # Task 07 follow-up: decompose_goal_requirements does NOT demand a visible search sort tab while on fullscreen video page
-    from autogame.gui_agent.completion_judge import decompose_goal_requirements
+    from visor.gui_agent.completion_judge import decompose_goal_requirements
     bili_reqs = decompose_goal_requirements("帮我在Bilibili搜索Python异步教程，打开播放量最高的视频并全屏")
     assert all("目标排序选项" not in r for r in bili_reqs)

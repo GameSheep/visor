@@ -13,8 +13,8 @@ import logging
 import sys
 from pathlib import Path
 
-from autogame.config import load_config
-from autogame.agent.client import AgentClient
+from visor.config import load_config
+from visor.agent.client import AgentClient
 
 ROOT = Path(__file__).resolve().parent
 
@@ -45,7 +45,7 @@ def _fix_windows_console_encoding() -> None:
 
 def main() -> None:
     _fix_windows_console_encoding()
-    parser = argparse.ArgumentParser(description="autogame 采集代理")
+    parser = argparse.ArgumentParser(description="visor 采集代理")
     parser.add_argument("--config", default=str(ROOT / "config.yaml"))
     parser.add_argument("--server", required=True, help="服务端 URL，如 http://192.168.1.20:8765")
     parser.add_argument("--fps", type=float, default=None)
@@ -54,7 +54,7 @@ def main() -> None:
     parser.add_argument("--name", default="game-pc")
     parser.add_argument("--backend", default=None, choices=["auto", "dxcam", "mss"])
     parser.add_argument("--token", default=None,
-                        help="服务端 token（也可用 AUTOGAME_TOKEN 环境变量或 .token 文件）")
+                        help="服务端 token（也可用 VISOR_TOKEN 环境变量或 .token 文件）")
     args = parser.parse_args()
 
     logging.basicConfig(

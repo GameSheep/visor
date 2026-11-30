@@ -10,14 +10,14 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 
-from autogame.config import (AppConfig, AutonomyConfig, DecisionConfig,
+from visor.config import (AppConfig, AutonomyConfig, DecisionConfig,
                              ExecutorConfig, VisionConfig)
-from autogame.decision.fsm import DecisionEngine, State
-from autogame.decision.recovery import ProgressMonitor, RecoveryLadder
-from autogame.executor import DryRunExecutor
-from autogame.protocol import Monster, Pillar, SceneState
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.decision.fsm import DecisionEngine, State
+from visor.decision.recovery import ProgressMonitor, RecoveryLadder
+from visor.executor import DryRunExecutor
+from visor.protocol import Monster, Pillar, SceneState
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 def _scene(ts, pillars=None, delta=50.0, in_game=True, loading=False,
@@ -258,7 +258,7 @@ def test_ladder_filters_forbidden_key():
 
 
 def test_ladder_stage_reset_clicks_rechallenge():
-    from autogame.protocol import ButtonHit
+    from visor.protocol import ButtonHit
 
     lad, _ = _ladder("stage_reset")
     r = lad.step(0.0, _scene(1000, rechallenge=ButtonHit(x=640, y=570, w=240, h=52, score=0.9)))
@@ -313,7 +313,7 @@ def test_escape_step_skipped_while_still_in_combat():
 
 def test_escape_step_works_when_gate_says_not_in_game():
     """门禁判定不在战斗界面（真弹窗/菜单）时，ESC 才是正确的自救动作。"""
-    from autogame.decision.recovery import RecoveryLadder
+    from visor.decision.recovery import RecoveryLadder
 
     a = AutonomyConfig()
     lad = RecoveryLadder(a, None, None, forbidden_keys={"a"})

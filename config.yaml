@@ -1,5 +1,5 @@
-# autogame 主配置
-# 完整默认值见 autogame/config.py —— 此文件只覆盖需要调整的项。
+# visor 主配置
+# 完整默认值见 visor/config.py —— 此文件只覆盖需要调整的项。
 #
 # 觉得"跑得慢"别在这里一个个改数字：页面「参数」页顶部有「放行度」卡片，
 # 三档（保守 / 平衡 / 搬砖）一键切，改动会写到 config.runtime.yaml（可删掉回滚）。
@@ -12,7 +12,7 @@ server:
   # 本地自用**不需要 token**（页面直接打开就能用）。
   # 非回环地址强制使用 token；此选项控制回环地址是否也需要鉴权。
   require_token: false
-  # token: 留空则自动生成到 .token 文件；或用环境变量 AUTOGAME_TOKEN 覆盖
+  # token: 留空则自动生成到 .token 文件；或用环境变量 VISOR_TOKEN 覆盖
 
 # ---------------- 视觉看门狗：看不到游戏画面就自动停止 ----------------
 # 两类"看不到"分开计时：没帧（相机被关/掉线）等 30s；有帧但不在游戏里等 45s
@@ -36,7 +36,7 @@ notify:
   smtp_port: 465
   smtp_ssl: true
   smtp_user: ""
-  smtp_password_env: AUTOGAME_SMTP_PASS
+  smtp_password_env: VISOR_SMTP_PASS
   smtp_to: []
   min_interval_s: 600.0
   rules:
@@ -196,7 +196,7 @@ decision:
     min_interval_s: 8.0
     max_width: 960             # 上传前缩图（省带宽/显存）
     min_confidence: 0.45       # 低置信度建议只记录不执行
-    # provider: openai 时可用 api_key_env 指定环境变量名（默认 AUTOGAME_VLM_KEY）
+    # provider: openai 时可用 api_key_env 指定环境变量名（默认 VISOR_VLM_KEY）
 
   # ---------------- LLM 监督层（判断"结果是否正向" + 处理突发） ----------------
   # 和上面两个模型层的分工：
@@ -247,7 +247,7 @@ decision:
       base_url: https://api.deepseek.com
       model: deepseek-flash
       timeout_s: 30.0
-      api_key_env: AUTOGAME_ARBITER_KEY
+      api_key_env: VISOR_ARBITER_KEY
     # 经验库：留空 = profiles/<当前profile>/knowledge（和人工整理的 game.md 同目录）
     knowledge_dir: ""
     # 什么时候才允许打扰模型（都不满足就一声不吭让规则自己跑）

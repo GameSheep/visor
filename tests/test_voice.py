@@ -15,8 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from autogame.assistant import voice
-from autogame.config import AppConfig
+from visor.assistant import voice
+from visor.config import AppConfig
 
 TOKEN = "t"
 
@@ -225,11 +225,11 @@ def test_wav_roundtrip_keeps_length_and_rate():
 def _client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    from autogame import assistant as asst_mod
-    from autogame.executor import DryRunExecutor
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor import assistant as asst_mod
+    from visor.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg = AppConfig()
     cfg.server.token = TOKEN

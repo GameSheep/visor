@@ -54,14 +54,14 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m pytest -q tests/test_desktop.py tests/test_desktop_replay.py tests/test_webgame_restart.py tests/test_audit_regressions.py
         env:
-          AUTOGAME_WINDOWS_SMOKE: "1"
+          VISOR_WINDOWS_SMOKE: "1"
       - run: node --test tests/desktop-progress.test.cjs
       - name: Verify packaged Windows entry points
         shell: pwsh
         run: |
           python tools/release.py --require-clean
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $package = Get-ChildItem dist/autogame-*.tar.gz | Select-Object -First 1
+          $package = Get-ChildItem dist/visor-*.tar.gz | Select-Object -First 1
           $stage = New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP desktop-smoke)
           tar -xf $package.FullName -C $stage.FullName
           Push-Location $stage.FullName

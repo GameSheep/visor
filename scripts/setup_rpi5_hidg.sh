@@ -8,11 +8,11 @@
 #   2) /boot/firmware/cmdline.txt 首行添加 modules-load=dwc2,libcomposite
 #   3) 重启后以 root 运行本脚本: sudo bash setup_rpi5_hidg.sh
 #
-# 用另一台机器的 autogame RPi5HidgExecutor 写 /dev/hidg0(键盘) /dev/hidg1(鼠标)。
+# 用另一台机器的 visor RPi5HidgExecutor 写 /dev/hidg0(键盘) /dev/hidg1(鼠标)。
 
 set -euo pipefail
 
-G=/sys/kernel/config/usb_gadget/autogame
+G=/sys/kernel/config/usb_gadget/visor
 
 # 标准键盘报告描述符（无 Report ID）
 KB_DESC=$(printf '\x05\x01\x09\x06\xa1\x01\x05\x07\x19\xe0\x29\xe7\x15\x00\x25\x01\x75\x01\x95\x08\x81\x02\x95\x01\x75\x08\x81\x01\x95\x06\x75\x08\x15\x00\x25\x65\x05\x07\x19\x00\x29\x65\x81\x00\xc0')
@@ -37,8 +37,8 @@ echo 0x0100 > bcdDevice
 echo 0x01   > bDeviceClass
 
 mkdir -p strings/0x409
-echo "autogame"        > strings/0x409/manufacturer
-echo "autogame hid"    > strings/0x409/product
+echo "visor"        > strings/0x409/manufacturer
+echo "visor hid"    > strings/0x409/product
 echo "000000000001"    > strings/0x409/serialnumber
 
 # 功能1：键盘

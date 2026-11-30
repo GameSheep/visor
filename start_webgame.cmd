@@ -13,5 +13,5 @@ if not exist "logs" mkdir "logs"
 if not exist "logs\webgame.log" type nul > "logs\webgame.log"
 start "" ".venv\Scripts\pythonw.exe" run_webgame.py --background %*
 if /i "%~1"=="--background" exit /b
-title AutoGame - F8 Start / F9 Stop
+title Visor - F8 Start / F9 Stop
 powershell.exe -NoLogo -NoProfile -Command "Get-Content -LiteralPath 'logs/webgame.log' -Encoding UTF8 -Tail 12 -Wait"

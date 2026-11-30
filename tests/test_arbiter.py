@@ -21,10 +21,10 @@ import time
 
 import pytest
 
-from autogame.config import ArbiterConfig, ArbiterModelConfig
-from autogame.decision.actions import ActionRegistry, validate_params
-from autogame.decision.arbiter import Arbiter, Stage
-from autogame.decision.knowledge import (
+from visor.config import ArbiterConfig, ArbiterModelConfig
+from visor.decision.actions import ActionRegistry, validate_params
+from visor.decision.arbiter import Arbiter, Stage
+from visor.decision.knowledge import (
     STATUS_CANDIDATE,
     STATUS_CONFIRMED,
     STATUS_REJECTED,
@@ -151,7 +151,7 @@ def test_chinese_decision_choices(tmp_path, monkeypatch, kind, prob, expected):
 
 def test_chinese_decision_margin_is_not_a_probability():
     """服务的 confidence 是归一化边际，阈值按概率标定 —— 必须换算。"""
-    from autogame.decision.llm_client import _choice_confidence
+    from visor.decision.llm_client import _choice_confidence
 
     # 没有 probabilities 时保守取两者较小值：宁可低估、多升级一次规划
     p, margin = _choice_confidence({"confidence": 0.30}, "x", 3)
@@ -172,7 +172,7 @@ def test_chinese_decision_wrong_model_is_rejected(monkeypatch):
     """配置的模型和服务实际加载的不是同一个 —— 宁可报错，不要拿别人的分数做决定。"""
     import httpx
 
-    from autogame.decision.llm_client import select_action
+    from visor.decision.llm_client import select_action
 
     def respond(client, url, *, json):
         return httpx.Response(200, request=httpx.Request("POST", url), json={
@@ -228,7 +228,7 @@ def test_prompt_block_hides_unavailable_actions():
 
 
 def test_param_schema_enforced():
-    from autogame.decision.actions import ActionSpec
+    from visor.decision.actions import ActionSpec
 
     spec = ActionSpec("wait", "等待", "等", params={"frames": "int"})
     assert validate_params(spec, {"frames": 3})[0]

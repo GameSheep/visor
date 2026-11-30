@@ -36,9 +36,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from autogame.config import MousePathConfig  # noqa: E402
-from autogame.humanize import build_mouse_path  # noqa: E402
-from autogame.motion import Rhythm  # noqa: E402
+from visor.config import MousePathConfig  # noqa: E402
+from visor.humanize import build_mouse_path  # noqa: E402
+from visor.motion import Rhythm  # noqa: E402
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -322,8 +322,8 @@ def collect_mash(kind: str, n_actions: int, seed: int,
         return {"counts": [1] * n_actions, "isis": [], "used": 0.0,
                 "span": n_actions * base, "clusters": 0, "starts": []}
 
-    from autogame.config import MashConfig
-    from autogame.motion import Mash
+    from visor.config import MashConfig
+    from visor.motion import Mash
 
     m = Mash(MashConfig(), random.Random(seed), forbid=("a",))
     counts: list[int] = []

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>autogame · 学习与配置</title>
+<title>Visor · 学习与配置</title>
 <style>
 :root{
   --bg:#f7f7f5;
@@ -616,7 +616,7 @@ details.limsafe summary{cursor:pointer;font-size:12.5px;color:var(--muted);outli
 <header>
   <a class="brand" href="/">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
-    <span>autogame</span>
+    <span>Visor</span>
   </a>
   <a class="dash-link" href="/">← 活体工作台</a>
   <nav id="nav" aria-label="功能分区">
@@ -767,7 +767,7 @@ details.limsafe summary{cursor:pointer;font-size:12.5px;color:var(--muted);outli
       <div class="field"><label>邮件 SMTP 主机</label><input type="text" id="n_smtp" placeholder="留空则不使用邮件"></div>
       <div class="field"><label>邮件端口</label><input type="number" id="n_port" value="465"></div>
       <div class="field"><label>发件账号</label><input type="text" id="n_user"></div>
-      <div class="field"><label>密码环境变量名</label><input type="text" id="n_passenv" placeholder="AUTOGAME_SMTP_PASS"></div>
+      <div class="field"><label>密码环境变量名</label><input type="text" id="n_passenv" placeholder="VISOR_SMTP_PASS"></div>
     </div>
     <div class="grid2">
       <div class="field" style="margin-bottom:0"><label>收件人（逗号分隔）</label><input type="text" id="n_to" placeholder="a@example.com, b@example.com"></div>
@@ -1084,7 +1084,7 @@ function offBackend(){
   const placeholder=sug.indexOf("<设备IP>")>=0;
 
   $("bannerText").innerHTML=
-    "<b>无法连接到 autogame 服务。</b>"+why+
+    "<b>无法连接到 visor 服务。</b>"+why+
     " 请改用 <code>"+
       sug.replace(/[<>]/g,c=>c==="<"?"&lt;":"&gt;")+"</code>"+
     (placeholder ? "（替换为服务端设备的实际局域网 IP）" : "")+
@@ -1120,14 +1120,14 @@ function api(path,opt){
     }
     if(!r.ok){
       if(isJson) return r.json().catch(()=>({})).then(j=>{throw Object.assign(new Error(j.detail||("HTTP "+r.status)),{status:r.status});});
-      if(r.status===404){ offBackend(); throw new Error("未连接 autogame 服务"); }
+      if(r.status===404){ offBackend(); throw new Error("未连接 visor 服务"); }
       throw new Error("HTTP "+r.status);
     }
-    if(!isJson){ offBackend(); throw new Error("未连接 autogame 服务"); }
+    if(!isJson){ offBackend(); throw new Error("未连接 visor 服务"); }
     clearBackend();
     return r.json();
   }).catch(e=>{
-    if(e instanceof TypeError){ offBackend(); throw new Error("未连接 autogame 服务"); }
+    if(e instanceof TypeError){ offBackend(); throw new Error("未连接 visor 服务"); }
     throw e;
   });
 }
@@ -1624,7 +1624,7 @@ function saveAlertUI(){
   $("n_smtp").value=n.smtp_host||"";
   $("n_port").value=n.smtp_port||465;
   $("n_user").value=n.smtp_user||"";
-  $("n_passenv").value=n.smtp_password_env||"AUTOGAME_SMTP_PASS";
+  $("n_passenv").value=n.smtp_password_env||"VISOR_SMTP_PASS";
   $("n_to").value=(n.smtp_to||[]).join(", ");
   $("n_interval").value=n.min_interval_s||600;
   const rules=(n.rules&&n.rules.length)?n.rules:[{name:"需要人工判断",metric:"manual_needed",threshold:1,enabled:true,repeat:false}];
@@ -1661,7 +1661,7 @@ function collectNotify(){
     webhook_format:$("n_format").value, bark_key:$("n_bark").value.trim(),
     bark_server:$("n_barkserver").value.trim()||"https://api.day.app",
     smtp_host:$("n_smtp").value.trim(), smtp_port:num($("n_port").value,465),
-    smtp_user:$("n_user").value.trim(), smtp_password_env:$("n_passenv").value.trim()||"AUTOGAME_SMTP_PASS",
+    smtp_user:$("n_user").value.trim(), smtp_password_env:$("n_passenv").value.trim()||"VISOR_SMTP_PASS",
     smtp_to:$("n_to").value.split(",").map(s=>s.trim()).filter(Boolean),
     min_interval_s:num($("n_interval").value,600),
     rules:$$("#rules tr").map(tr=>({

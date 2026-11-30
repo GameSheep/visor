@@ -24,15 +24,15 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame import evolve
-from autogame.config import load_config
-from autogame.config import AppConfig
-from autogame.decision.arbiter import Arbiter
-from autogame.executor import DryRunExecutor, ExecutorConfig
-from autogame.monitor import BAD, WARN, HealthMonitor, append_incident, incident_path
-from autogame.profile import load_profile
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor import evolve
+from visor.config import load_config
+from visor.config import AppConfig
+from visor.decision.arbiter import Arbiter
+from visor.executor import DryRunExecutor, ExecutorConfig
+from visor.monitor import BAD, WARN, HealthMonitor, append_incident, incident_path
+from visor.profile import load_profile
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 T0 = 1_000_000.0        # 固定的假时钟起点：用例不 sleep
 
@@ -356,8 +356,8 @@ def test_degrade_without_profile_only_reports(two_gens):
 def test_arbiter_reload_rules_follows_active_pointer(two_gens):
     """回滚只改了文件是不够的 —— 进程里那套规则也得换掉。"""
     cfg = load_config(None, profile=two_gens)
-    from autogame.decision.actions import ActionRegistry
-    from autogame.decision.knowledge import KnowledgeBase
+    from visor.decision.actions import ActionRegistry
+    from visor.decision.knowledge import KnowledgeBase
 
     arb = Arbiter(cfg.decision.arbiter, ActionRegistry(), KnowledgeBase(
         Path(two_gens.root) / "knowledge"))
@@ -418,7 +418,7 @@ def test_generation_hook_ignores_another_profile(two_gens):
 
 
 def test_evolve_calls_the_registered_hook_on_rollback(two_gens):
-    from autogame import evolve as ev
+    from visor import evolve as ev
 
     seen = []
     ev.set_generation_hook(lambda p, a, g: seen.append((a, g)))
@@ -431,8 +431,8 @@ def test_evolve_calls_the_registered_hook_on_rollback(two_gens):
 
 
 def test_create_app_registers_the_hub_as_the_generation_hook():
-    from autogame import evolve as ev
-    from autogame.server.app import create_app
+    from visor import evolve as ev
+    from visor.server.app import create_app
 
     cfg = AppConfig()
     cfg.executor.min_action_interval_ms = 0
@@ -444,7 +444,7 @@ def test_create_app_registers_the_hub_as_the_generation_hook():
 # ---------------- 与裁决层共用的"重复动作"统计 ----------------
 
 def test_recent_repeat_finds_the_hottest_action():
-    from autogame.monitor import recent_repeat
+    from visor.monitor import recent_repeat
 
     journal = [{"ts": 100.0, "op": "mouse_click", "x": 640, "y": 360}] * 5
     journal += [{"ts": 100.0, "op": "key_tap", "key": "d"}]
@@ -453,7 +453,7 @@ def test_recent_repeat_finds_the_hottest_action():
 
 
 def test_recent_repeat_skips_old_and_suppressed_actions():
-    from autogame.monitor import recent_repeat
+    from visor.monitor import recent_repeat
 
     journal = [
         {"ts": 10.0, "op": "mouse_click", "x": 640, "y": 360},        # 太旧
@@ -467,7 +467,7 @@ def test_recent_repeat_skips_old_and_suppressed_actions():
 
 def test_recent_repeat_merges_nearby_clicks():
     """同一个小按钮上差几个像素，人是同一个动作。"""
-    from autogame.monitor import recent_repeat
+    from visor.monitor import recent_repeat
 
     journal = [
         {"ts": 100.0, "op": "mouse_click", "x": 641, "y": 356},

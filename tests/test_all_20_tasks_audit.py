@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from autogame.gui_agent import (
+from visor.gui_agent import (
     AgentAction,
     RiskLevel,
     analyze_complexity,
     build_action_candidates,
     classify_risk,
 )
-from autogame.gui_agent import windows_driver as wd
+from visor.gui_agent import windows_driver as wd
 from scripts.run_real_20_with_video import TASKS_20
 
 
@@ -324,7 +324,7 @@ def test_task_10_find_text_verify_and_task_18_url_omnibox_and_non_search_input_g
     3) Task 17: _ocr_find supports 'xxx - 信任' suffix fallback.
     """
     import numpy as np
-    from autogame.gui_agent.verifier import ActionVerifier
+    from visor.gui_agent.verifier import ActionVerifier
 
     frame = np.zeros((100, 100, 3), dtype=np.uint8)
     ver = ActionVerifier()

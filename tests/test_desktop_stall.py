@@ -12,16 +12,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import desktop_agent as agent
-from autogame.desktop_posts import PostQueue
-from autogame.desktop_stall import (
+from visor import desktop_agent as agent
+from visor.desktop_posts import PostQueue
+from visor.desktop_stall import (
     StallGuard,
     compare,
     norm,
     shortcuts,
     target_of,
 )
-from autogame.config import AppConfig
+from visor.config import AppConfig
 
 
 # ═══════════════════════ 1. 纯函数 ═══════════════════════
@@ -188,8 +188,8 @@ def test_sealed_click_stops_before_max_steps(tmp_path, monkeypatch):
 
 def test_trace_explains_the_refusal(tmp_path, monkeypatch):
     """拒绝要留痕，而且要说清为什么、下一步怎么走。"""
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
-    from autogame import desktop_trace
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
+    from visor import desktop_trace
 
     _run_stuck_click(tmp_path / "data", monkeypatch)
     raw = Path(desktop_trace.path()).read_text(encoding="utf-8")
@@ -204,7 +204,7 @@ def test_trace_explains_the_refusal(tmp_path, monkeypatch):
 
 def test_slash_key_is_sendable():
     """页面写着「Ctrl+/」，如果按键表里没有 "/"，给的替代方案会当场抛异常。"""
-    from autogame.executor.windows_local import virtual_key
+    from visor.executor.windows_local import virtual_key
 
     assert virtual_key("/") == 0xBF
     assert virtual_key("CTRL") == 17

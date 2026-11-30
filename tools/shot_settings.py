@@ -147,7 +147,7 @@ def shoot(url: str, out: Path, token: str = "", width: int = 1280,
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="给设置页截图（带 token）")
     ap.add_argument("--url", default="http://127.0.0.1:8765/settings")
-    ap.add_argument("--token", default=os.environ.get("AUTOGAME_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("VISOR_TOKEN", ""))
     ap.add_argument("--out", default="shot.png")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=1800)

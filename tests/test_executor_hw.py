@@ -6,13 +6,13 @@ import types
 
 import pytest
 
-from autogame.config import ExecutorConfig
-from autogame.executor import (
+from visor.config import ExecutorConfig
+from visor.executor import (
     RPi5HidgExecutor,
     build_abs_mouse_report,
     build_keyboard_report,
 )
-from autogame.protocol import Command
+from visor.protocol import Command
 
 
 # ---------------- 绝对鼠标报文（hidg1, 6字节） ----------------
@@ -136,7 +136,7 @@ def fake_serial_module(monkeypatch):
 
 
 def test_rp2040_json_framing(fake_serial_module):
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE", serial_baud=115200)
     ex = RP2040Executor(cfg)
@@ -168,7 +168,7 @@ def test_rp2040_json_framing(fake_serial_module):
 
 def test_rp2040_keymap_finite_and_covers_fsm_keys():
     """FSM 用到的所有键（wasd + 拾取键）必须在固件键码映射内。"""
-    from autogame.executor import RPi5HidgExecutor
+    from visor.executor import RPi5HidgExecutor
 
     km = RPi5HidgExecutor._KEYMAP
     for k in ("w", "a", "s", "d"):
@@ -187,7 +187,7 @@ def test_rate_limit_follows_config_hot_update():
     界面显示已保存，实际动作节奏没变。
     """
     cfg = ExecutorConfig()
-    from autogame.executor import DryRunExecutor
+    from visor.executor import DryRunExecutor
     ex = DryRunExecutor(cfg)
     try:
         assert ex._limiter.max_per_sec == cfg.max_actions_per_sec
@@ -211,7 +211,7 @@ def test_rp2040_watchdog_release_is_visible(fake_serial_module, monkeypatch):
     5 秒没收到命令 → 固件 `release_all()` 并回 `{"ok":false,"error":"watchdog_release"}`。
     主机如果只把它写进 debug 日志，这个事故就等于隐身。
     """
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     class _WdSerial(_FakeSerial):
         def readline(self) -> bytes:
@@ -227,7 +227,7 @@ def test_rp2040_watchdog_release_is_visible(fake_serial_module, monkeypatch):
 
 
 def test_rp2040_ack_error_list_is_bounded(fake_serial_module, monkeypatch):
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     class _BadSerial(_FakeSerial):
         def readline(self) -> bytes:
@@ -248,7 +248,7 @@ def test_rp2040_and_hidg_map_a_pixel_to_the_same_place(monkeypatch):
     标定换个执行器就整体偏位，而两边日志都显示正常。这条用例就是把
     "两个后端的坐标语义必须一致"钉住。
     """
-    from autogame.executor import RP2040Executor, build_abs_mouse_report
+    from visor.executor import RP2040Executor, build_abs_mouse_report
 
     cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE",
                          screen_w=1280, screen_h=720)
@@ -265,7 +265,7 @@ def test_rp2040_and_hidg_map_a_pixel_to_the_same_place(monkeypatch):
 
 def test_rp2040_abs_scale_covers_the_whole_screen(monkeypatch):
     """右下角必须落在 32767，否则屏幕边缘永远点不到。"""
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg = ExecutorConfig(backend="rp2040", screen_w=1920, screen_h=1080)
     ex = RP2040Executor.__new__(RP2040Executor)
@@ -311,7 +311,7 @@ def test_rp2040_forwards_button_field_verbatim(fake_serial_module):  # noqa: ARG
 
     丢了这个字段，固件会走默认分支按左键：技能放不出来，而日志里一切正常。
     """
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE", serial_baud=115200,
                          min_action_interval_ms=0, max_actions_per_sec=1000)
@@ -351,7 +351,7 @@ def test_hid_long_key_hold_wakes_on_stop(monkeypatch):
 def test_rp2040_old_click_cannot_resume_after_panic_reset(fake_serial_module, monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    from autogame.executor import RP2040Executor
+    from visor.executor import RP2040Executor
 
     cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE")
     ex = RP2040Executor(cfg)
@@ -379,7 +379,7 @@ def test_rp2040_old_click_cannot_resume_after_panic_reset(fake_serial_module, mo
 def test_servo_tap_is_released_by_stop(monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    from autogame.executor.pca9685 import Pca9685Executor
+    from visor.executor.pca9685 import Pca9685Executor
 
     cfg = ExecutorConfig(backend="pca9685", pca9685_mock=True,
                          servo_map={"w": {"ch": 3, "down": 90, "up": 0}})
@@ -415,7 +415,7 @@ def test_hid_stop_still_releases_mouse_if_keyboard_write_fails(monkeypatch):
 
 
 def test_servo_partial_release_keeps_failed_channel_for_retry(monkeypatch):
-    from autogame.executor.pca9685 import Pca9685Executor
+    from visor.executor.pca9685 import Pca9685Executor
 
     cfg = ExecutorConfig(backend="pca9685", pca9685_mock=True,
                          servo_map={"a": {"ch": 1, "down": 90, "up": 0},
@@ -442,7 +442,7 @@ def test_servo_partial_release_keeps_failed_channel_for_retry(monkeypatch):
 def test_stop_invalidates_commands_already_waiting_for_the_executor(monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    from autogame.executor import DryRunExecutor
+    from visor.executor import DryRunExecutor
 
     ex = DryRunExecutor(ExecutorConfig())
     waiting = threading.Event()

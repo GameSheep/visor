@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from autogame.gui_agent import (
+from visor.gui_agent import (
     AgentAction,
     BoundedMemory,
     CodeActRunner,
@@ -29,7 +29,7 @@ from autogame.gui_agent import (
     fast_reflect,
     format_controls_observation,
 )
-from autogame.gui_agent import windows_driver as wd
+from visor.gui_agent import windows_driver as wd
 
 
 def test_ufo_uia_inspector_som_id_and_semantic_resolution(monkeypatch):
@@ -252,8 +252,8 @@ def test_code_agent_session_enforces_3_tier_safety_guardrails(tmp_path):
 
 # ═══════════════════════ 6. Performance & Closed-Loop Optimization Regressions ═══════════════════════
 
-def test_codeact_runner_prepends_venv_scripts_to_path_and_sets_autogame_python(tmp_path):
-    """CodeActRunner MUST prepend sys.executable's directory to PATH and expose AUTOGAME_PYTHON
+def test_codeact_runner_prepends_venv_scripts_to_path_and_sets_visor_python(tmp_path):
+    """CodeActRunner MUST prepend sys.executable's directory to PATH and expose VISOR_PYTHON
     so PowerShell `python -m pytest` hits the project's .venv instead of global Python."""
     import json
     import sys
@@ -265,8 +265,8 @@ def test_codeact_runner_prepends_venv_scripts_to_path_and_sets_autogame_python(t
 
     res_py = runner.run(
         "import os, json\n"
-        "from autogame.office_tools import set_xlsx_cells\n"
-        "print(json.dumps({'path0': os.environ.get('PATH', '').split(os.pathsep)[0], 'ag_py': os.environ.get('AUTOGAME_PYTHON', ''), 'has_xlsx_fn': callable(set_xlsx_cells)}))",
+        "from visor.office_tools import set_xlsx_cells\n"
+        "print(json.dumps({'path0': os.environ.get('PATH', '').split(os.pathsep)[0], 'ag_py': os.environ.get('VISOR_PYTHON', ''), 'has_xlsx_fn': callable(set_xlsx_cells)}))",
         language="python",
     )
     assert res_py.ok, res_py.stderr
@@ -276,7 +276,7 @@ def test_codeact_runner_prepends_venv_scripts_to_path_and_sets_autogame_python(t
     assert info["has_xlsx_fn"] is True
 
     res_ps = runner.run(
-        "Write-Output ($env:PATH.Split(';')[0] + '|' + $env:AUTOGAME_PYTHON)",
+        "Write-Output ($env:PATH.Split(';')[0] + '|' + $env:VISOR_PYTHON)",
         language="powershell",
     )
     assert res_ps.ok, res_ps.stderr
@@ -286,13 +286,13 @@ def test_codeact_runner_prepends_venv_scripts_to_path_and_sets_autogame_python(t
 
 def test_local_decider_zero_ms_deterministic_gates(monkeypatch):
     """Console recovery, Save-As filename, and scroll-until-target hit execute at 0ms with 0 HTTP calls."""
-    from autogame.config import ArbiterSelectorConfig
-    from autogame.gui_agent.router import make_local_decider
+    from visor.config import ArbiterSelectorConfig
+    from visor.gui_agent.router import make_local_decider
 
     def must_not_call_http(*_a, **_kw):
         raise AssertionError("确定性门控应 0ms 直达，不应发起本地模型 HTTP 请求！")
 
-    monkeypatch.setattr("autogame.gui_agent.router.select_action", must_not_call_http)
+    monkeypatch.setattr("visor.gui_agent.router.select_action", must_not_call_http)
     decider = make_local_decider(
         ArbiterSelectorConfig(provider="chinese_decision", base_url="http://127.0.0.1:8787", model="chinese-decision-0.8b")
     )
@@ -346,7 +346,7 @@ def test_observe_elements_skips_chrome_tab_scan_when_non_chrome_foreground(monke
     """Non-Chrome foreground apps (VS Code/QQ/Notepad++) must NOT pay the ~2.3s chrome_inventory cost."""
     from types import SimpleNamespace
 
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     fg = {"hwnd": 20, "exe": "Code.exe", "title": "auto-game - Visual Studio Code"}
     fake_desktop = SimpleNamespace(
@@ -389,7 +389,7 @@ def test_observe_elements_skips_chrome_tab_scan_when_non_chrome_foreground(monke
 
 def test_distill_trajectory_collapses_exploratory_code_act_and_keeps_distinct():
     """Consecutive exploratory code_act iterations collapse to final verified script; unrelated ones stay."""
-    from autogame.gui_agent.evolver import distill_trajectory
+    from visor.gui_agent.evolver import distill_trajectory
 
     records = [
         {"step": 1, "action": {"action": "launch", "app_name": "code", "confidence": 0.95}, "verification": "passed", "latency_ms": 500},
@@ -415,7 +415,7 @@ def test_distill_trajectory_collapses_exploratory_code_act_and_keeps_distinct():
 def test_ensure_builtin_skills_refresh_builtin_updates_hybrid_without_touching_custom(tmp_path):
     """ensure_builtin_skills(refresh_builtin=True) refreshes updated built-ins (preserving uses)
     while leaving custom/distilled skills untouched."""
-    from autogame.gui_agent import SkillCard
+    from visor.gui_agent import SkillCard
 
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=True)
     old_vs = lib.get("vscode_run_command")
@@ -449,8 +449,8 @@ def test_ensure_builtin_skills_refresh_builtin_updates_hybrid_without_touching_c
 def test_make_code_agent_caller_disables_json_mode(monkeypatch):
     """DeepSeek/OpenAI rejects response_format=json_object when prompt has no 'json';
     make_code_agent_caller MUST pass json_mode=False."""
-    from autogame.config import ArbiterModelConfig
-    from autogame.gui_agent.code_agent import make_code_agent_caller
+    from visor.config import ArbiterModelConfig
+    from visor.gui_agent.code_agent import make_code_agent_caller
 
     seen: dict[str, Any] = {}
 
@@ -458,7 +458,7 @@ def test_make_code_agent_caller_disables_json_mode(monkeypatch):
         seen.update(kw)
         return "<thoughts>ok</thoughts><answer>DONE</answer>"
 
-    monkeypatch.setattr("autogame.gui_agent.code_agent.chat", fake_chat)
+    monkeypatch.setattr("visor.gui_agent.code_agent.chat", fake_chat)
     ep = ArbiterModelConfig(provider="openai", base_url="https://api.deepseek.com", model="deepseek-chat", api_key="k")
     caller = make_code_agent_caller(ep)
     assert caller is not None
@@ -470,7 +470,7 @@ def test_focus_existing_app_prefers_exact_exe_code_over_zcode(monkeypatch):
     """launch('code') MUST pick Code.exe (Visual Studio Code), NEVER ZCode.exe whose title contains 'code'."""
     from types import SimpleNamespace
 
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     focused: list[int] = []
     fg = {"hwnd": 1}
@@ -517,8 +517,8 @@ def test_focus_existing_app_prefers_exact_exe_code_over_zcode(monkeypatch):
 def test_auto_distilled_skill_never_hijacks_unrelated_task(tmp_path):
     """Task 18 ('如果主用镜像站打不开，就切到备用站点继续搜索uv安装教程') must NEVER match
     Task 17's auto-promoted skill even if legacy triggers contain generic verbs like '切到'."""
-    from autogame.gui_agent import SkillCard
-    from autogame.gui_agent.skills import extract_skill_triggers
+    from visor.gui_agent import SkillCard
+    from visor.gui_agent.skills import extract_skill_triggers
 
     trigs = extract_skill_triggers("打开本地的VS Code，切到auto-game窗口并运行一次pytest")
     assert "切到" not in trigs and "打开本地" not in trigs
@@ -544,7 +544,7 @@ def test_auto_distilled_skill_never_hijacks_unrelated_task(tmp_path):
 
 def test_powershell_silent_empty_stdout_fails_and_blocks_done_with_info(tmp_path):
     """PowerShell exiting 0 with missing path / empty stdout must NOT fake-pass or trigger done_with_info."""
-    from autogame.gui_agent.router import build_action_candidates
+    from visor.gui_agent.router import build_action_candidates
 
     runner = CodeActRunner(workdir=tmp_path)
     res = runner.run(
@@ -574,8 +574,8 @@ def test_powershell_silent_empty_stdout_fails_and_blocks_done_with_info(tmp_path
 def test_python_string_literal_pip_install_is_safe_but_subprocess_requires_confirm():
     """Task 18 regression: checking HTML for 'pip install uv' must NOT falsely trigger CONFIRM_REQUIRED,
     whereas actually invoking subprocess.run(['pip', 'install', ...]) MUST still require confirmation."""
-    from autogame.gui_agent.actions import RiskLevel
-    from autogame.gui_agent.codeact import audit_code_risk
+    from visor.gui_agent.actions import RiskLevel
+    from visor.gui_agent.codeact import audit_code_risk
 
     safe_probe = (
         "import urllib.request\n"
@@ -625,7 +625,7 @@ def test_zero_dependency_set_xlsx_cells_writes_sum_formula_and_cached_value(tmp_
     """Task 19 zero-dependency Excel workflow: A1..A10 -> A11 =SUM(A1:A10) with cached value 55."""
     import zipfile
 
-    from autogame.office_tools import create_xlsx, read_xlsx_rows, set_xlsx_cells
+    from visor.office_tools import create_xlsx, read_xlsx_rows, set_xlsx_cells
 
     xlsx = tmp_path / "budget.xlsx"
     create_xlsx(xlsx, [[i] for i in range(1, 11)], sheet_name="数据")
@@ -645,7 +645,7 @@ def test_zero_dependency_set_xlsx_cells_writes_sum_formula_and_cached_value(tmp_
 
 def test_bounded_memory_sanitizes_newlines_and_consolidate_drops_orphans(tmp_path):
     """BoundedMemory must collapse newlines on add() and strip orphan non-header lines on consolidate()."""
-    from autogame.gui_agent import BoundedMemory
+    from visor.gui_agent import BoundedMemory
 
     p = tmp_path / "MEMORY.md"
     p.write_text("# Agent Memory\n\n残留断行碎片\n\n- [2026-11-27 10:00] A\n- [2026-11-27 10:01] A\n", encoding="utf-8")
@@ -665,7 +665,7 @@ def test_bounded_memory_sanitizes_newlines_and_consolidate_drops_orphans(tmp_pat
 def test_task_08_wechat_send_message_blocks_premature_done_with_info():
     """Task 08 ('打开微信，给文件传输助手发一条消息：测试已完成') must NEVER offer done_with_info
     merely after extract_content without typing the message or requesting human send confirmation."""
-    from autogame.gui_agent.router import build_action_candidates
+    from visor.gui_agent.router import build_action_candidates
 
     _, criteria, acts = build_action_candidates(
         "打开微信，给文件传输助手发一条消息：测试已完成",
@@ -687,7 +687,7 @@ def test_task_08_wechat_send_message_blocks_premature_done_with_info():
 def test_task_05_never_clicks_powershell_console_ocr_after_code_act():
     """Even right after a code_act tool call (`last_was_tool=True`), sitting on powershell.exe
     must NEVER emit click_element candidates targeting PowerShell's own printed log banner."""
-    from autogame.gui_agent.router import build_action_candidates
+    from visor.gui_agent.router import build_action_candidates
 
     _, criteria, acts = build_action_candidates(
         "把桌面上的月度报表.xlsx移动到D盘归档文件夹里",
@@ -725,12 +725,12 @@ def test_wechat_in_chat_drafts_message_then_confirms_send_at_zero_ms(monkeypatch
     local decider drafts '测试已完成' (enter=False) via 0ms gate and then asks human confirmation!"""
     from types import SimpleNamespace
 
-    from autogame.config import ArbiterSelectorConfig
-    from autogame.gui_agent import windows_driver as wd
-    from autogame.gui_agent.router import make_local_decider
+    from visor.config import ArbiterSelectorConfig
+    from visor.gui_agent import windows_driver as wd
+    from visor.gui_agent.router import make_local_decider
 
     monkeypatch.setattr(
-        "autogame.gui_agent.router.select_action",
+        "visor.gui_agent.router.select_action",
         lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("IM draft/confirm gate should fire at 0ms!")),
     )
     decider = make_local_decider(
@@ -799,8 +799,8 @@ def test_deepseek_flash_vision_payload_and_async_chat_and_select(monkeypatch):
     import asyncio
     from types import SimpleNamespace
 
-    from autogame.config import ArbiterModelConfig, ArbiterSelectorConfig
-    from autogame.decision.llm_client import _build_chat_request, achat, aselect_action, supports_vision_model
+    from visor.config import ArbiterModelConfig, ArbiterSelectorConfig
+    from visor.decision.llm_client import _build_chat_request, achat, aselect_action, supports_vision_model
 
     assert supports_vision_model("deepseek-flash") is True
     assert supports_vision_model("deepseek-chat") is False
@@ -854,7 +854,7 @@ def test_roi_jpeg_encoding_and_lazy_build_decision_context():
 
     import numpy as np
 
-    from autogame.gui_agent.prompt import build_decision_context, encode_screenshot_b64
+    from visor.gui_agent.prompt import build_decision_context, encode_screenshot_b64
 
     big_frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
     big_frame[100:800, 200:1200] = (40, 120, 200)
@@ -884,7 +884,7 @@ def test_driver_roi_ocr_crop_and_concurrent_chrome_skips_redundant_ocr(monkeypat
 
     import numpy as np
 
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     fg = {"hwnd": 42, "exe": "notepad++.exe", "title": "notes.txt - Notepad++"}
     fake_desktop = SimpleNamespace(
@@ -953,7 +953,7 @@ def test_headless_direct_step_skips_full_obs_and_arun_with_async_deciders(tmp_pa
 
     import numpy as np
 
-    from autogame.gui_agent import GuiAgentExecutor, SkillLibrary, TaskLogger
+    from visor.gui_agent import GuiAgentExecutor, SkillLibrary, TaskLogger
 
     @dataclass
     class _CountingDriver:
@@ -1022,7 +1022,7 @@ def test_skill_library_mtime_cache_eliminates_repeated_yaml_reads(tmp_path, monk
     """SkillLibrary caches parsed YAML cards & skills_index() by directory mtime signature and invalidates on save/delete."""
     import yaml
 
-    from autogame.gui_agent.skills import SkillCard, SkillLibrary
+    from visor.gui_agent.skills import SkillCard, SkillLibrary
 
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=True)
     # Warm cache once
@@ -1066,7 +1066,7 @@ def test_verifier_detects_small_local_type_text_on_2k_screen():
     """On a 2560x1440 screen, typing 5 chars changes ~1,200 px (sim ~99.97%): must PASS while frozen screen FAILS."""
     import numpy as np
 
-    from autogame.gui_agent.verifier import ActionVerifier, changed_pixel_count
+    from visor.gui_agent.verifier import ActionVerifier, changed_pixel_count
 
     ver = ActionVerifier(normal_sim_threshold=0.99)
     before = np.full((1440, 2560, 3), 240, dtype=np.uint8)
@@ -1088,7 +1088,7 @@ def test_ocr_find_blocks_chrome_tab_bar_and_uses_search_button_geometry():
     """On Chrome, `_ocr_find('淘宝搜索框')` must NEVER click the Chrome tab strip (`y=25`); instead targets search input left of '搜索' button."""
     from types import SimpleNamespace
 
-    from autogame.gui_agent.windows_driver import WindowsDesktopDriver
+    from visor.gui_agent.windows_driver import WindowsDesktopDriver
 
     drv = object.__new__(WindowsDesktopDriver)
     drv.desktop = SimpleNamespace(
@@ -1126,8 +1126,8 @@ def test_call_code_agent_direct_replay_guardrails_and_skip_pre_launch_obs(tmp_pa
 
     import numpy as np
 
-    from autogame.gui_agent import GuiAgentExecutor, SkillLibrary
-    from autogame.gui_agent.skills import SkillCard
+    from visor.gui_agent import GuiAgentExecutor, SkillLibrary
+    from visor.gui_agent.skills import SkillCard
 
     @dataclass
     class _ReplayDriver:
@@ -1224,7 +1224,7 @@ def test_call_code_agent_direct_replay_guardrails_and_skip_pre_launch_obs(tmp_pa
 
 def test_chrome_tab_reader_respects_powershell_monkeypatch(monkeypatch):
     """desktop_tabs.inventory() uses persistent ChromeTabReader when unpatched, and yields to monkeypatched powershell_json."""
-    from autogame import desktop_tabs as dt
+    from visor import desktop_tabs as dt
 
     calls = []
     monkeypatch.setattr(dt, "powershell_json", lambda script, *a, **kw: (calls.append((script.name, a)), {"tabs": [{"index": 0, "name": "MockTab"}]})[1])
@@ -1240,9 +1240,9 @@ def test_deepseek_flash_disables_thinking_and_taobao_excel_round3_fixes():
     4) Excel CodeAct task never offers hotkey(ctrl+s) while Chrome is foreground."""
     from types import SimpleNamespace
 
-    from autogame.decision.llm_client import _build_chat_request
-    from autogame.gui_agent.router import build_action_candidates
-    from autogame.gui_agent.windows_driver import WindowsDesktopDriver
+    from visor.decision.llm_client import _build_chat_request
+    from visor.gui_agent.router import build_action_candidates
+    from visor.gui_agent.windows_driver import WindowsDesktopDriver
 
     # 1. Thinking disabled on deepseek-flash, untouched on deepseek-reasoner
     ep_flash = SimpleNamespace(provider="openai", base_url="https://api.deepseek.com", model="deepseek-flash", api_key="k", timeout_s=10)

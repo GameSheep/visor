@@ -20,11 +20,11 @@ import psutil
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import AppConfig                     # noqa: E402
-from autogame.decision.fsm import DecisionEngine          # noqa: E402
-from autogame.executor import DryRunExecutor              # noqa: E402
-from autogame.executor.base import ExecutorConfig         # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import AppConfig                     # noqa: E402
+from visor.decision.fsm import DecisionEngine          # noqa: E402
+from visor.executor import DryRunExecutor              # noqa: E402
+from visor.executor.base import ExecutorConfig         # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 
 def rss_mb() -> float:

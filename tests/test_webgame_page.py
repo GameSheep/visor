@@ -1,6 +1,6 @@
 import numpy as np
 
-from autogame.vision.webgame_page import candidate, unchanged
+from visor.vision.webgame_page import candidate, unchanged
 
 
 def test_quest_needs_instruction_and_yields_to_dialogue():
@@ -25,7 +25,7 @@ def test_ambiguous_choices_and_stale_frame():
 
 def test_novel_task_labels_need_a_visible_button():
     import cv2
-    from autogame.vision.webgame_page import task_buttons
+    from visor.vision.webgame_page import task_buttons
     frame = np.zeros((320, 480, 3), dtype=np.uint8)
     row = ("前往山谷", (75, 100, 155, 120))
     assert not task_buttons(frame, [row])

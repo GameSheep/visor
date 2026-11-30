@@ -10,11 +10,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import desktop_agent, upgrade
-from autogame.config import AppConfig
-from autogame.decision.page_choice import PageExperience
-from autogame.desktop_posts import PostQueue
-from autogame.gui_agent import (
+from visor import desktop_agent, upgrade
+from visor.config import AppConfig
+from visor.decision.page_choice import PageExperience
+from visor.desktop_posts import PostQueue
+from visor.gui_agent import (
     ActionVerifier,
     AgentAction,
     BoundedMemory,
@@ -31,7 +31,7 @@ from autogame.gui_agent import (
     TaskReplayer,
     classify_risk,
 )
-from autogame.gui_agent.benchmark import SimDesktop
+from visor.gui_agent.benchmark import SimDesktop
 
 
 def test_scenario_01_skill_match_then_episodic_recall(tmp_path):
@@ -319,7 +319,7 @@ def test_scenario_15_bounded_memory_refuses_overflow_until_consolidated(tmp_path
 
 
 def test_scenario_16_ime_mode_switches_only_for_ascii(monkeypatch, tmp_path):
-    from autogame.gui_agent import executor as ex_mod
+    from visor.gui_agent import executor as ex_mod
     ime_calls = []
 
     @contextlib.contextmanager
@@ -390,7 +390,7 @@ def test_scenario_19_desktop_agent_console_distractor_must_execute(tmp_path, mon
 
 def test_scenario_20_upgrade_tampered_snapshot_and_non_loopback_auth(tmp_path, monkeypatch):
     from test_settings import _cfg, _hub, _client, _h
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
 
     # Tampered snapshot fails before touching live files
     (tmp_path / "cfg.yaml").write_text("v1")

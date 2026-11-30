@@ -12,10 +12,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config
-from autogame.decision.llm_client import chat, extract_json, supports_vision_model
-from autogame.desktop_agent import _baidu_search_query, _run_baidu_search, _run_zhihu_scroll, _zhihu_scroll_keyword
-from autogame.gui_agent import (
+from visor.config import load_config
+from visor.decision.llm_client import chat, extract_json, supports_vision_model
+from visor.desktop_agent import _baidu_search_query, _run_baidu_search, _run_zhihu_scroll, _zhihu_scroll_keyword
+from visor.gui_agent import (
     BoundedMemory,
     CodeSkillLibrary,
     CredentialVault,
@@ -35,10 +35,10 @@ from autogame.gui_agent import (
     make_trajectory_reflector,
     make_visual_completion_judge,
 )
-from autogame.gui_agent.prompt import SYSTEM_PROMPT, encode_screenshot_b64
-from autogame.gui_agent.recorder import ScreenRecorder
-from autogame.gui_agent.windows_driver import WindowsDesktopDriver, grab_desktop_bgr, last_grab_error
-from autogame.human_teaching import HumanKnowledgeHub
+from visor.gui_agent.prompt import SYSTEM_PROMPT, encode_screenshot_b64
+from visor.gui_agent.recorder import ScreenRecorder
+from visor.gui_agent.windows_driver import WindowsDesktopDriver, grab_desktop_bgr, last_grab_error
+from visor.human_teaching import HumanKnowledgeHub
 
 TASKS_20: list[tuple[int, str, str]] = [
     (1, "chrome_nodeseek_cloudcone_notepadpp", "找到chrome浏览器 nodeseek的tab，通过网站的搜索功能 通过 关键词 CloudCone 进行搜索，然后把结果的前10条标题放到notepad++里面"),
@@ -222,7 +222,7 @@ def _artifact_snapshot(idx: int) -> dict:
             if p.suffix.lower() in {".txt", ".md"}:
                 snap["preview"] = p.read_text(encoding="utf-8", errors="ignore")[:160].replace("\n", " ")
             elif p.suffix.lower() == ".xlsx":
-                from autogame.office_tools import read_xlsx_rows  # noqa: PLC0415
+                from visor.office_tools import read_xlsx_rows  # noqa: PLC0415
                 sheet_name, rows = read_xlsx_rows(str(p), sheet_name="Sheet1")
                 a11 = rows[10][0] if len(rows) > 10 and rows[10] else None
                 snap["sheet"] = sheet_name
@@ -447,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.list_skills:
-        from autogame.gui_agent.skills import CATEGORY_LABELS
+        from visor.gui_agent.skills import CATEGORY_LABELS
         out_dir = Path(args.out)
         lib = SkillLibrary(out_dir / "skills", seed_defaults=True)
         lib.ensure_builtin_skills(refresh_builtin=True)

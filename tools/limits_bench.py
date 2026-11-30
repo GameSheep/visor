@@ -26,12 +26,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame import limits as lm  # noqa: E402
-from autogame.config import AppConfig, load_config  # noqa: E402
-from autogame.decision.fsm import DecisionEngine  # noqa: E402
-from autogame.executor import DryRunExecutor  # noqa: E402
-from autogame.sim.scene import SimWorld  # noqa: E402
-from autogame.vision.detector import Detector  # noqa: E402
+from visor import limits as lm  # noqa: E402
+from visor.config import AppConfig, load_config  # noqa: E402
+from visor.decision.fsm import DecisionEngine  # noqa: E402
+from visor.executor import DryRunExecutor  # noqa: E402
+from visor.sim.scene import SimWorld  # noqa: E402
+from visor.vision.detector import Detector  # noqa: E402
 
 
 def _cfg_for(tier: str, base: AppConfig) -> AppConfig:

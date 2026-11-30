@@ -17,15 +17,15 @@ from pathlib import Path
 
 import pytest
 
-from autogame.config import SupervisorConfig
-from autogame.decision.supervisor import (
+from visor.config import SupervisorConfig
+from visor.decision.supervisor import (
     Decision,
     LedgerRow,
     Supervisor,
     Verdict,
     _evidence_ok,
 )
-from autogame.protocol import Command, SceneState
+from visor.protocol import Command, SceneState
 
 
 class Clock:
@@ -49,7 +49,7 @@ def _scene(in_game: bool = True, gate_reason: str = "skillbar") -> SceneState:
 def _sup(**kw) -> tuple[Supervisor, Clock]:
     clock = Clock()
     cfg = SupervisorConfig(**kw)
-    return Supervisor(cfg, clock=clock, root=Path("/tmp/autogame-sup-test")), clock
+    return Supervisor(cfg, clock=clock, root=Path("/tmp/visor-sup-test")), clock
 
 
 def _force(sup: Supervisor, verdict: Verdict, until: float,

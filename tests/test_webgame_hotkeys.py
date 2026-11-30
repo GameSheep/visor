@@ -6,11 +6,11 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolated_task_data(tmp_path, monkeypatch):
-    monkeypatch.setenv('AUTOGAME_DATA', str(tmp_path))
+    monkeypatch.setenv('VISOR_DATA', str(tmp_path))
 
-from autogame.config import ExecutorConfig
-from autogame.executor.windows_local import WindowExecutor
-from autogame.protocol import Command
+from visor.config import ExecutorConfig
+from visor.executor.windows_local import WindowExecutor
+from visor.protocol import Command
 
 
 class Desktop:
@@ -110,7 +110,7 @@ def test_real_hotkeys_register_and_release_twice(monkeypatch):
 
 
 def test_overlay_set_before_start_is_a_noop():
-    from autogame.overlay import Overlay
+    from visor.overlay import Overlay
 
     box = Overlay()
     box.set("running", "x")      # 不该抛
@@ -123,7 +123,7 @@ def test_overlay_placement_stays_on_screen():
     屏幕尺寸取错（混合 DPI / Tk 报错）或窗口比屏幕还宽时都会踩到。这里不建
     真窗口，只验坐标：算出来的位置必须落在屏幕内。
     """
-    from autogame.overlay import Overlay
+    from visor.overlay import Overlay
 
     class Root:
         def __init__(self):
@@ -160,7 +160,7 @@ def test_overlay_shows_and_updates(tmp_path):
     import time
     from ctypes import wintypes
 
-    from autogame import overlay as ov
+    from visor import overlay as ov
 
     if not ov.available():
         pytest.skip("这台机器没有 tkinter")
@@ -227,7 +227,7 @@ def test_overlay_is_excluded_from_screen_capture():
     mss = _pytest.importorskip("mss")
     from mss.exception import ScreenShotError
 
-    from autogame import overlay as ov
+    from visor import overlay as ov
 
     def grab(rect):
         with mss.mss() as sct:
@@ -273,7 +273,7 @@ def test_overlay_survives_restart():
     """
     import time
 
-    from autogame import overlay as ov
+    from visor import overlay as ov
 
     if not ov.available():
         pytest.skip("这台机器没有 tkinter")
@@ -296,7 +296,7 @@ def test_overlay_survives_restart():
 
 def test_browser_process_names_are_recognised():
     """F8 只认前台进程名。漏一个常用浏览器，用户就只会看到"请切到浏览器"。"""
-    from autogame.executor.windows_local import is_browser
+    from visor.executor.windows_local import is_browser
 
     for exe in ("chrome.exe", "msedge.exe", "QQBrowser.exe", "360se.exe",
                 r"C:/Program Files/Sogou/SogouExplorer.exe"):
@@ -317,7 +317,7 @@ def test_session_starts_captures_and_stops(monkeypatch):
     import numpy as np
 
     import run_webgame
-    from autogame.config import AppConfig
+    from visor.config import AppConfig
 
     made = []
 
@@ -336,7 +336,7 @@ def test_session_starts_captures_and_stops(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("autogame.agent.capture.MsseCapture", Capture)
+    monkeypatch.setattr("visor.agent.capture.MsseCapture", Capture)
 
     cfg = AppConfig()
     cfg.capture.fps = 30.0

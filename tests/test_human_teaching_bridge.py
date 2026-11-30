@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from autogame.config import AppConfig, load_config, runtime_overlay_path
-from autogame.executor import DryRunExecutor
-from autogame.gui_agent import (
+from visor.config import AppConfig, load_config, runtime_overlay_path
+from visor.executor import DryRunExecutor
+from visor.gui_agent import (
     AgentAction,
     BoundedMemory,
     EpisodicMemory,
@@ -19,18 +19,18 @@ from autogame.gui_agent import (
     InstinctLayer,
     SkillLibrary,
 )
-from autogame.gui_agent.executor import DesktopDriver
-from autogame.human_teaching import HumanKnowledgeHub
-from autogame.instinct import InstinctSignal
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.gui_agent.executor import DesktopDriver
+from visor.human_teaching import HumanKnowledgeHub
+from visor.instinct import InstinctSignal
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 TOKEN = "teach-test-token"
 
 
 def _make_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[TestClient, AppConfig, Path]:
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     base_cfg = tmp_path / "config.yaml"
     base_cfg.write_text("decision:\n  tick_hz: 2.0\n", encoding="utf-8")
     cfg = load_config(base_cfg)
@@ -246,14 +246,14 @@ class _StubDriver(DesktopDriver):
 
 
 def test_gui_executor_recalls_human_notes_and_guides_immediately(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     root = tmp_path / "logs" / "real_videos"
     ep = EpisodicMemory(root / "episodic.json")
     mem = BoundedMemory(root / "MEMORY.md")
     hub = HumanKnowledgeHub(root, episodic=ep, memory=mem)
 
     # Human teaches both a note and a guide
-    from autogame.game_guides import save_guide
+    from visor.game_guides import save_guide
 
     save_guide("淘宝", "搜机械键盘后优先点销量排序并排除广告")
     hub.sync_game_guide("淘宝", "搜机械键盘后优先点销量排序并排除广告")

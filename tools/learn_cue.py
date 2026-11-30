@@ -42,7 +42,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from autogame.agent.cues import Cue, CueBook, parse_color  # noqa: E402
+from visor.agent.cues import Cue, CueBook, parse_color  # noqa: E402
 
 
 def _load_image(path: str):

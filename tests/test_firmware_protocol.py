@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from autogame.executor.base import build_abs_mouse_report, build_keyboard_report
+from visor.executor.base import build_abs_mouse_report, build_keyboard_report
 
 ROOT = Path(__file__).resolve().parent.parent
 INO = ROOT / "firmware" / "rp2040" / "hid_bridge" / "hid_bridge.ino"

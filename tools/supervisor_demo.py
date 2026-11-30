@@ -25,9 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import SupervisorConfig                    # noqa: E402
-from autogame.decision.supervisor import Supervisor             # noqa: E402
-from autogame.protocol import Command, SceneState               # noqa: E402
+from visor.config import SupervisorConfig                    # noqa: E402
+from visor.decision.supervisor import Supervisor             # noqa: E402
+from visor.protocol import Command, SceneState               # noqa: E402
 
 
 class FakeClock:

@@ -1,6 +1,6 @@
-# autogame —— 视觉驱动的局域网游戏自动化框架
+# Visor —— 纯视觉与硬件 HID 驱动的通用具身操作引擎
 
-根据 DeepSeek 对话定稿的架构实现：**游戏 PC 只看（WGC/DXGI 采集），局域网小主机想（视觉+决策+LLM顾问），硬件执行器动手（组合 HID）**。
+> **Pure-Vision Embodied Control Engine**（原 `auto-game`）：**目标端只看画面（采集卡 / WGC / DXGI，零内存入侵），主机端思考（OpenCV 毫秒视觉 + 本机 0.8B 实时决策 + 跨轮自进化），硬件执行器物理动手（RP2040 USB HID / RPi5 Gadget / 拟人化键鼠）**。
 
 ```
 ┌───────────────────────────┐         ┌──────────────────────────────────────┐
@@ -81,7 +81,7 @@ Windows 发布包首次解压后运行 `powershell -ExecutionPolicy Bypass -File
 
 桌面任务目前可以验证窗口、可见文字、收集数量和编辑器打开的文件。复制正文时可以按行号引用剪贴板原文；每条已收集的数据都会保存到数据目录的 `logs/desktop`。程序按任务生成独立文本文件，可在 Notepad 或 Notepad++ 打开。截图失败、未找到目标程序或未达到验收条件时，查看对话里的实际状态和 CMD 日志。
 
-桌面任务会画出一条会淡出的鼠标轨迹（点击处有圆环和动作标签）。轨迹层点得穿、不抢焦点、不进入截图，所以既看得见又不干扰 OCR；不想要时设 `AUTOGAME_TRAIL=0`。
+桌面任务会画出一条会淡出的鼠标轨迹（点击处有圆环和动作标签）。轨迹层点得穿、不抢焦点、不进入截图，所以既看得见又不干扰 OCR；不想要时设 `VISOR_TRAIL=0`。
 
 `start_desktop.cmd` 那个窗口现在会实时打印桌面任务的关键节点：请求了哪个模型、提示多大、OCR 读到多少行、为什么判定"有这个/没有这个标签页"、鼠标从哪移到哪、点了哪个坐标、按了哪些键、哪条被采集或跳过及原因、最后交付到哪个文件。原始记录同时写入 `logs/desktop/trace.log`（一行一条 JSON，方便事后复盘）。
 
@@ -97,15 +97,15 @@ Windows 发布包首次解压后运行 `powershell -ExecutionPolicy Bypass -File
 
 缺字段的动作（例如 `click_text` 不带 id）第三步就停并说明缺什么，不再白占步数。
 
-每一步都会记一行「耗时」：读页面、截屏、OCR、模型、上一步动作+判定各多少秒，任务收尾再汇总一次（平均每步几秒、哪一段最贵）。默认日志不含页面原文和模型回复（有回归测试守着）；本机排障要看全文时设 `AUTOGAME_TRACE_FULL=1` 再跑，`logs/desktop/trace.log` 里就会连提示和原样回复一起落盘。
+每一步都会记一行「耗时」：读页面、截屏、OCR、模型、上一步动作+判定各多少秒，任务收尾再汇总一次（平均每步几秒、哪一段最贵）。默认日志不含页面原文和模型回复（有回归测试守着）；本机排障要看全文时设 `VISOR_TRACE_FULL=1` 再跑，`logs/desktop/trace.log` 里就会连提示和原样回复一起落盘。
 
 桌面任务每次都起独立进程、读当前磁盘上的代码，所以改完采集逻辑不必重开监听器。按 F8/F9 的那层循环是常驻的，改到它才需要 `start_webgame.cmd --stop` 后重新启动；没有重启时，对话里会直接说「后台执行器启动于几点，早于这次代码改动」，不用再靠猜。找标签页现在直接读 Chrome 的标签栏（UI Automation）：先看当前标签页的网址，再按标题和网址匹配全部标签，已经开着就切过去；`open_site` 也先问一句"这一页是不是已经开着"。所以页面标题不含站名（NodeSeek 的「情报版块」）也不会被误判成"没有这个标签"，更不会明明开着还新开一个。
 
 网页搜索、IMAP 读信、SMTP 和 Telegram 发送使用独立服务。首次运行会复制 `desktop.example.yaml` 为 `desktop.local.yaml`，按需要在本机填入账户和联系人。可以说「看看今天的未读邮件」「读第二封」或「给小王发消息说明天见」；发送草稿可用「确认发送」或「取消发送」处理。
 
-运行 `.venv\Scripts\python -m pytest --no-cov -q tests/test_desktop_replay.py tests/test_desktop.py` 可回放正常执行、提前报完成、要澄清、急停和失败后重规划。PowerShell 中设置 `$env:AUTOGAME_LIVE_REPLAY='1'` 会额外调用配置的真实规划模型，测试窗口与编辑器使用替身，结果文件实际写入测试临时目录。
+运行 `.venv\Scripts\python -m pytest --no-cov -q tests/test_desktop_replay.py tests/test_desktop.py` 可回放正常执行、提前报完成、要澄清、急停和失败后重规划。PowerShell 中设置 `$env:VISOR_LIVE_REPLAY='1'` 会额外调用配置的真实规划模型，测试窗口与编辑器使用替身，结果文件实际写入测试临时目录。
 
-本机可在设置页的「三级仲裁决策」里选择 **Chinese Decision 单选**，填入部署服务的根地址和模型名 `chinese-decision-0.8b`。地址使用服务实际监听的网卡和端口，程序会追加 `/v1/decide`。请求体是服务约定的三个字段：`scenario`（局面）、`question`（要它做什么）、`candidates`（候选文案），服务回传选中项的**原文**和各项概率，程序再把文案映射回内部动作 ID。设置写入本机 `config.runtime.yaml`。本地模型只看视觉层提取的状态、经验和候选动作。低置信、没有合适动作或服务不可用时，交给配置的规划器。使用 DeepSeek 时，在启动服务的环境中配置 `AUTOGAME_ARBITER_KEY`。
+本机可在设置页的「三级仲裁决策」里选择 **Chinese Decision 单选**，填入部署服务的根地址和模型名 `chinese-decision-0.8b`。地址使用服务实际监听的网卡和端口，程序会追加 `/v1/decide`。请求体是服务约定的三个字段：`scenario`（局面）、`question`（要它做什么）、`candidates`（候选文案），服务回传选中项的**原文**和各项概率，程序再把文案映射回内部动作 ID。设置写入本机 `config.runtime.yaml`。本地模型只看视觉层提取的状态、经验和候选动作。低置信、没有合适动作或服务不可用时，交给配置的规划器。使用 DeepSeek 时，在启动服务的环境中配置 `VISOR_ARBITER_KEY`。
 
 模型给的 `confidence` 是归一化边际（`(pmax-1/k)/(1-1/k)`，k 个候选时纯随机=0），不是概率；程序用响应里的 `probabilities` 取选中项的概率去和 `min_confidence` 比，边际只写日志。两者别混：13 个候选下 0.44 的概率是强信号，3 个候选下 0.44 只是略微领先。
 
@@ -214,13 +214,13 @@ decision:
 机械臂执行 → 无人值守"这套结构在人工眼里就是自动化系统。**它是降低短期统计风险的手段，
 不是安全方案，封号风险不会归零。** 每加一层都在增加复杂度与调试成本 —— 收益递减，风险不归零。
 
-代码位置：`autogame/humanize.py`（纯逻辑，无视觉/无业务依赖），分四层：
+代码位置：`visor/humanize.py`（纯逻辑，无视觉/无业务依赖），分四层：
 
 | 层 | 位置 | 做什么 | 为什么这么做 |
 |---|---|---|---|
-| **轨迹** | `autogame/motion.py` → `executor/mouse_path` | **运动学模型**：Fitts 律定总时长、亚运动分段（速度剖面多峰）、2/3 幂律（曲率大处减速）、信号相关噪声（σ∝v）、二维高斯落点 | 真人的轨迹受**运动学不变量**约束；只"随机弯一下"仍然是脚本，见下面「轨迹为什么不能只靠随机」 |
-| **节奏** | `autogame/motion.py` → `Rhythm` | 双态（专注/松散）× 1/f 长程相关 × 对数正态 × 长尾打断；下限本身随机化 | 固定节拍 + 均匀抖动 = 间隔序列 ACF 在 lag>1 掉到 0，DFA≈0.5（白噪声）。人不是 |
-| **连按** | `autogame/motion.py` → `Mash` → `executor/mash` | 技能键狂按 / 鼠标连点：簇长重尾（3-9）、簇内先慢后快、按压时长变短、成簇出现、有预算 | 程序化实现"点完就去下一步"，日志里每个动作都是孤立单次事件 —— **这本身就是特征**（真人簇长分布是重尾的） |
+| **轨迹** | `visor/motion.py` → `executor/mouse_path` | **运动学模型**：Fitts 律定总时长、亚运动分段（速度剖面多峰）、2/3 幂律（曲率大处减速）、信号相关噪声（σ∝v）、二维高斯落点 | 真人的轨迹受**运动学不变量**约束；只"随机弯一下"仍然是脚本，见下面「轨迹为什么不能只靠随机」 |
+| **节奏** | `visor/motion.py` → `Rhythm` | 双态（专注/松散）× 1/f 长程相关 × 对数正态 × 长尾打断；下限本身随机化 | 固定节拍 + 均匀抖动 = 间隔序列 ACF 在 lag>1 掉到 0，DFA≈0.5（白噪声）。人不是 |
+| **连按** | `visor/motion.py` → `Mash` → `executor/mash` | 技能键狂按 / 鼠标连点：簇长重尾（3-9）、簇内先慢后快、按压时长变短、成簇出现、有预算 | 程序化实现"点完就去下一步"，日志里每个动作都是孤立单次事件 —— **这本身就是特征**（真人簇长分布是重尾的） |
 | **疲劳** | `decision/humanize.fatigue` | 慢变量（连续操作累积、休息衰减）+ 快变量（唤醒度随机游走），同时漂移**均值**和**方差** | 固定区间随机的方差有上界，样本一多就收敛到那个盒子；真人不会 |
 | **走神** | `decision/humanize.drift` | 泊松过程触发的非目标导向操作（默认只移动鼠标，不点击不按键） | 这类"噪音"不会被任务逻辑自然生成，恰恰是真人行为里最常见的部分 |
 | **社交** | `decision/humanize.social` | 偶尔在公共频道发一句废话（**默认关闭**） | 打字前要先聚焦聊天框，焦点不对时每个字符都变成游戏热键 —— 台词含拾取键就等于盲按 |
@@ -235,7 +235,7 @@ decision:
 - **走神有启动宽限期**：真人不会一上线就发呆，默认 60s 后才可能走神。
 - **社交有硬闸门**：台词含移动/拾取键字符、或含执行器键盘映射不支持的字符 → **拒绝发送**，
   绝不"尽力发送"。这是唯一一处宁可少做也不做错的地方。
-- **拟人化关闭时完全退化为旧行为**：`AUTOGAME_HUMANIZE=0` 或 `humanize.enabled: false`
+- **拟人化关闭时完全退化为旧行为**：`VISOR_HUMANIZE=0` 或 `humanize.enabled: false`
   可全局关掉（`executor.mash.enabled` 的默认值也跟随这个开关 —— 连按同样是
   "引入随机性"，测试套件靠它保持"一次 execute = 一次按键"这类断言的确定性）（单元测试套件默认关，保证断言确定性；拟人化本身由 `tests/test_humanize.py`
   显式打开并逐条断言）。
@@ -790,7 +790,7 @@ python tools/map_probe.py --map 整图.png --frame 截图.png --roi 0,55,245,245
 
 ## 换游戏：profiles —— 引擎不动，只换标定
 
-`autogame/` 里的检测、决策、走位、执行**不区分游戏**。区分游戏的只有
+`visor/` 里的检测、决策、走位、执行**不区分游戏**。区分游戏的只有
 `profiles/<id>/` 里的四样东西：战斗 HUD 长什么样、哪些界面绝不能动手、目标物在屏幕上是什么样、
 **这台游戏的键位怎么按**（`scheme.yaml`，见下一节）。
 
@@ -855,7 +855,7 @@ py -3.12 tools/learn_input.py --profile my_game --preset tli_pc --ask
 py -3.12 tools/learn_input.py --profile my_game --print
 
 # 上机自检会打出「程序实际会按什么」
-py -3.12 -m autogame.preflight --profile my_game
+py -3.12 -m visor.preflight --profile my_game
 ```
 
 三条硬规矩：
@@ -927,7 +927,7 @@ py -3.12 tools/learn_cue.py --profile tli_phone960 --id mana_ok --name "蓝量�
 以前只认得出"刷 K7"，局数、颜色、停止条件会悄悄丢掉；而"只听懂一部分却显示
 匹配成功"比听不懂更糟。
 
-### 任务单（`autogame/task.py`）
+### 任务单（`visor/task.py`）
 
 | 玩家说法 | 执行含义 |
 |---|---|
@@ -956,7 +956,7 @@ curl -X POST .../api/control/finish_round   # 打完这把停（不是现在停�
 curl .../api/task/status                    # rounds_done / rounds_target / stop_reason
 ```
 
-### 现场教学（`autogame/lesson.py`）
+### 现场教学（`visor/lesson.py`）
 
 「刚才那个是宝箱。下次走近，有交互提示再按 E」——程序按**开口时间**回查关键帧
 （不是转写到达时间），把话拆成四件事：见到什么、什么时候能动手、做什么、怎样算
@@ -1050,7 +1050,7 @@ CI：`.github/workflows/ci.yml`（py3.11/3.13 跑测试 + preflight），依赖�
 
 ## LLM 监督层：让模型盯结果，不盯画面
 
-`autogame/decision/supervisor.py`。快通道（OpenCV + 状态机）每帧都跑，但它只能回答
+`visor/decision/supervisor.py`。快通道（OpenCV + 状态机）每帧都跑，但它只能回答
 "有没有光柱 / A框在不在"，回答不了**"我刚做的这一串动作到底有没有让局面变好"**。
 监督层补的就是这一句。
 
@@ -1155,7 +1155,7 @@ py -3.12 tools/supervisor_demo.py --enforce  # 切到真的拦，对比命令数
 | **L1 laya** | 规则答不上来（闲置/未标定/连续落空） | 从动作清单**单选**一个 | 1 次小模型 |
 | **L2 大模型** | L1 返回 `others` / 选了清单外的 / 置信度不够 | 最多 5 步计划 | 1 次大模型 |
 
-L1 的输入里有**系统已支持的行为清单**（`autogame/decision/actions.py`），
+L1 的输入里有**系统已支持的行为清单**（`visor/decision/actions.py`），
 清单里每一条都对应 FSM 一个真实方法。所以"模型选了一个程序做不到的动作"这种事
 在结构上就不会发生；即使发生了，`action_table()` 找不到实现会直接拒执行并留痕。
 
@@ -1214,7 +1214,7 @@ py -3.12 tools/arbiter_demo.py --scenario c  # 只看"经验从无到有"那一�
 .venv/Scripts/python run_agent.py --server http://192.168.1.20:8765 \
     --token <服务端token> --fps 2
 # 开机自启（可选）:
-# schtasks /create /tn autogame-agent /tr "C:\Code\auto-game\.venv\Scripts\python run_agent.py ..." /sc onlogon
+# schtasks /create /tn visor-agent /tr "C:\Code\visor\.venv\Scripts\python run_agent.py ..." /sc onlogon
 ```
 
 安全边界：代理只读屏幕画面（与 OBS/Discord 同一系统 API），不注入进程、不读内存、
@@ -1224,8 +1224,8 @@ py -3.12 tools/arbiter_demo.py --scenario c  # 只看"经验从无到有"那一�
 
 ```bash
 bash scripts/install_j4125.sh     # 系统依赖 + venv + systemd 自启 + tesseract OCR
-systemctl status autogame
-cat /opt/auto-game/.token
+systemctl status visor
+cat /opt/visor/.token
 ```
 
 ### 3. 升级与回退（引擎可换，数据不动）
@@ -1235,11 +1235,11 @@ cat /opt/auto-game/.token
 
 ```bash
 # 开发机
-python tools/release.py                      # → dist/autogame-0.2.0.tar.gz
+python tools/release.py                      # → dist/visor-0.2.0.tar.gz
 
 # 设备
-sudo autogame-install autogame-0.2.1.tar.gz  # 校验 → 自检 → 切指针（失败原地不动）
-sudo systemctl restart autogame              # 重启后生效
+sudo visor-install visor-0.2.1.tar.gz  # 校验 → 自检 → 切指针（失败原地不动）
+sudo systemctl restart visor              # 重启后生效
 ```
 
 细节（布局、三个版本号、每一步失败会怎样、只读怎么保证）：[docs/升级引擎.md](docs/升级引擎.md)
@@ -1265,7 +1265,7 @@ sudo systemctl restart autogame              # 重启后生效
 
 ```bash
 scripts\build_agent_exe.bat        # 或: .venv/Scripts/python -m PyInstaller packaging/agent.spec
-dist\autogame-agent.exe --server http://<小主机IP>:8765 --token <token>
+dist\visor-agent.exe --server http://<小主机IP>:8765 --token <token>
 ```
 单文件、零安装、已排除 pynput/pyautogui/keyboard 等按键模拟库（安全验证在 spec excludes）。
 
@@ -1288,10 +1288,10 @@ dist\autogame-agent.exe --server http://<小主机IP>:8765 --token <token>
 
 ```bash
 # 服务没起来时也能跑（只查配置和文件，不碰硬件）
-.venv/Scripts/python -m autogame.preflight --offline
+.venv/Scripts/python -m visor.preflight --offline
 
 # 完整检查：会打开串口发一次 ping（1.5 秒超时）
-.venv/Scripts/python -m autogame.preflight
+.venv/Scripts/python -m visor.preflight
 
 # 页面上：参数页顶部的「上真机前自检」，进页面自动跑一次
 ```
@@ -1349,7 +1349,7 @@ dist\autogame-agent.exe --server http://<小主机IP>:8765 --token <token>
 
 ## 控制台：配置 / 标定 / 试跑 / 告警
 
-`http://<小主机IP>:8765/settings`（仪表盘右上角「⚙️ 设置」）。局域网控制服务需要 token，使用数据目录中的 `.token` 或启动时配置的 `AUTOGAME_TOKEN`。仅绑定回环地址时默认可直接使用。
+`http://<小主机IP>:8765/settings`（仪表盘右上角「⚙️ 设置」）。局域网控制服务需要 token，使用数据目录中的 `.token` 或启动时配置的 `VISOR_TOKEN`。仅绑定回环地址时默认可直接使用。
 
 三个页签：
 
@@ -1482,7 +1482,7 @@ DeepSeek 对话逐条提取的 **60 项需求**全部实现（58 直接 + 2 架�
 ## 项目结构
 
 ```
-autogame/
+visor/
 ├── config.py            # pydantic 配置模型（YAML + 环境变量）
 ├── protocol.py          # WS 协议（二进制 JPEG 帧 + JSON 控制）
 ├── security.py          # token 常数时间比较 + 执行器限速
@@ -1528,7 +1528,7 @@ assets/samples/          # 真实游戏截图素材（B站/17173 实机帧）
 ## 断电之后：状态文件不会写一半
 
 设备是 eMMC + 随时随地拔电源，所以"写文件"在这里不是一句 `write_text`。规则只有一条：
-**所有会影响判断的状态文件都走 `autogame/atomic.py`**（写临时文件 → fsync → rename → 目录 fsync）。
+**所有会影响判断的状态文件都走 `visor/atomic.py`**（写临时文件 → fsync → rename → 目录 fsync）。
 
 只 rename 不 fsync 是不够的：rename 保证"别人看到的名字"是原子的，不保证内容已经落盘。
 ext4 延迟分配 + eMMC 缓存下，断电后可能得到一个**长度为 0、名字和时间戳都正常**的文件 ——
@@ -1561,7 +1561,7 @@ ext4 延迟分配 + eMMC 缓存下，断电后可能得到一个**长度为 0、
 | 烧模型 | 某条规则永远匹配不上，每帧都在兜底问模型 | 回归根本不调模型 |
 | 空转 | 恢复次数暴涨，一个东西也没捡到 | 恢复「成功执行」了，只是没用 |
 
-`autogame/monitor.py` 每 tick 只做加法（读计数器差分），20 秒结算一个窗口，然后按四条规矩判：
+`visor/monitor.py` 每 tick 只做加法（读计数器差分），20 秒结算一个窗口，然后按四条规矩判：
 
 1. **基线只在健康窗口里更新。** 否则连续退化会把基线也拖下去，越坏越觉得正常 ——
    这是监控版的"越学越坏"。

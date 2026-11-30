@@ -1,10 +1,10 @@
-"""Tests for `autogame/stk_driver.py` — pure-CPU STK vision speed, steering, drift, nitro, and stuck reflex."""
+"""Tests for `visor/stk_driver.py` — pure-CPU STK vision speed, steering, drift, nitro, and stuck reflex."""
 from __future__ import annotations
 
 import cv2
 import numpy as np
 
-from autogame.stk_driver import (
+from visor.stk_driver import (
     DEFAULT_STK_PARAMS,
     STKCerebellumController,
     STKKeyboard,
@@ -75,7 +75,7 @@ def test_stk_vision_detects_wall_stall_and_cerebellum_steers_and_releases_safely
     assert seen_right
 
     # A fast 50-degree approach needs a short brake tap while steering.
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     ctrl.reset_state()
     ks_brake = ctrl.decide_keys(
@@ -98,7 +98,7 @@ def test_stk_vision_detects_wall_stall_and_cerebellum_steers_and_releases_safely
 def test_x64_sendinput_struct_size_and_full_evolution_roundtrip(tmp_path, monkeypatch):
     import ctypes
     import sys
-    from autogame import stk_driver as sd
+    from visor import stk_driver as sd
 
     if sys.platform == "win32" and ctypes.sizeof(ctypes.c_void_p) == 8:
         assert ctypes.sizeof(sd._INPUT) == 40, "64-bit Win32 SendInput requires sizeof(INPUT) == 40!"
@@ -137,7 +137,7 @@ def test_x64_sendinput_struct_size_and_full_evolution_roundtrip(tmp_path, monkey
 
 def test_keyboard_input_modes_focus_guard_and_ascii_launcher(tmp_path, monkeypatch):
     from pathlib import Path
-    from autogame import stk_driver as sd
+    from visor import stk_driver as sd
 
     # 1. Verify strict Win32 KEYBDINPUT spec for BOTH scancode (wVk=0 + 0x0008) and vk_scan (wVk=vk, no 0x0008)
     kb = sd.STKKeyboard(dry_run=True, input_mode="scancode")
@@ -207,7 +207,7 @@ def _synth_minimap_frame(*, turn_dir: str, dot_xy: tuple[int, int], bg_bgr: tupl
 
 
 def test_minimap_pure_pursuit_steers_decisively_on_90_deg_corners_and_detects_teleport():
-    from autogame.stk_driver import DEFAULT_STK_PARAMS, STKCerebellumController, STKVisionAnalyzer, render_debug_overlay
+    from visor.stk_driver import DEFAULT_STK_PARAMS, STKCerebellumController, STKVisionAnalyzer, render_debug_overlay
 
     # 1. Approaching a 90-degree RIGHT bend on gray olivermath-like floor
     an_r = STKVisionAnalyzer()
@@ -246,7 +246,7 @@ def test_minimap_pure_pursuit_steers_decisively_on_90_deg_corners_and_detects_te
     assert p_tp.map_teleported is True
 
     # 4. Zero-reverse & zero-spin-deadlock guarantee on extreme -120 deg misalignment while stopped/slow
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     ctrl_safe = STKCerebellumController(DEFAULT_STK_PARAMS)
     p_bad = STKPerception(
@@ -278,7 +278,7 @@ def test_minimap_pure_pursuit_steers_decisively_on_90_deg_corners_and_detects_te
     assert p_after_rescue.map_valid is True, "Post-rescue heading should seed immediately from locked forward loop!"
 
     # 7. Complementary yaw predictor turns heading clockwise (+) on RIGHT and counter-clockwise (-) on LEFT
-    from autogame.stk_driver import STKMinimapNavigator
+    from visor.stk_driver import STKMinimapNavigator
 
     nav = STKMinimapNavigator()
     nav._heading = (0.0, -1.0)  # facing straight UP on minimap
@@ -292,8 +292,8 @@ def test_minimap_pure_pursuit_steers_decisively_on_90_deg_corners_and_detects_te
 def test_human_feather_steering_3d_wall_override_live_vlm_and_pain_memory_self_learning(tmp_path):
     import json
     import time
-    from autogame.stk_brain import LiveVLMSituationJudge, TrackPainMemoryLearner
-    from autogame.stk_driver import DEFAULT_STK_PARAMS, STKCerebellumController, STKPerception
+    from visor.stk_brain import LiveVLMSituationJudge, TrackPainMemoryLearner
+    from visor.stk_driver import DEFAULT_STK_PARAMS, STKCerebellumController, STKPerception
 
     # 1. 3D Front-Wall Override beats blind minimap (+4 deg straight) -> dodges LEFT!
     ctrl = STKCerebellumController(DEFAULT_STK_PARAMS)
@@ -393,13 +393,13 @@ def test_human_feather_steering_3d_wall_override_live_vlm_and_pain_memory_self_l
 def test_v6_opencv_road_corridor_local_0_8b_pilot_local_rl_and_sign_safe_learning(tmp_path):
     import json
     import time
-    from autogame.stk_brain import (
+    from visor.stk_brain import (
         LocalModelDecisionPilot,
         LocalRoadPolicy,
         TrackPainMemoryLearner,
         format_opencv_road_scenario,
     )
-    from autogame.stk_driver import (
+    from visor.stk_driver import (
         DEFAULT_STK_PARAMS,
         STKCerebellumController,
         STKPerception,
@@ -608,7 +608,7 @@ def test_road_following_pulses_recover_and_brake_before_a_bend():
     from dataclasses import replace
     from threading import Event
 
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     ctrl = STKCerebellumController()
     straight = STKPerception(road_conf=0.85, map_valid=True, map_speed_px=9.0)
@@ -671,7 +671,7 @@ def test_invalid_road_camera_abstains_on_tilt_and_submersion():
 def test_sharp_curve_holds_steering_until_centered_and_brakes_before_water():
     from dataclasses import replace
 
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     ctrl = STKCerebellumController()
     centered = STKPerception(road_conf=0.78, map_valid=True, map_speed_px=5.6)
@@ -715,7 +715,7 @@ def test_a_sandstone_wall_triggers_bounded_reverse_and_turns_away():
 
 
 def test_bridge_barrier_recovers_even_with_minimap_on_the_ribbon():
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     rail = STKPerception(map_detected=True, map_valid=True, road_conf=0.8, map_steer_deg=30.0,
                          front_wall_risk=0.04, map_speed_px=0.0)
@@ -733,7 +733,7 @@ def test_bridge_barrier_recovers_even_with_minimap_on_the_ribbon():
 
 
 def test_minimap_rejoin_prefers_the_branch_the_kart_left(monkeypatch):
-    from autogame.stk_driver import STKMinimapNavigator
+    from visor.stk_driver import STKMinimapNavigator
 
     nav = STKMinimapNavigator()
     mask = np.zeros((179, 140), dtype=np.uint8)
@@ -755,8 +755,8 @@ def test_minimap_rejoin_prefers_the_branch_the_kart_left(monkeypatch):
 
 
 def test_projected_driveline_aligns_to_hud_and_overrides_false_sand_corridor():
-    from autogame.stk_driver import STKPerception
-    from autogame.stk_route import STKTrackRoute
+    from visor.stk_driver import STKPerception
+    from visor.stk_route import STKTrackRoute
 
     points = np.array([(0, 0), (36, -3), (63, -22), (81, -12), (109, 8), (116, 45),
                        (79, 71), (41, 64), (15, 77), (-8, 52), (-18, 31)], dtype=np.float32)
@@ -778,7 +778,7 @@ def test_projected_driveline_aligns_to_hud_and_overrides_false_sand_corridor():
 
 
 def test_aligned_kart_maintains_throttle_on_a_known_climb():
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     p = STKPerception(map_valid=True, map_route_valid=True, map_route_grade=0.17, front_wall_risk=1.0,
                       map_steer_deg=2, map_speed_px=5.1, road_conf=0.8)
@@ -788,7 +788,7 @@ def test_aligned_kart_maintains_throttle_on_a_known_climb():
 def test_native_route_checks_preview_water_against_nearby_evidence():
     from dataclasses import replace
 
-    from autogame.stk_driver import STKPerception
+    from visor.stk_driver import STKPerception
 
     aligned = STKPerception(map_valid=True, map_route_valid=True, map_route_halfwidth_px=1.5,
                             map_speed_px=1.2, road_water_ahead=0.98, road_water_ratio=0.0)
@@ -798,8 +798,8 @@ def test_native_route_checks_preview_water_against_nearby_evidence():
 
 
 def test_game_geometry_learning_transfers_without_lap_coordinates(tmp_path):
-    from autogame.games.artifacts import GameArtifacts
-    from autogame.stk_brain import LocalRoadPolicy
+    from visor.games.artifacts import GameArtifacts
+    from visor.stk_brain import LocalRoadPolicy
 
     game = GameArtifacts(tmp_path, "supertuxkart")
     shared_path = game.directory / "geometry_policy.npz"

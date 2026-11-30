@@ -17,9 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame import evolve  # noqa: E402
-from autogame.config import load_config  # noqa: E402
-from autogame.profile import load_profile  # noqa: E402
+from visor import evolve  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.profile import load_profile  # noqa: E402
 
 MARK = {"ok": "OK ", "bad": "缺  ", "warn": "注意"}
 

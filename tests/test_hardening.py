@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import VisionConfig
-from autogame.vision.detector import Detector, ROOT_TEMPLATES
+from visor.config import VisionConfig
+from visor.vision.detector import Detector, ROOT_TEMPLATES
 
 
 def _random_frame(rng, mode):

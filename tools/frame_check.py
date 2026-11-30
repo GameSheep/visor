@@ -24,8 +24,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 
 def main() -> int:

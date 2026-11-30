@@ -10,10 +10,10 @@ from typing import Any
 import numpy as np
 from fastapi.testclient import TestClient
 
-from autogame.config import AppConfig, ArbiterModelConfig, ArbiterSelectorConfig
-from autogame.desktop_agent import plan_next_action
-from autogame.executor import DryRunExecutor
-from autogame.gui_agent import (
+from visor.config import AppConfig, ArbiterModelConfig, ArbiterSelectorConfig
+from visor.desktop_agent import plan_next_action
+from visor.executor import DryRunExecutor
+from visor.gui_agent import (
     AgentAction,
     GuiAgentExecutor,
     SkillCard,
@@ -24,9 +24,9 @@ from autogame.gui_agent import (
     make_local_decider,
     make_task_decomposer,
 )
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 @dataclass
@@ -152,7 +152,7 @@ def test_trivial_program_direct_then_local_review_zero_cloud(tmp_path, monkeypat
         assert "done_with_info" in criteria
         return {"action": "done_with_info", "confidence": 0.92, "margin": 0.78, "reason": "信息已齐全"}
 
-    monkeypatch.setattr("autogame.gui_agent.router.select_action", fake_select_action)
+    monkeypatch.setattr("visor.gui_agent.router.select_action", fake_select_action)
 
     laya_cfg = ArbiterSelectorConfig(
         provider="chinese_decision",
@@ -215,7 +215,7 @@ def test_simple_local_model_succeeds_without_cloud(tmp_path, monkeypatch):
     ])
 
     monkeypatch.setattr(
-        "autogame.gui_agent.router.select_action",
+        "visor.gui_agent.router.select_action",
         lambda cfg, scenario, criteria, question="": next(picks),
     )
 
@@ -257,7 +257,7 @@ def test_simple_local_uncertain_or_error_escalates_cleanly_to_cloud(tmp_path, mo
             return {"action": "escalate", "confidence": 0.40, "margin": 0.10, "reason": "无法判断"}
         raise RuntimeError("local model offline")
 
-    monkeypatch.setattr("autogame.gui_agent.router.select_action", flaky_select)
+    monkeypatch.setattr("visor.gui_agent.router.select_action", flaky_select)
 
     laya_cfg = ArbiterSelectorConfig(
         provider="chinese_decision",
@@ -314,9 +314,9 @@ def test_complex_task_one_shot_decompose_then_program_and_local(tmp_path, monkey
         {"action": "done_with_info", "confidence": 0.93, "margin": 0.77, "reason": "所有子步骤已完成"},
     ])
 
-    monkeypatch.setattr("autogame.gui_agent.router.chat", fake_chat)
+    monkeypatch.setattr("visor.gui_agent.router.chat", fake_chat)
     monkeypatch.setattr(
-        "autogame.gui_agent.router.select_action",
+        "visor.gui_agent.router.select_action",
         lambda cfg, scenario, criteria, question="": next(local_choices),
     )
 
@@ -399,11 +399,11 @@ def test_desktop_agent_plan_next_action_uses_l1_chinese_decision_first(monkeypat
         chat_calls["n"] += 1
         return '{"op": "wait", "reason": "云端兜底"}'
 
-    monkeypatch.setattr("autogame.desktop_agent.chat", fake_cloud_chat)
+    monkeypatch.setattr("visor.desktop_agent.chat", fake_cloud_chat)
 
     # Case A: local chinese-decision-0.8b picks find_tab directly -> 0 cloud chat calls
     monkeypatch.setattr(
-        "autogame.decision.llm_client.select_action",
+        "visor.decision.llm_client.select_action",
         lambda ep, scen, crit, question="": {
             "action": "tab_nodeseek",
             "confidence": 0.89,
@@ -430,7 +430,7 @@ def test_desktop_agent_plan_next_action_uses_l1_chinese_decision_first(monkeypat
 
     # Case B: local chooses "escalate" -> cleanly falls through to cloud planner
     monkeypatch.setattr(
-        "autogame.decision.llm_client.select_action",
+        "visor.decision.llm_client.select_action",
         lambda ep, scen, crit, question="": {
             "action": "escalate",
             "confidence": 0.70,
@@ -463,7 +463,7 @@ def test_desktop_agent_plan_next_action_uses_l1_chinese_decision_first(monkeypat
         captured_criteria.update(crit)
         return {"action": "escalate", "confidence": 0.8, "margin": 0.5, "reason": "skip dead"}
 
-    monkeypatch.setattr("autogame.decision.llm_client.select_action", inspect_criteria)
+    monkeypatch.setattr("visor.decision.llm_client.select_action", inspect_criteria)
     plan_next_action(
         cfg,
         goal="找到 nodeseek 标签页并搜索 CloudCone",
@@ -482,7 +482,7 @@ def test_desktop_agent_plan_next_action_uses_l1_chinese_decision_first(monkeypat
 # ═══════════════════════ 6. Server /api/router/analyze Endpoint ═══════════════════════
 
 def test_server_router_analyze_endpoint(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     cfg = AppConfig()
     cfg.server.require_token = True
     cfg.server.token = "tok123"
@@ -523,7 +523,7 @@ def test_server_router_analyze_endpoint(tmp_path, monkeypatch):
 # ═══════════════════════ 7. Real-Run Regression Fixes (Keyword, 2x Repeat/Cycle, Live Learning, Clean Mouse) ═══════════════════════
 
 def test_keyword_extraction_never_picks_ui_nouns():
-    from autogame.gui_agent.router import _extract_quoted_or_keyword
+    from visor.gui_agent.router import _extract_quoted_or_keyword
 
     g1 = "找到chrome浏览器 nodeseek的tab，通过网站的搜索功能 通过 关键词 CloudCone 进行搜索，然后把结果的前10条标题放到notepad++里面"
     assert _extract_quoted_or_keyword(g1) == "CloudCone"
@@ -609,7 +609,7 @@ def test_repeat_and_cycle_limit_2_escalates_immediately_to_cloud(tmp_path):
 
 
 def test_realtime_success_and_failure_learning_persists_and_guides_next_task(tmp_path):
-    from autogame.gui_agent import BoundedMemory, EpisodicMemory
+    from visor.gui_agent import BoundedMemory, EpisodicMemory
 
     ep = EpisodicMemory(tmp_path / "episodic.json")
     mem = BoundedMemory(tmp_path / "MEMORY.md")
@@ -668,7 +668,7 @@ def test_realtime_success_and_failure_learning_persists_and_guides_next_task(tmp
 
 
 def test_driver_no_fake_mouse_moves_on_programmatic_focus_and_tab_switch(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     fg = {"hwnd": 10, "exe": "chrome.exe", "title": "Google Gemini - Google Chrome"}
     fake_desktop = SimpleNamespace(
@@ -716,7 +716,7 @@ def test_driver_no_fake_mouse_moves_on_programmatic_focus_and_tab_switch(monkeyp
 
 
 def test_driver_modal_search_input_and_submit_url_verification(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     fg = {"hwnd": 10, "exe": "chrome.exe", "title": "NodeSeek-搜索 - Google Chrome"}
     fake_desktop = SimpleNamespace(
@@ -783,7 +783,7 @@ def test_driver_modal_search_input_and_submit_url_verification(monkeypatch):
 # ═══════════════════════ 8. Real-Run 5 Regressions (Tab #8, Fuzzy Match, Loading Wait, Notepad++ Click/Synth, Baidu Site Gate) ═══════════════════════
 
 def test_tab_8_found_on_first_try_and_baidu_never_searches_on_nodeseek():
-    from autogame.gui_agent import fuzzy_text_score
+    from visor.gui_agent import fuzzy_text_score
 
     # 1. Fuzzy intersection matching (human language vs UI text)
     assert fuzzy_text_score("繁华云", "繁花云|下一站") >= 0.65
@@ -794,7 +794,7 @@ def test_tab_8_found_on_first_try_and_baidu_never_searches_on_nodeseek():
     tabs_12 = (
         "Chrome(530080)标签页: "
         "[1]127.0.0.1:13080 | [2]DeepSeek | [3]Tab3 | [4]RakSmart | [5]DeepSeek | "
-        "[6]DeepSeek | [7]autogame | [8]NodeSeek-搜索 | [9]Google Gemini | [10]Google Gemini"
+        "[6]DeepSeek | [7]visor | [8]NodeSeek-搜索 | [9]Google Gemini | [10]Google Gemini"
     )
     ctx_t1 = {
         "fields": {
@@ -879,7 +879,7 @@ def test_qq_wrong_chat_blocks_premature_done_and_fuzzy_matches_group():
 
 
 def test_notepad_editor_click_and_synthesis_escalation_and_loading_wait(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     # 1. In Notepad++ needing 10-title synthesis, 0.8B escalates straight to cloud (no random OCR clicks!)
     ctx_npp = {
@@ -962,7 +962,7 @@ def test_notepad_editor_click_and_synthesis_escalation_and_loading_wait(monkeypa
 # ═══════════════════════ 9. Smooth-Path Fixes (No Bounce-Back, No Re-Search, No Accessibility Junk, Full QQ Sidebar) ═══════════════════════
 
 def test_smooth_path_no_notepad_bounce_no_research_no_baidu_junk_no_dup_extract(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     g1 = "找到chrome浏览器 nodeseek的tab，通过网站的搜索功能 通过 关键词 CloudCone 进行搜索，然后把结果的前10条标题放到notepad++里面"
 

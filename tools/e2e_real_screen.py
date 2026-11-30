@@ -37,13 +37,13 @@ import uvicorn
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.agent.capture import build_capture  # noqa: E402
-from autogame.agent.client import AgentClient  # noqa: E402
-from autogame.config import load_config  # noqa: E402
-from autogame.executor import build_executor  # noqa: E402
-from autogame.server.app import create_app  # noqa: E402
-from autogame.server.hub import Hub  # noqa: E402
-from autogame.vision.pipeline import VisionPipeline  # noqa: E402
+from visor.agent.capture import build_capture  # noqa: E402
+from visor.agent.client import AgentClient  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.executor import build_executor  # noqa: E402
+from visor.server.app import create_app  # noqa: E402
+from visor.server.hub import Hub  # noqa: E402
+from visor.vision.pipeline import VisionPipeline  # noqa: E402
 
 
 def _free_port() -> int:
@@ -216,7 +216,7 @@ def main() -> None:
     # 跑完再给一次上机自检：这时帧流是真的在流，能查出"链路通但动作发不出去"
     # 这类只靠告警发现不了的问题。它不影响上面的结论，只多一段说明。
     try:
-        from autogame import preflight as pf
+        from visor import preflight as pf
 
         pf_res = pf.run(cfg=cfg, hub=hub, executor=executor, allow_io=False)
         print("-" * 62)

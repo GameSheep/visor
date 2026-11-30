@@ -13,10 +13,10 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.lesson import (STATUS_PENDING, STATUS_VERIFIED, LessonRuntime,
+from visor.lesson import (STATUS_PENDING, STATUS_VERIFIED, LessonRuntime,
                              LessonSession, Rule, RuleStore, looks_like_teaching,
                              make_rule_id, parse_instruction)
-from autogame.profile import Profile
+from visor.profile import Profile
 
 TEXT = "刚才那个是宝箱。下次走近，有交互提示再按 E"
 
@@ -277,11 +277,11 @@ def test_api_teaching_round_trip(tmp_path):
     """页面上：开课 → 指认 → 确认 → 列表 → 撤销。和对话共用同一课。"""
     from fastapi.testclient import TestClient
 
-    from autogame.config import AppConfig
-    from autogame.executor import DryRunExecutor
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.config import AppConfig
+    from visor.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     prof = _profile(tmp_path)
     shot = _frame(tmp_path / "shot.png")
@@ -320,11 +320,11 @@ def test_api_teaching_round_trip(tmp_path):
     """页面上：开课 → 指认 → 确认 → 列表 → 撤销。和对话共用同一课。"""
     from fastapi.testclient import TestClient
 
-    from autogame.config import AppConfig
-    from autogame.executor import DryRunExecutor
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.config import AppConfig
+    from visor.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     prof = _profile(tmp_path)
     shot = _frame(tmp_path / "shot.png")

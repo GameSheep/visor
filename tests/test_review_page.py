@@ -5,11 +5,11 @@ import json
 import time
 from pathlib import Path
 
-from autogame.config import AppConfig
-from autogame.agent.client import AgentClient
+from visor.config import AppConfig
+from visor.agent.client import AgentClient
 
 from test_e2e import ServerFixture
-from autogame.sim.scene import SimCapture, SimPillar, SimWorld
+from visor.sim.scene import SimCapture, SimPillar, SimWorld
 
 
 def test_review_manifest_and_image():

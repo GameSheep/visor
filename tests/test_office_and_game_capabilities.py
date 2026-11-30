@@ -10,13 +10,13 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from autogame import game_tools, office_tools
-from autogame.assistant.desktop import DesktopAssistant, intent
-from autogame.config import AppConfig
-from autogame.decision.recipe import ALL_RECIPES, EXTENDED_RECIPES, PRESET_RECIPES
-from autogame.desktop_posts import PostQueue
-from autogame.executor import DryRunExecutor
-from autogame.gui_agent import (
+from visor import game_tools, office_tools
+from visor.assistant.desktop import DesktopAssistant, intent
+from visor.config import AppConfig
+from visor.decision.recipe import ALL_RECIPES, EXTENDED_RECIPES, PRESET_RECIPES
+from visor.desktop_posts import PostQueue
+from visor.executor import DryRunExecutor
+from visor.gui_agent import (
     AgentAction,
     BUILTIN_SKILLS,
     GuiAgentExecutor,
@@ -24,12 +24,12 @@ from autogame.gui_agent import (
     SkillLibrary,
     classify_risk,
 )
-from autogame.gui_agent.benchmark import SimDesktop
-from autogame.input.scheme import PRESETS, preset
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
-from autogame.vision.webgame_page import candidate, page_choices, prompt_key
+from visor.gui_agent.benchmark import SimDesktop
+from visor.input.scheme import PRESETS, preset
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
+from visor.vision.webgame_page import candidate, page_choices, prompt_key
 
 
 # ═══════════════════════ 1. Native Office Engine (Word/Excel/PPT/CSV/Files/Calc) ═══════════════════════
@@ -205,7 +205,7 @@ def test_builtin_skills_reaches_60_plus_and_matches_office_and_game_goals(tmp_pa
 
 
 def test_gui_agent_executes_office_tool_game_hud_key_hold_and_key_sequence(tmp_path, monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     # Executor end-to-end with SimDesktop
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=True)
@@ -262,8 +262,8 @@ def test_gui_agent_executes_office_tool_game_hud_key_hold_and_key_sequence(tmp_p
 # ═══════════════════════ 4. Desktop Assistant Intents & Server Office/Game APIs ═══════════════════════
 
 def test_desktop_assistant_office_and_game_intents(tmp_path, monkeypatch):
-    monkeypatch.setattr("autogame.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
-    monkeypatch.setattr("autogame.office_tools.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.office_tools.data", lambda *p: tmp_path.joinpath(*p))
     asst = DesktopAssistant(PostQueue(tmp_path / "posts"))
 
     csv_p = office_tools.create_csv(tmp_path / "budget.csv", [["项目", "费用"], ["服务器", 500], ["域名", 100]])
@@ -291,7 +291,7 @@ def test_desktop_assistant_office_and_game_intents(tmp_path, monkeypatch):
 
 
 def test_server_office_and_game_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     cfg = AppConfig()
     cfg.server.require_token = True
     cfg.server.token = "tok123"

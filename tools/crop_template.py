@@ -27,7 +27,7 @@ import cv2
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.decision.recipe import PRESET_RECIPES, required_templates  # noqa: E402
+from visor.decision.recipe import PRESET_RECIPES, required_templates  # noqa: E402
 
 
 def main() -> None:

@@ -15,10 +15,10 @@ import time
 
 import yaml
 
-from autogame.config import load_config
-from autogame.executor.windows_local import Desktop, WindowExecutor
-from autogame.overlay import Overlay, available as overlay_available, why_unavailable as overlay_why
-from autogame.profile import active_profile_id, load_profile
+from visor.config import load_config
+from visor.executor.windows_local import Desktop, WindowExecutor
+from visor.overlay import Overlay, available as overlay_available, why_unavailable as overlay_why
+from visor.profile import active_profile_id, load_profile
 
 ROOT = Path(__file__).resolve().parent
 log = logging.getLogger("webgame")
@@ -85,25 +85,25 @@ class Session:
 
     async def play(self):
         import cv2
-        from autogame.agent.capture import MsseCapture
-        from autogame.server.hub import Hub
-        from autogame.vision.pipeline import VisionPipeline
+        from visor.agent.capture import MsseCapture
+        from visor.server.hub import Hub
+        from visor.vision.pipeline import VisionPipeline
 
         self.output.desktop.physical_pixels()
         title = getattr(self.output.desktop, "window_title", lambda hwnd: "")(self.output.hwnd)
         self.browser_window = bool(self.output.desktop.browser()) if title else True
         if "九梦仙域" in title and (self.profile is None or self.profile.id == "jiumeng_web"):
-            from autogame.jiumeng import click_guide
+            from visor.jiumeng import click_guide
             await click_guide(self)
             return
         if self.profile is None and title and not any(word in title.lower() for word in ("火炬之光", "torchlight")):
-            from autogame.webgame_teach import play_taught
+            from visor.webgame_teach import play_taught
             self.started_at = time.time()
             await play_taught(self, title)
             return
         log.info("使用场景适配包 %s，窗口 %s", self.profile.id if self.profile else "火炬之光默认模板", title)
         hub = Hub(self.cfg, self.output, VisionPipeline(self.cfg.vision))
-        from autogame.game_guides import guide_for, read_guides
+        from visor.game_guides import guide_for, read_guides
         hub.fsm.arbiter.user_guide = guide_for(title, read_guides())
         hub.profile = self.profile
         hub.bind_loop(asyncio.get_running_loop())
@@ -149,14 +149,14 @@ class Session:
 
 def _desktop_job(cfg, ident, goal, stopped, logfile):
     """每个目标启动新解释器，常驻热键监听器不缓存桌面执行代码。"""
-    from autogame.desktop_agent import run_desktop_goal
-    from autogame.desktop_posts import PostQueue
-    from autogame.desktop_trace import trace
-    from autogame.decision.model_io import observe_model_requests
+    from visor.desktop_agent import run_desktop_goal
+    from visor.desktop_posts import PostQueue
+    from visor.desktop_trace import trace
+    from visor.decision.model_io import observe_model_requests
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                         filename=logfile, encoding="utf-8")
-    logging.getLogger("autogame.model_io").setLevel(logging.INFO)
+    logging.getLogger("visor.model_io").setLevel(logging.INFO)
     queue = PostQueue()
     try:
         desktop = Desktop()
@@ -175,8 +175,8 @@ def _desktop_job(cfg, ident, goal, stopped, logfile):
 
 def listen(cfg, profile, overlay=None, *, config_path=None, exit_requested=None):
     import multiprocessing
-    from autogame.desktop_posts import PostQueue, describe
-    from autogame.desktop_collector import collect_posts, focus_browser_tab
+    from visor.desktop_posts import PostQueue, describe
+    from visor.desktop_collector import collect_posts, focus_browser_tab
     posts = PostQueue()
     collecting = None
     collect_stop = threading.Event()
@@ -196,7 +196,7 @@ def listen(cfg, profile, overlay=None, *, config_path=None, exit_requested=None)
     last_ui = 0.0
     #: 这一份进程载入的是哪版代码。心跳只报这个值，不按磁盘重算 ——
     #: 否则"进程还在跑旧代码"这件事就永远看不出来了。
-    from autogame.desktop_build import beat as beat_build, stamp as build_stamp
+    from visor.desktop_build import beat as beat_build, stamp as build_stamp
     loaded_build = build_stamp()
     loaded_at = time.time()
     beat_at = 0.0
@@ -452,7 +452,7 @@ def diagnose(overlay=None):
     把问题拆成两半：热键这条线通不通，和前台窗口认不认得出浏览器。真实运行时
     这两件事混在一起，看起来都是"按了没反应"，所以单独跑一遍。
     """
-    from autogame.executor.windows_local import is_browser
+    from visor.executor.windows_local import is_browser
 
     desktop = Desktop()
     desktop.physical_pixels()
@@ -522,7 +522,7 @@ if __name__ == "__main__":
     exit_requested = None
     if sys.platform == "win32":
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        name = "Local\\AutoGameExit-" + sha256(os.path.normcase(str(ROOT)).encode()).hexdigest()[:20]
+        name = "Local\\VisorExit-" + sha256(os.path.normcase(str(ROOT)).encode()).hexdigest()[:20]
         kernel.CreateEventW.argtypes = [wt.LPVOID, wt.BOOL, wt.BOOL, wt.LPCWSTR]
         kernel.CreateEventW.restype = wt.HANDLE
         handle = kernel.CreateEventW(None, True, False, name)
@@ -541,7 +541,7 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s",
                         filename=ROOT / "logs/webgame.log" if args.background else None, encoding="utf-8")
     box = None
-    logging.getLogger("autogame.model_io").setLevel(logging.INFO)
+    logging.getLogger("visor.model_io").setLevel(logging.INFO)
     if args.no_overlay or not args.overlay:
         log.info("无浮窗模式，F8 开始，F9 停止操作。")
     elif not overlay_available():

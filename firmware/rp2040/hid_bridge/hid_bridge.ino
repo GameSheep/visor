@@ -2,7 +2,7 @@
 // 平台：Raspberry Pi Pico / RP2040（Arduino-Pico core + Adafruit TinyUSB）
 //
 // 功能：USB 串口收 JSON 行命令 → 键盘 + 绝对坐标鼠标输出
-// 协议（与服务端 autogame/protocol.py Command 对齐）：
+// 协议（与服务端 visor/protocol.py Command 对齐）：
 //   {"op":"key_tap","key":"a","hold_ms":60}
 //   {"op":"key_down","key":"w"} / {"op":"key_up","key":"w"}
 //   {"op":"mouse_move","x":640,"y":400}

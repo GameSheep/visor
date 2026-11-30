@@ -13,9 +13,9 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import VisionConfig
-from autogame.sim.scene import SimPillar, SimWorld
-from autogame.vision.detector import Detector
+from visor.config import VisionConfig
+from visor.sim.scene import SimPillar, SimWorld
+from visor.vision.detector import Detector
 
 
 def process2(det, frame, ts=1000):

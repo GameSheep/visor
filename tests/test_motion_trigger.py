@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from autogame.config import AppConfig, CaptureConfig
-from autogame.agent.client import AgentClient
+from visor.config import AppConfig, CaptureConfig
+from visor.agent.client import AgentClient
 
 
 def _mk_agent(motion=True):

@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from autogame.agent import (
+from visor.agent import (
     AFTER_ACTION,
     CONDITIONS,
     AgentKnowledge,
@@ -27,10 +27,10 @@ from autogame.agent import (
     Step,
     VerbContext,
 )
-from autogame.agent.cues import parse_color
-from autogame.input import Binding, InputScheme, MoveScheme, SkillSlot
-from autogame.protocol import Monster, SceneState
-from autogame.sim.scene import SimWorld
+from visor.agent.cues import parse_color
+from visor.input import Binding, InputScheme, MoveScheme, SkillSlot
+from visor.protocol import Monster, SceneState
+from visor.sim.scene import SimWorld
 
 # ---------------------------------------------------------------- 素材
 
@@ -243,7 +243,7 @@ def test_skill_ready_uses_injected_clock():
 
 
 def test_use_skill_records_use_time_for_cooldown():
-    from autogame.agent import VERBS
+    from visor.agent import VERBS
 
     ctx = VerbContext(scheme=_scheme(cooldown_s=8), now=42.0)
     out = VERBS["use_skill"].perform(_scene(), ctx, {"slot": "fireball"})

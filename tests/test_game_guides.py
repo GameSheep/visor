@@ -1,12 +1,12 @@
 import asyncio
 
-from autogame.config import ArbiterConfig
-from autogame.decision import page_choice
-from autogame.game_guides import apply_guide, guide_for, read_guides, save_guide
+from visor.config import ArbiterConfig
+from visor.decision import page_choice
+from visor.game_guides import apply_guide, guide_for, read_guides, save_guide
 
 
 def test_persist_and_match_game_notes(tmp_path, monkeypatch):
-    monkeypatch.setattr("autogame.game_guides.paths.data", lambda name: tmp_path/name)
+    monkeypatch.setattr("visor.game_guides.paths.data", lambda name: tmp_path/name)
     save_guide("通用", "完成主线")
     save_guide("传奇", "继续阅读")
     save_guide("原始传奇", "不要跳过对话")

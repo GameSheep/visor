@@ -31,8 +31,8 @@ import cv2
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.vision.detector import Detector  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.vision.detector import Detector  # noqa: E402
 
 SUPPORTED = {".png", ".jpg", ".jpeg", ".bmp"}
 

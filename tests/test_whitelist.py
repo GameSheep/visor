@@ -9,9 +9,9 @@
 
 from __future__ import annotations
 
-from autogame.config import VisionConfig
-from autogame.sim.scene import SimPillar, SimWorld
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import VisionConfig
+from visor.sim.scene import SimPillar, SimWorld
+from visor.vision.pipeline import VisionPipeline
 
 
 def _world_with_two_colors() -> SimWorld:

@@ -21,13 +21,13 @@ ROOT = Path(__file__).resolve().parent.parent
 import pytest
 import uvicorn
 
-from autogame.config import AppConfig
-from autogame.agent.client import AgentClient
-from autogame.executor import DryRunExecutor
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.sim.scene import SimCapture, SimWorld
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import AppConfig
+from visor.agent.client import AgentClient
+from visor.executor import DryRunExecutor
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.sim.scene import SimCapture, SimWorld
+from visor.vision.pipeline import VisionPipeline
 
 log = logging.getLogger(__name__)
 
@@ -279,7 +279,7 @@ def test_locate_api_real_http():
 
     # 固定金柱：世界 (100,50) → 屏幕地面 ≈ (740,410)，禁自动刷怪保证确定性
     world = SimWorld(seed=7, pillar_spawn_interval_s=999)
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars = [SimPillar(100, 50, "gold")]
     agent_cfg = srv.cfg.model_copy(deep=True)
@@ -349,7 +349,7 @@ def test_agent_reconnect_recovery():
     srv = ServerFixture()
     srv.start()
     world = SimWorld(seed=5, pillar_spawn_interval_s=999)
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars = [SimPillar(100, 50, "gold")]
     agent_cfg = srv.cfg.model_copy(deep=True)

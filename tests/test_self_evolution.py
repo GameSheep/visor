@@ -10,9 +10,9 @@ from typing import Any
 import numpy as np
 from fastapi.testclient import TestClient
 
-from autogame.config import AppConfig
-from autogame.executor import DryRunExecutor
-from autogame.gui_agent import (
+from visor.config import AppConfig
+from visor.executor import DryRunExecutor
+from visor.gui_agent import (
     AgentAction,
     BoundedMemory,
     EpisodicMemory,
@@ -22,9 +22,9 @@ from autogame.gui_agent import (
     build_action_candidates,
     distill_trajectory,
 )
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 @dataclass
@@ -191,7 +191,7 @@ def test_self_evolver_online_distills_reflects_promotes_and_consolidates(tmp_pat
 
 
 def test_offline_batch_evolution_and_server_endpoints(tmp_path, monkeypatch):
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     logs_dir = tmp_path / "real_videos" / "logs"
     t1 = logs_dir / "task_01_demo"
     t1.mkdir(parents=True)
@@ -226,7 +226,7 @@ def test_offline_batch_evolution_and_server_endpoints(tmp_path, monkeypatch):
 
 
 def test_qq_already_in_target_group_skips_reclick_and_tab_not_found_fails_fast(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     # 1. QQ header ALREADY matches "繁花云|下一站（95）" -> must NOT offer clicking sidebar again; offer extract directly!
     ctx_in_qq = {
@@ -271,7 +271,7 @@ def test_qq_already_in_target_group_skips_reclick_and_tab_not_found_fails_fast(m
 
 
 def test_no_active_tab_reclick_stale_substeps_skipped_and_safe_promotion_guard(tmp_path):
-    from autogame.gui_agent import SubStep
+    from visor.gui_agent import SubStep
 
     # 1. When Chrome is ALREADY on NodeSeek-搜索, router must NOT offer clicking NodeSeek-搜索 tab again!
     ctx_on_ns = {
@@ -391,7 +391,7 @@ def test_no_active_tab_reclick_stale_substeps_skipped_and_safe_promotion_guard(t
 
 
 def test_save_as_dialog_and_windows_settings_deep_uri_fixes(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     # 1. Router in Save As dialog offers direct full-path filename save (no duplicate Ctrl+S or random file clicks!)
     g6 = "在Notepad++里新建一个文件，写入今天的会议纪要并保存到桌面为meeting.txt"

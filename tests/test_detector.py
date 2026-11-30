@@ -5,9 +5,9 @@
 
 import numpy as np
 
-from autogame.config import VisionConfig
-from autogame.sim.scene import SimWorld
-from autogame.vision.detector import Detector
+from visor.config import VisionConfig
+from visor.sim.scene import SimWorld
+from visor.vision.detector import Detector
 
 
 def process2(det: Detector, frame, ts=1000):  # noqa: ANN001
@@ -91,7 +91,7 @@ def test_aframe_detection_can_be_disabled():
     """没有暗底 A 提示框的游戏关掉 A框检测：避免伤害数字/技能图标误报。"""
     world = SimWorld(seed=42)
     world.pillars.clear()
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars.append(SimPillar(60, 20, "gold"))
     frame = world.render()
@@ -110,7 +110,7 @@ def test_sim_frame_detection():
     world = SimWorld(seed=42)
     # 手动放置一个近距光柱（世界坐标 (60,20) → 屏幕约 (700,380)，在拾取半径内）
     world.pillars.clear()
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars.append(SimPillar(60, 20, "gold"))
     frame = world.render()
@@ -147,7 +147,7 @@ def test_in_game_gate_blocks_detections():
     """场景门：非战斗界面（in_game=False）时不产出可行动目标。"""
     world = SimWorld(seed=42)
     world.pillars.clear()
-    from autogame.sim.scene import SimPillar
+    from visor.sim.scene import SimPillar
 
     world.pillars.append(SimPillar(60, 20, "gold"))
     frame = world.render()
@@ -434,7 +434,7 @@ def test_blob_inside_hud_exclusion_is_masked():
 
 def test_blob_overlapping_ground_label_is_not_monster():
     """与掉落标签重叠的候选是文字，不是怪。"""
-    from autogame.protocol import ListEntry
+    from visor.protocol import ListEntry
 
     cfg = VisionConfig()
     det = Detector(cfg)

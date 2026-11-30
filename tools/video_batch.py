@@ -28,12 +28,12 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import ExecutorConfig, load_config  # noqa: E402
-from autogame.decision.fsm import DecisionEngine  # noqa: E402
-from autogame.executor import DryRunExecutor  # noqa: E402
-from autogame.protocol import Command, format_command  # noqa: E402
-from autogame.vision.auto_calib import auto_hsv_ranges  # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import ExecutorConfig, load_config  # noqa: E402
+from visor.decision.fsm import DecisionEngine  # noqa: E402
+from visor.executor import DryRunExecutor  # noqa: E402
+from visor.protocol import Command, format_command  # noqa: E402
+from visor.vision.auto_calib import auto_hsv_ranges  # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 FRAME_W = 960          # 落盘宽度（审查页够看，体积可控）
 JPEG_Q = 78

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from autogame.config import (
+from visor.config import (
     AppConfig,
     DecisionConfig,
     ExecutorConfig,
@@ -19,10 +19,10 @@ from autogame.config import (
     apply_input_scheme,
     load_config,
 )
-from autogame.decision.fsm import DecisionEngine
-from autogame.executor import DryRunExecutor
-from autogame.input import Binding, InputScheme, MoveScheme, normalize_key, preset
-from autogame.protocol import SceneState
+from visor.decision.fsm import DecisionEngine
+from visor.executor import DryRunExecutor
+from visor.input import Binding, InputScheme, MoveScheme, normalize_key, preset
+from visor.protocol import SceneState
 
 
 # ---------------------------------------------------------------- 派生
@@ -243,7 +243,7 @@ def test_patch_scheme_takes_effect_immediately():
     这条是 `settings.LIVE_FIELDS` 里为什么要包含 `input.` 的依据：
     派生后 FSM 读的字段真的变了，页面不该提示"需重启"。
     """
-    from autogame.server.settings import apply_patch
+    from visor.server.settings import apply_patch
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     res = apply_patch(cfg, {"input": {"bindings": {"pickup": {"key": "f"}}}})
@@ -254,7 +254,7 @@ def test_patch_scheme_takes_effect_immediately():
 
 def test_patch_rejected_whole_when_conflicting():
     """切成 WASD 走位但拾取还是 A → 整笔拒绝，且旧配置不被污染半套。"""
-    from autogame.server.settings import ConfigError, apply_patch
+    from visor.server.settings import ConfigError, apply_patch
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     with pytest.raises(ConfigError):
@@ -265,7 +265,7 @@ def test_patch_rejected_whole_when_conflicting():
 
 def test_direct_patch_of_derived_field_is_rejected():
     """方案存在时直接改 decision.pickup_key 会被下次加载覆盖 → 直接拒，并指路。"""
-    from autogame.server.settings import ConfigError, apply_patch
+    from visor.server.settings import ConfigError, apply_patch
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     with pytest.raises(ConfigError) as ei:
@@ -277,7 +277,7 @@ def test_direct_patch_of_derived_field_is_rejected():
 
 def test_derived_field_patch_allowed_without_scheme():
     """没有方案的机器仍能按老办法改 —— 兼容不能破。"""
-    from autogame.server.settings import apply_patch
+    from visor.server.settings import apply_patch
 
     cfg = AppConfig()
     res = apply_patch(cfg, {"decision": {"pickup_key": "f"}})
@@ -291,7 +291,7 @@ def test_unlearned_locomotion_blocks_walking_entirely():
     为什么不能只是"点了也没用"：这些游戏里点地面可能是选中目标/取消，
     继续点会表现成"程序在动、角色没动"——比不动更难判断真假。
     """
-    from autogame.protocol import Pillar
+    from visor.protocol import Pillar
 
     eng, ex = _mk_engine(approach_mode="mouse_click", move_enabled=False,
                          explore_enabled=True)

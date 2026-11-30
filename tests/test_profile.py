@@ -16,13 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from autogame.config import VisionConfig, load_config
-from autogame.profile import (
+from visor.config import VisionConfig, load_config
+from visor.profile import (
     PROFILES_DIR,
     list_profiles,
     load_profile,
 )
-from autogame.vision.detector import Detector
+from visor.vision.detector import Detector
 
 ROOT = Path(__file__).resolve().parent.parent
 

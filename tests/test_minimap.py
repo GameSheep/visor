@@ -10,8 +10,8 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import MinimapConfig
-from autogame.vision.minimap import MapLocator, MinimapLocator, _ncc
+from visor.config import MinimapConfig
+from visor.vision.minimap import MapLocator, MinimapLocator, _ncc
 
 MAP_W = 1600
 MAP_H = 1200

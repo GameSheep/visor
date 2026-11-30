@@ -19,9 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import VisionConfig
-from autogame.vision.detector import Detector, ROOT_TEMPLATES
-from autogame.vision.scene_classifier import in_level_features, is_in_level
+from visor.config import VisionConfig
+from visor.vision.detector import Detector, ROOT_TEMPLATES
+from visor.vision.scene_classifier import in_level_features, is_in_level
 
 
 def ahash(img):

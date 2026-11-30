@@ -3,7 +3,7 @@
 import cv2
 from pathlib import Path
 
-from autogame.vision.scene_classifier import in_level_features, is_in_level
+from visor.vision.scene_classifier import in_level_features, is_in_level
 
 SAMPLES = Path(__file__).resolve().parent.parent / "assets" / "samples"
 

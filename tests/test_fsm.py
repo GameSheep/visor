@@ -3,10 +3,10 @@
 FSM 全部计时基于帧时间戳（scene.ts_ms），测试用显式时间序列保证确定性。
 """
 
-from autogame.config import DecisionConfig, ExecutorConfig
-from autogame.decision.fsm import DecisionEngine, State
-from autogame.executor import DryRunExecutor
-from autogame.protocol import AFrame, Pillar, SceneState
+from visor.config import DecisionConfig, ExecutorConfig
+from visor.decision.fsm import DecisionEngine, State
+from visor.executor import DryRunExecutor
+from visor.protocol import AFrame, Pillar, SceneState
 
 
 def _scene(pillars=None, aframe=None, delta=50.0, ts_ms=1000):
@@ -282,7 +282,7 @@ def test_probe_ignores_stale_and_suppressed_actions():
 
 def test_probe_counts_recoveries_inside_the_last_minute():
     """累计恢复次数不能当条件用（跑一小时之后它必然大于任何阈值）。"""
-    from autogame.decision.recovery import StallSignals
+    from visor.decision.recovery import StallSignals
 
     eng, _ = _mk_engine()
     eng.start()
@@ -300,7 +300,7 @@ def test_probe_counts_recoveries_inside_the_last_minute():
 
 def test_window_facts_are_absent_when_the_supervisor_is_off():
     """没在测的时候不能填 0：`picks_delta == 0` 会因此命中，规则就治错病了。"""
-    from autogame.config import SupervisorConfig
+    from visor.config import SupervisorConfig
 
     eng, _ = _mk_engine(supervisor=SupervisorConfig(mode="off"))
     eng.start()
@@ -319,8 +319,8 @@ def test_rule_written_from_experience_matches_a_real_probe():
     """
     import time
 
-    from autogame import evolve as ev
-    from autogame import experience as xp
+    from visor import evolve as ev
+    from visor import experience as xp
 
     eng, ex = _mk_engine()
     eng.start()
@@ -402,7 +402,7 @@ def test_protocol_frame_age_unwraps_32bit_ts():
     """代理发的 ts 是 32 位回卷的墙钟：直接相减会得到"56 年"，必须先补高位。"""
     import time as _t
 
-    from autogame.protocol import frame_age_ms
+    from visor.protocol import frame_age_ms
 
     now = _t.time() * 1000
     packed = int(now) & 0xFFFFFFFF
@@ -431,7 +431,7 @@ def test_interact_key_is_never_emitted_as_a_movement_key():
 
 def test_interact_key_is_not_mashable():
     """连按 D = 连开面板/连选传送门，比连按拾取键危险，必须从连按白名单里排掉。"""
-    from autogame.config import ExecutorConfig
+    from visor.config import ExecutorConfig
 
     eng, ex = _mk_engine()
     assert eng.cfg.interact_key in ex.burst_forbid

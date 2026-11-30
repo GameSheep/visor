@@ -12,16 +12,16 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from autogame.config import AppConfig, apply_input_scheme, load_config, runtime_overlay_path
-from autogame.executor import DryRunExecutor
-from autogame.executor import ExecutorConfig
-from autogame.presets import PRESETS, apply_preset, preset_patch
-from autogame.protocol import Pillar, SceneState
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.server.notify import Notifier
-from autogame.server.settings import ConfigError, apply_patch, public_config
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import AppConfig, apply_input_scheme, load_config, runtime_overlay_path
+from visor.executor import DryRunExecutor
+from visor.executor import ExecutorConfig
+from visor.presets import PRESETS, apply_preset, preset_patch
+from visor.protocol import Pillar, SceneState
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.server.notify import Notifier
+from visor.server.settings import ConfigError, apply_patch, public_config
+from visor.vision.pipeline import VisionPipeline
 
 TOKEN = "test-token"
 
@@ -337,7 +337,7 @@ def test_watchdog_alert_only_mode_does_not_stop():
 
 
 def test_notify_rules_fire_once_and_respect_interval():
-    from autogame.config import NotifyConfig, NotifyRule
+    from visor.config import NotifyConfig, NotifyRule
 
     cfg = NotifyConfig(enabled=True, min_interval_s=60.0,
                        rules=[NotifyRule(name="刷图", metric="rechallenges", threshold=10)])
@@ -350,7 +350,7 @@ def test_notify_rules_fire_once_and_respect_interval():
 
 
 def test_notify_disabled_does_nothing():
-    from autogame.config import NotifyConfig
+    from visor.config import NotifyConfig
 
     n = Notifier(NotifyConfig(enabled=False))
     assert n.check({"rechallenges": 999}, now=1.0) == []
@@ -487,8 +487,8 @@ def test_send_rejects_empty_and_bad_body():
 
 def test_bark_uses_url_encoded_path(monkeypatch):
     """Bark 是 GET /{key}/{title}/{body}，中文标题必须 URL 编码，否则 400。"""
-    from autogame.config import NotifyConfig
-    from autogame.server import notify as notify_mod
+    from visor.config import NotifyConfig
+    from visor.server import notify as notify_mod
 
     cfg = NotifyConfig(enabled=True, webhook_format="bark",
                        bark_key="abc123", bark_server="https://api.day.app")
@@ -513,7 +513,7 @@ def test_bark_uses_url_encoded_path(monkeypatch):
 
 
 def test_bark_snapshot_reports_channel():
-    from autogame.config import NotifyConfig
+    from visor.config import NotifyConfig
 
     n = Notifier(NotifyConfig(enabled=True, webhook_format="bark", bark_key="k"))
     s = n.snapshot()
@@ -536,7 +536,7 @@ def test_notify_config_accepts_bark_through_api():
 
 def test_config_api_exposes_input_report():
     """页面要能直接渲染"这款游戏能跑到什么程度"，支持度判断在服务端做。"""
-    from autogame.input import preset
+    from visor.input import preset
 
     cfg = _cfg()
     cfg.input = preset("tli_pc")
@@ -561,7 +561,7 @@ def test_config_api_without_scheme_has_null_report():
 
 def test_patch_input_updates_decision_in_place():
     """页面改键位 → decision.pickup_key 立刻变（FSM 读的就是它）。"""
-    from autogame.input import preset
+    from visor.input import preset
 
     cfg = _cfg()
     cfg.input = preset("tli_pc")

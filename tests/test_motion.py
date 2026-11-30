@@ -1,7 +1,7 @@
 """人类运动学测试 —— 轨迹形状与动作节奏的**统计性质**。
 
 这里的断言不是"值等于多少"，而是"分布的形状符合人类运动学/时间序列的
-已知性质"。每一条都对应一种可被检测出来的机器特征，见 `autogame/motion.py`
+已知性质"。每一条都对应一种可被检测出来的机器特征，见 `visor/motion.py`
 开头的分层说明。
 
 ⚠️ 统计断言必须用固定 seed + 足够样本，否则会变成偶发失败。
@@ -11,11 +11,11 @@ import math
 import random
 import statistics
 
-from autogame.config import ExecutorConfig, MousePathConfig
-from autogame.executor.base import _jitter
-from autogame.humanize import build_mouse_path
-from autogame.motion import Rhythm, fitts_duration, human_path
-from autogame.security import ActionRateLimiter
+from visor.config import ExecutorConfig, MousePathConfig
+from visor.executor.base import _jitter
+from visor.humanize import build_mouse_path
+from visor.motion import Rhythm, fitts_duration, human_path
+from visor.security import ActionRateLimiter
 
 # ═══════════════════════════ Fitts 律 ═══════════════════════════
 
@@ -113,7 +113,7 @@ def test_kinematic_path_has_power_law_curvature_speed():
 
 def _as_path(pts):
     """把 human_path 的 tuple 列表包成带 .x/.y/.dt 的轻量对象。"""
-    from autogame.humanize import PathPoint
+    from visor.humanize import PathPoint
     return [PathPoint(x, y, dt) for x, y, dt in pts]
 
 
@@ -382,8 +382,8 @@ def test_jitter_zero_ratio_returns_input():
 
 
 def test_executor_uses_kinematic_model_by_default():
-    from autogame.executor import DryRunExecutor
-    from autogame.protocol import Command
+    from visor.executor import DryRunExecutor
+    from visor.protocol import Command
 
     cfg = ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000)
     assert cfg.mouse_path.model == "kinematic"
@@ -400,8 +400,8 @@ def test_executor_uses_kinematic_model_by_default():
 
 def _mash(**over):
     """构造一个"必连按"的 Mash（测试里不要靠概率碰运气）。"""
-    from autogame.config import MashConfig
-    from autogame.motion import Mash
+    from visor.config import MashConfig
+    from visor.motion import Mash
 
     cfg = MashConfig()
     cfg.enabled = True          # 套件默认关拟人化，这里显式打开
@@ -469,7 +469,7 @@ def test_mash_first_gap_is_longest():
 
 
 def test_mash_gaps_are_irregular_and_above_human_floor():
-    from autogame.motion import MASH_FLOOR_S
+    from visor.motion import MASH_FLOOR_S
 
     m = _mash(count=[4, 9])
     gaps = []
@@ -496,8 +496,8 @@ def test_mash_hold_shorter_than_single_press():
 
 def test_mash_respects_time_budget():
     """连按占比不能超过预算 —— 否则人就变成"一直狂按同一个键"。"""
-    from autogame.config import MashConfig
-    from autogame.motion import Mash
+    from visor.config import MashConfig
+    from visor.motion import Mash
 
     cfg = MashConfig()
     cfg.enabled = True
@@ -536,8 +536,8 @@ def test_mash_burst_fits_max_duration():
 
 def test_mash_excite_is_mean_reverting():
     """兴奋度必须**回复**，不能一路衰减到 0（否则跑久了连按会悄悄消失）。"""
-    from autogame.config import MashConfig
-    from autogame.motion import Mash
+    from visor.config import MashConfig
+    from visor.motion import Mash
 
     cfg = MashConfig()
     cfg.enabled = True
@@ -554,7 +554,7 @@ def test_mash_excite_is_mean_reverting():
 
 
 def _burst_exec(**over):
-    from autogame.executor import DryRunExecutor
+    from visor.executor import DryRunExecutor
 
     cfg = ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000)
     cfg.mash.enabled = True     # 套件默认关拟人化
@@ -575,7 +575,7 @@ def _burst_exec(**over):
 
 
 def test_executor_expands_key_tap_into_burst():
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex = _burst_exec()
     assert ex.execute(Command(op="key_tap", key="1", hold_ms=70)) is True
@@ -588,10 +588,10 @@ def test_executor_expands_key_tap_into_burst():
 
 def test_executor_never_bursts_pickup_key_from_fsm():
     """决策层注入的 forbid 必须真的生效（这条是铁律的最后一道）。"""
-    from autogame.decision.fsm import DecisionEngine
-    from autogame.config import DecisionConfig
-    from autogame.executor import DryRunExecutor
-    from autogame.protocol import Command
+    from visor.decision.fsm import DecisionEngine
+    from visor.config import DecisionConfig
+    from visor.executor import DryRunExecutor
+    from visor.protocol import Command
 
     ex = DryRunExecutor(ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000))
     eng = DecisionEngine(DecisionConfig(), ex)
@@ -602,7 +602,7 @@ def test_executor_never_bursts_pickup_key_from_fsm():
 
 
 def test_executor_burst_aborts_when_gate_closes():
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex = _burst_exec(count=[8, 8], hold_ms=[15, 15], interval_ms=[20, 20])
     calls = {"n": 0}
@@ -619,7 +619,7 @@ def test_executor_burst_aborts_when_gate_closes():
 
 def test_executor_mouse_burst_does_not_replay_path():
     """连点不重新走轨迹（手已在目标上），否则每次连点都要滑一遍。"""
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex = _burst_exec(prob_click=1.0, count=[3, 3])
     ex.execute(Command(op="mouse_move", x=100, y=100))
@@ -636,10 +636,10 @@ def test_burst_resets_aframe_confirmation():
     burst 是同步阻塞（0.5-1.6s），这期间世界在动、人也没盯屏。如果把 burst
     之前的确认帧继续累加，一次技能连按就能把 seen 凑到阈值 —— 等于拿旧证据按 A。
     """
-    from autogame.decision.fsm import DecisionEngine
-    from autogame.config import DecisionConfig
-    from autogame.executor import DryRunExecutor
-    from autogame.protocol import Command
+    from visor.decision.fsm import DecisionEngine
+    from visor.config import DecisionConfig
+    from visor.executor import DryRunExecutor
+    from visor.protocol import Command
 
     ex = _burst_exec()
     eng = DecisionEngine(DecisionConfig(), ex)
@@ -652,7 +652,7 @@ def test_burst_resets_aframe_confirmation():
 
 def test_burst_paused_during_precise_ui():
     """配方/UI 自动化期间不许连按：多按两下就点错槽位。"""
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex = _burst_exec()
     with ex.burst_paused():
@@ -672,7 +672,7 @@ def test_pickup_key_is_never_whitelisted_for_mashing():
     运行时还有 `set_burst_forbid` 兜底，这里钉住配置侧的默认值：
     谁要把 `a` 当技能键塞进 `mash.keys`，先看到这条红。
     """
-    from autogame.config import DecisionConfig, ExecutorConfig
+    from visor.config import DecisionConfig, ExecutorConfig
 
     dec, ex = DecisionConfig(), ExecutorConfig()
     whitelisted = [k.lower() for k in ex.mash.keys]
@@ -683,9 +683,9 @@ def test_pickup_key_is_never_whitelisted_for_mashing():
 def test_stop_wakes_a_burst_before_its_next_tap(monkeypatch):
     import threading
     from concurrent.futures import ThreadPoolExecutor
-    from autogame.executor import base
-    from autogame.motion import MashPlan, Tap
-    from autogame.protocol import Command
+    from visor.executor import base
+    from visor.motion import MashPlan, Tap
+    from visor.protocol import Command
 
     ex = _burst_exec()
     plan = MashPlan(first_hold_ms=20, taps=[Tap(wait_s=5, hold_ms=20)], tail_s=0)

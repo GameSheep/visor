@@ -9,8 +9,8 @@
 
 from __future__ import annotations
 
-from autogame import limits as lm
-from autogame.config import AppConfig
+from visor import limits as lm
+from visor.config import AppConfig
 
 
 def _apply(cfg: AppConfig, patch: dict) -> AppConfig:
@@ -180,10 +180,10 @@ def test_limit_paths_all_exist_on_config():
 def _client(cfg):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
-    from autogame.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
+    from visor.executor import DryRunExecutor
 
     cfg.server.event_log = ""
     cfg.executor.min_action_interval_ms = 0
@@ -192,7 +192,7 @@ def _client(cfg):
 
 
 def test_http_limits_state():
-    from autogame.config import AppConfig as C
+    from visor.config import AppConfig as C
 
     cfg = C()
     cfg.server.token = "t"
@@ -206,7 +206,7 @@ def test_http_limits_state():
 
 def test_http_limits_apply_changes_the_live_config():
     """切档必须落到**正在跑的那个 cfg 对象**上，不是造一份新的。"""
-    from autogame.config import AppConfig as C
+    from visor.config import AppConfig as C
 
     cfg = C()
     cfg.server.token = "t"
@@ -223,7 +223,7 @@ def test_http_limits_apply_changes_the_live_config():
 
 
 def test_http_limits_unknown_tier_is_404():
-    from autogame.config import AppConfig as C
+    from visor.config import AppConfig as C
 
     cfg = C()
     cfg.server.token = "t"
@@ -232,7 +232,7 @@ def test_http_limits_unknown_tier_is_404():
 
 
 def test_http_limits_needs_token_when_enabled():
-    from autogame.config import AppConfig as C
+    from visor.config import AppConfig as C
 
     cfg = C()
     cfg.server.token = "t"

@@ -11,14 +11,14 @@ import asyncio
 import logging
 from pathlib import Path
 
-from autogame.config import load_config
-from autogame.sim.scene import SimCapture, SimWorld
+from visor.config import load_config
+from visor.sim.scene import SimCapture, SimWorld
 
 ROOT = Path(__file__).resolve().parent
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="autogame 模拟器代理")
+    parser = argparse.ArgumentParser(description="visor 模拟器代理")
     parser.add_argument("--config", default=str(ROOT / "config.yaml"))
     parser.add_argument("--server", default="http://127.0.0.1:8765")
     parser.add_argument("--fps", type=float, default=None)
@@ -43,7 +43,7 @@ def main() -> None:
     )
     capture = SimCapture(world)
 
-    from autogame.agent.client import AgentClient
+    from visor.agent.client import AgentClient
 
     client = AgentClient(cfg, args.server, agent_name="sim-agent", capture=capture)
 

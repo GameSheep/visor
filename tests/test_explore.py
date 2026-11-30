@@ -2,10 +2,10 @@
 
 import math
 
-from autogame.config import DecisionConfig, ExecutorConfig
-from autogame.decision.fsm import DecisionEngine
-from autogame.executor import DryRunExecutor
-from autogame.protocol import ListEntry, SceneState
+from visor.config import DecisionConfig, ExecutorConfig
+from visor.decision.fsm import DecisionEngine
+from visor.executor import DryRunExecutor
+from visor.protocol import ListEntry, SceneState
 
 
 def _engine(**kw):

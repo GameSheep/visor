@@ -25,11 +25,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from autogame.agent import AgentKnowledge, GamePlayer, resolve_knowledge_dir  # noqa: E402
-from autogame.config import load_config  # noqa: E402
-from autogame.profile import PROFILES_DIR, load_profile  # noqa: E402
-from autogame.protocol import AFrame, Pillar, SceneState  # noqa: E402
-from autogame.sim.scene import SimWorld  # noqa: E402
+from visor.agent import AgentKnowledge, GamePlayer, resolve_knowledge_dir  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.profile import PROFILES_DIR, load_profile  # noqa: E402
+from visor.protocol import AFrame, Pillar, SceneState  # noqa: E402
+from visor.sim.scene import SimWorld  # noqa: E402
 
 _ICON = {"ok": "OK  ", "warn": "注意", "blocked": "缺口", "error": "错误"}
 
@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = args.profile
     if not profile:
-        from autogame.doctor import _resolve_profile_id
+        from visor.doctor import _resolve_profile_id
         profile, note = _resolve_profile_id("")
         if note:
             print(note)

@@ -8,7 +8,7 @@ import math
 import random
 import statistics
 
-from autogame.config import (
+from visor.config import (
     DecisionConfig,
     DriftConfig,
     ExecutorConfig,
@@ -18,15 +18,15 @@ from autogame.config import (
     MousePathConfig,
     SocialConfig,
 )
-from autogame.decision.fsm import DecisionEngine
-from autogame.executor import DryRunExecutor
-from autogame.humanize import (
+from visor.decision.fsm import DecisionEngine
+from visor.executor import DryRunExecutor
+from visor.humanize import (
     FatigueModel,
     Humanizer,
     build_mouse_path,
     wind_mouse,
 )
-from autogame.protocol import AFrame, ButtonHit, Pillar, SceneState
+from visor.protocol import AFrame, ButtonHit, Pillar, SceneState
 
 
 # ═══════════════════════════ 鼠标轨迹 ═══════════════════════════
@@ -307,7 +307,7 @@ def test_social_refuses_unsafe_phrase():
 
 def test_executor_plans_path_and_tracks_cursor():
     ex = DryRunExecutor(ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000))
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex.execute(Command(op="mouse_move", x=100, y=100))
     assert ex.cursor is not None
@@ -327,7 +327,7 @@ def test_executor_path_disabled_single_point():
     ecfg = ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000)
     ecfg.mouse_path.enabled = False
     ex = DryRunExecutor(ecfg)
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex.execute(Command(op="mouse_click", x=900, y=600))
     assert len(ex.last_path) == 1
@@ -335,7 +335,7 @@ def test_executor_path_disabled_single_point():
 
 def test_executor_key_commands_have_no_path():
     ex = DryRunExecutor(ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000))
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex.execute(Command(op="key_tap", key="w", hold_ms=50))
     assert ex.last_path == []
@@ -597,7 +597,7 @@ def test_fsm_humanize_snapshot_exposed():
 
 def test_executor_click_gesture_press_duration_varies():
     """一次点击不是一个瞬间事件：按压时长必须随机（不是固定 45ms）。"""
-    from autogame.protocol import Command
+    from visor.protocol import Command
 
     ex = DryRunExecutor(ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000))
     for _ in range(20):
@@ -630,7 +630,7 @@ def _mood_engine(**mood_over):
 
 def test_softmax_choice_is_not_argmax():
     """softmax 不是 argmax：次优项也会被选中（这正是"人味"）。"""
-    from autogame.humanize import softmax_choice
+    from visor.humanize import softmax_choice
 
     rng = random.Random(5)
     picks = [softmax_choice([1.0, 0.85], 0.35, rng) for _ in range(400)]
@@ -640,7 +640,7 @@ def test_softmax_choice_is_not_argmax():
 
 def test_mood_utility_impatient_prefers_near():
     """没耐心 + 不贪 → 只想要近的。"""
-    from autogame.humanize import FatigueModel, MoodModel
+    from visor.humanize import FatigueModel, MoodModel
 
     cfg = MoodConfig(patience=0.0, greed=0.0, novelty=0.0, skip_prob=0.0)
     mood = MoodModel(cfg, FatigueModel(FatigueConfig(), random.Random(1)), random.Random(1))
@@ -651,7 +651,7 @@ def test_mood_utility_impatient_prefers_near():
 
 def test_mood_utility_greedy_prefers_valuable():
     """贪心 → 愿意为稀有度走远。"""
-    from autogame.humanize import FatigueModel, MoodModel
+    from visor.humanize import FatigueModel, MoodModel
 
     cfg = MoodConfig(patience=0.1, greed=1.0, novelty=0.0, skip_prob=0.0)
     mood = MoodModel(cfg, FatigueModel(FatigueConfig(), random.Random(2)), random.Random(2))
@@ -661,7 +661,7 @@ def test_mood_utility_greedy_prefers_valuable():
 
 
 def test_mood_fatigue_reduces_patience_and_greed():
-    from autogame.humanize import FatigueModel, MoodModel
+    from visor.humanize import FatigueModel, MoodModel
 
     fat = FatigueModel(FatigueConfig(per_action=0.05), random.Random(3))
     mood = MoodModel(MoodConfig(patience=0.8, greed=0.8), fat, random.Random(3))
@@ -675,7 +675,7 @@ def test_mood_fatigue_reduces_patience_and_greed():
 
 def test_mood_drifts_over_time():
     """偏好必须漂移，不能是固定权重（否则又变成一条确定规则）。"""
-    from autogame.humanize import FatigueModel, MoodModel
+    from visor.humanize import FatigueModel, MoodModel
 
     mood = MoodModel(MoodConfig(drift_sigma=0.15), FatigueModel(FatigueConfig()),
                      random.Random(7))

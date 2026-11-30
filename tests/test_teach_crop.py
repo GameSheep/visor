@@ -20,10 +20,10 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame import teach_crop as tc
-from autogame.config import load_config
-from autogame.profile import load_profile
-from autogame.teach import Lesson, load_lessons, parse_lessons
+from visor import teach_crop as tc
+from visor.config import load_config
+from visor.profile import load_profile
+from visor.teach import Lesson, load_lessons, parse_lessons
 
 PROFILE_ID = "tli_phone960"
 
@@ -384,8 +384,8 @@ def test_gate_score_matches_production_detector(prof, cfg, tmp_path):
     """
     import shutil
 
-    from autogame.vision.detector import Detector
-    from autogame.vision.gate_score import match_best
+    from visor.vision.detector import Detector
+    from visor.vision.gate_score import match_best
 
     src_tpl = prof.templates_dir / "gate_pos_skillwheel.png"
     img_path = prof.root / "refs" / "tli_combat_01.jpg"
@@ -413,8 +413,8 @@ def test_gate_score_matches_production_detector(prof, cfg, tmp_path):
 def test_gate_score_matches_detector_on_negative(prof, cfg, tmp_path):
     import shutil
 
-    from autogame.vision.detector import Detector
-    from autogame.vision.gate_score import match_best
+    from visor.vision.detector import Detector
+    from visor.vision.gate_score import match_best
 
     src_tpl = prof.templates_dir / "gate_neg_nether_title.png"
     img_path = prof.root / "refs" / "tli_nether_map_01.jpg"

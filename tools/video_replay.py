@@ -33,13 +33,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.decision.fsm import DecisionEngine  # noqa: E402
-from autogame.executor import DryRunExecutor  # noqa: E402
-from autogame.executor.base import ExecutorConfig  # noqa: E402
-from autogame.protocol import Command, format_command  # noqa: E402
-from autogame.vision.auto_calib import auto_hsv_ranges  # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.decision.fsm import DecisionEngine  # noqa: E402
+from visor.executor import DryRunExecutor  # noqa: E402
+from visor.executor.base import ExecutorConfig  # noqa: E402
+from visor.protocol import Command, format_command  # noqa: E402
+from visor.vision.auto_calib import auto_hsv_ranges  # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 # 视频回放参考基准（模板/排除区归一化依据）
 REF_W = 1280

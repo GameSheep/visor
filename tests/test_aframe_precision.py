@@ -19,8 +19,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from autogame.config import AFrameConfig, VisionConfig
-from autogame.vision.detector import Detector
+from visor.config import AFrameConfig, VisionConfig
+from visor.vision.detector import Detector
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "templates" / "aframe.png"

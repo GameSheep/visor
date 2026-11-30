@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from autogame.agent import (
+from visor.agent import (
     AFTER_ACTION,
     CHANGED,
     CONDITION_CN,
@@ -34,10 +34,10 @@ from autogame.agent import (
     resolve_knowledge_dir,
     situation_of,
 )
-from autogame.agent.knowledge import capability_states, skill_capabilities
-from autogame.config import AppConfig
-from autogame.input import InputScheme, MoveScheme, preset
-from autogame.protocol import AFrame, Monster, Pillar, SceneState
+from visor.agent.knowledge import capability_states, skill_capabilities
+from visor.config import AppConfig
+from visor.input import InputScheme, MoveScheme, preset
+from visor.protocol import AFrame, Monster, Pillar, SceneState
 
 
 # ---------------------------------------------------------------- 素材
@@ -459,8 +459,8 @@ def test_empty_dir_is_an_empty_knowledge_not_an_error(tmp_path):
 # ---------------------------------------------------------------- 仓库里的真实知识
 
 def test_tli_profile_knowledge_has_no_issues():
-    from autogame.config import load_config
-    from autogame.profile import load_profile
+    from visor.config import load_config
+    from visor.profile import load_profile
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     kn = AgentKnowledge.load(resolve_knowledge_dir(cfg.agent,
@@ -491,7 +491,7 @@ def test_agent_is_off_by_default():
 
 
 def test_preflight_agent_check_skips_when_not_taught(tmp_path):
-    from autogame.preflight import _check_agent
+    from visor.preflight import _check_agent
 
     cfg = AppConfig()
     cfg.agent.knowledge_dir = str(tmp_path / "空目录")
@@ -500,7 +500,7 @@ def test_preflight_agent_check_skips_when_not_taught(tmp_path):
 
 
 def test_preflight_agent_check_fails_on_bad_knowledge_when_enabled(tmp_path):
-    from autogame.preflight import _check_agent
+    from visor.preflight import _check_agent
 
     (tmp_path / "skills.yaml").write_text(
         "skills:\n  - id: s\n    steps:\n      - verb: 飞\n", encoding="utf-8")
@@ -515,9 +515,9 @@ def test_preflight_agent_check_fails_on_bad_knowledge_when_enabled(tmp_path):
 
 
 def test_agent_report_api_shape():
-    from autogame.config import load_config
-    from autogame.profile import load_profile
-    from autogame.server.settings import agent_report
+    from visor.config import load_config
+    from visor.profile import load_profile
+    from visor.server.settings import agent_report
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     rep = agent_report(cfg, load_profile("tli_phone960").root)
@@ -528,9 +528,9 @@ def test_agent_report_api_shape():
 # ---------------------------------------------------------------- 接进服务端
 
 def _hub(cfg):
-    from autogame.executor import DryRunExecutor
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.executor import DryRunExecutor
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
 
     cfg.executor.min_action_interval_ms = 0
     cfg.executor.max_actions_per_sec = 1000
@@ -555,8 +555,8 @@ def test_hub_refuses_to_switch_on_without_knowledge(tmp_path):
 
 
 def test_hub_starts_agent_with_real_knowledge():
-    from autogame.config import load_config
-    from autogame.profile import load_profile
+    from visor.config import load_config
+    from visor.profile import load_profile
 
     cfg = load_config("config.yaml", profile="tli_phone960")
     cfg.agent.enabled = True

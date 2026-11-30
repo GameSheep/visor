@@ -17,9 +17,9 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import AppConfig
-from autogame.profile import Profile
-from autogame.teach import (
+from visor.config import AppConfig
+from visor.profile import Profile
+from visor.teach import (
     KIND_KEY,
     KIND_OBJECT,
     KIND_SCENE,
@@ -356,8 +356,8 @@ def test_real_profile_tutorial_matches_program():
     这条是"教程即回归"的锚——谁改了阈值/模板让星图又被判成战斗，这里直接红，
     不用等到跑录像才发现。
     """
-    from autogame.config import load_config
-    from autogame.profile import load_profile
+    from visor.config import load_config
+    from visor.profile import load_profile
 
     root = Path(__file__).resolve().parent.parent
     prof = load_profile("tli_phone960")
@@ -405,7 +405,7 @@ def test_skills_are_checked_against_input_scheme(tmp_path, prof):
     方案的 `all_skills()` = 主攻 + 技能栏，正好对应手册里
     「Q / W / E / R / 鼠标右键」这 5 个 —— 集合相等才算一致。
     """
-    from autogame.input import preset
+    from visor.input import preset
 
     p = tmp_path / "keys.md"
     p.write_text(_KEYS_MD, encoding="utf-8")

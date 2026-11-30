@@ -24,10 +24,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import ArbiterConfig, ArbiterModelConfig  # noqa: E402
-from autogame.decision.actions import ActionRegistry  # noqa: E402
-from autogame.decision.arbiter import Arbiter  # noqa: E402
-from autogame.decision.knowledge import KnowledgeBase, fingerprint  # noqa: E402
+from visor.config import ArbiterConfig, ArbiterModelConfig  # noqa: E402
+from visor.decision.actions import ActionRegistry  # noqa: E402
+from visor.decision.arbiter import Arbiter  # noqa: E402
+from visor.decision.knowledge import KnowledgeBase, fingerprint  # noqa: E402
 
 
 class Clock:

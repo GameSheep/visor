@@ -3,9 +3,9 @@
 import pytest
 from pydantic import ValidationError
 
-from autogame.config import AppConfig, load_config
-from autogame.protocol import SceneState, unpack_message
-from autogame.vision.ocr import NullOCR, fuzzy_contains
+from visor.config import AppConfig, load_config
+from visor.protocol import SceneState, unpack_message
+from visor.vision.ocr import NullOCR, fuzzy_contains
 
 
 # ---------------- 白名单模糊匹配 ----------------
@@ -66,7 +66,7 @@ def test_config_yaml_roundtrip(tmp_path):
 
 
 def test_load_config_env_token(monkeypatch, tmp_path):
-    monkeypatch.setenv("AUTOGAME_TOKEN", "env-token-xyz")
+    monkeypatch.setenv("VISOR_TOKEN", "env-token-xyz")
     cfg = load_config(tmp_path / "missing.yaml")
     assert cfg.server.token == "env-token-xyz"
 
@@ -87,7 +87,7 @@ def test_oversized_scene_roundtrip():
 
 
 def test_binary_frame_max_size_boundary():
-    from autogame.protocol import pack_jpeg_frame
+    from visor.protocol import pack_jpeg_frame
 
     big = b"\xff" * (2**20)
     raw = pack_jpeg_frame(big, 3840, 2160, 4294967295)  # ts 上限

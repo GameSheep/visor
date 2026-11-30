@@ -1,8 +1,8 @@
 import asyncio
 
-from autogame.config import ArbiterConfig
-from autogame.decision import page_choice as pc
-from autogame.vision.webgame_page import prompt_key
+from visor.config import ArbiterConfig
+from visor.decision import page_choice as pc
+from visor.vision.webgame_page import prompt_key
 
 
 def test_keyboard_prompts_require_explicit_instruction():

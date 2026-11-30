@@ -18,9 +18,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import groups as gp
-from autogame import task as T
-from autogame.profile import Profile
+from visor import groups as gp
+from visor import task as T
+from visor.profile import Profile
 
 LESSON = """# 手册
 
@@ -292,10 +292,10 @@ def test_two_rounds_in_the_simulator_then_nothing_moves():
     这是路线图第一阶段的放行条件。用合成场景喂，不启服务端 —— 这条要验的是
     "到数真的停"，不是网络链路。
     """
-    from autogame.config import DecisionConfig, ExecutorConfig
-    from autogame.decision.fsm import DecisionEngine
-    from autogame.executor import DryRunExecutor
-    from autogame.protocol import ButtonHit, SceneState
+    from visor.config import DecisionConfig, ExecutorConfig
+    from visor.decision.fsm import DecisionEngine
+    from visor.executor import DryRunExecutor
+    from visor.protocol import ButtonHit, SceneState
 
     dcfg = DecisionConfig(tick_hz=2.0, approach_mode="keys")
     dcfg.autonomy.enabled = False

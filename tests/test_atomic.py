@@ -23,8 +23,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from autogame import atomic, learner
-from autogame.groups import Group, World, groups_root, load_world, update_world
+from visor import atomic, learner
+from visor.groups import Group, World, groups_root, load_world, update_world
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -170,7 +170,7 @@ def test_lock_excludes_another_process(tmp_path):
     code = (
         "import sys, time\n"
         f"sys.path.insert(0, {str(ROOT)!r})\n"
-        "from autogame.atomic import file_lock\n"
+        "from visor.atomic import file_lock\n"
         f"ctx = file_lock({str(p)!r}, timeout=5)\n"
         "ctx.__enter__()\n"
         "print('HELD', flush=True)\n"
@@ -279,7 +279,7 @@ def test_update_world_merges_instead_of_overwriting(prof):
 
 
 def test_group_roundtrip_is_atomic(prof):
-    from autogame.groups import save_group
+    from visor.groups import save_group
 
     g = Group(id="刷k7", name="刷k7", say=["刷k7", "开始刷k7"])
     save_group(prof, g)
@@ -293,7 +293,7 @@ def test_corrupt_ledger_is_not_silently_wiped(tmp_path):
     改之前是 `except: data = 空`，然后整份覆盖写回：一次教学编译就把全部
     人工核对过的条目抹掉，日志里只有一行 warn，文件再也回不来。
     """
-    from autogame.teach import TeachResult, write_labels
+    from visor.teach import TeachResult, write_labels
 
     labels = tmp_path / "labels.json"
     labels.write_text('{"version": 1, "items": [{"file": "refs/a.png", ', encoding="utf-8")

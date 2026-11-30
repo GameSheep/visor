@@ -4,7 +4,7 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SERVICE_NAME=autogame
+SERVICE_NAME=visor
 RUN_USER="${SUDO_USER:-$USER}"
 
 echo "[1/4] 系统依赖"
@@ -20,14 +20,14 @@ python3 -m venv .venv
 
 echo "[3/4] 生成配置与 token"
 if [ ! -f "$APP_DIR/.token" ]; then
-    .venv/bin/python -c "from autogame.config import load_config; load_config('config.yaml')"
+    .venv/bin/python -c "from visor.config import load_config; load_config('config.yaml')"
     echo "token -> $APP_DIR/.token"
 fi
 
 echo "[4/4] systemd 服务"
 sudo tee "/etc/systemd/system/${SERVICE_NAME}.service" >/dev/null <<EOF
 [Unit]
-Description=autogame vision/decision server
+Description=visor vision/decision server
 After=network-online.target
 
 [Service]

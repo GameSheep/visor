@@ -23,8 +23,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import groups as gp
-from autogame.profile import Profile
+from visor import groups as gp
+from visor.profile import Profile
 
 LESSON = """# 测试用手册
 

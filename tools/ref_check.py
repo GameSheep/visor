@@ -24,10 +24,10 @@ import cv2
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import DecisionConfig, ExecutorConfig, load_config  # noqa: E402
-from autogame.decision.fsm import DecisionEngine  # noqa: E402
-from autogame.executor import DryRunExecutor  # noqa: E402
-from autogame.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
+from visor.config import DecisionConfig, ExecutorConfig, load_config  # noqa: E402
+from visor.decision.fsm import DecisionEngine  # noqa: E402
+from visor.executor import DryRunExecutor  # noqa: E402
+from visor.vision.detector import Detector, ROOT_TEMPLATES  # noqa: E402
 
 LABELS = ROOT / "assets" / "ref" / "labels.json"
 TICKS = 2  # 两个决策节拍：够光柱时域确认（beam_persistence_frames=2）走完一轮
@@ -66,7 +66,7 @@ def run(labels_path: Path, only: str = "", verbose: bool = False,
 
     prof = None
     if profile_id:
-        from autogame.profile import load_profile
+        from visor.profile import load_profile
         prof = load_profile(profile_id)
 
     cfg = load_config(str(ROOT / "config.yaml"), profile=prof).vision
@@ -139,7 +139,7 @@ def main() -> int:
 
     labels = Path(args.labels) if args.labels else LABELS
     if args.profile:
-        from autogame.profile import load_profile
+        from visor.profile import load_profile
         prof = load_profile(args.profile)
         if not args.labels:
             labels = prof.labels_path

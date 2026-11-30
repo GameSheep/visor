@@ -20,11 +20,11 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.assistant.context import RecentLog
-from autogame.config import AppConfig
-from autogame.executor import DryRunExecutor
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.assistant.context import RecentLog
+from visor.config import AppConfig
+from visor.executor import DryRunExecutor
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 def _jpeg(color: int = 128) -> bytes:
@@ -145,7 +145,7 @@ def test_no_frame_yet_is_not_an_error(tmp_path):
 def test_http_frame_endpoint_returns_jpeg(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     cfg = AppConfig()
     cfg.server.event_log = str(tmp_path / "logs" / "events.jsonl")
@@ -166,7 +166,7 @@ def test_http_frame_endpoint_returns_jpeg(tmp_path):
 def test_http_frame_endpoint_falls_back_to_live_frame(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     cfg = AppConfig()
     cfg.server.event_log = str(tmp_path / "logs" / "events.jsonl")
@@ -182,7 +182,7 @@ def test_http_frame_endpoint_falls_back_to_live_frame(tmp_path):
 def test_no_frame_returns_404(tmp_path):
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     cfg = AppConfig()
     cfg.server.event_log = str(tmp_path / "logs" / "events.jsonl")

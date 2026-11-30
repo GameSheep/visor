@@ -4,11 +4,11 @@ import time
 
 import cv2
 
-from autogame.config import DecisionConfig, ExecutorConfig, VisionConfig
-from autogame.decision.fsm import DecisionEngine, State
-from autogame.executor import DryRunExecutor
-from autogame.sim.scene import SimWorld
-from autogame.vision.detector import Detector
+from visor.config import DecisionConfig, ExecutorConfig, VisionConfig
+from visor.decision.fsm import DecisionEngine, State
+from visor.executor import DryRunExecutor
+from visor.sim.scene import SimWorld
+from visor.vision.detector import Detector
 
 
 def process2(det, frame, ts=1000):
@@ -124,7 +124,7 @@ def test_nav_arrived_marker_no_move():
 
 def test_nav_idle_only():
     """有拾取目标时导航必须让位（拾取优先）。"""
-    from autogame.protocol import Pillar
+    from visor.protocol import Pillar
 
     world = SimWorld(seed=77)
     cfg = VisionConfig()

@@ -10,9 +10,9 @@ import cv2
 import numpy as np
 import pytest
 
-from autogame.config import NameTagConfig
-from autogame.vision.imgio import imwrite_any
-from autogame.vision.nametags import NameTagBank
+from visor.config import NameTagConfig
+from visor.vision.imgio import imwrite_any
+from visor.vision.nametags import NameTagBank
 
 
 def strip(text: str, w: int = 150, h: int = 24) -> np.ndarray:

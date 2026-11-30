@@ -9,7 +9,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def isolated_task_data(tmp_path, monkeypatch):
-    monkeypatch.setenv('AUTOGAME_DATA', str(tmp_path))
+    monkeypatch.setenv('VISOR_DATA', str(tmp_path))
 
 import run_webgame
 

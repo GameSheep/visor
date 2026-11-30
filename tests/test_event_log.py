@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-from autogame.config import AppConfig, ExecutorConfig
-from autogame.executor import DryRunExecutor
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import AppConfig, ExecutorConfig
+from visor.executor import DryRunExecutor
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 def _mk_hub(tmp_path: Path, max_mb: float = 5.0) -> Hub:

@@ -1,4 +1,4 @@
-"""桌面闭环回放。设置 AUTOGAME_LIVE_REPLAY=1 可额外验证已配置的真实模型。"""
+"""桌面闭环回放。设置 VISOR_LIVE_REPLAY=1 可额外验证已配置的真实模型。"""
 import json
 import os
 from pathlib import Path
@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import desktop_agent as agent
-from autogame.config import AppConfig, load_config
-from autogame.decision.page_choice import PageExperience
-from autogame.desktop_posts import PostQueue
+from visor import desktop_agent as agent
+from visor.config import AppConfig, load_config
+from visor.decision.page_choice import PageExperience
+from visor.desktop_posts import PostQueue
 
 
 def replay(tmp_path, monkeypatch, goal, respond=None, stop=None):
@@ -96,7 +96,7 @@ def test_zhihu_scroll_until_visible_match_or_cancel(tmp_path, monkeypatch, targe
         scroll_down=scroll_down,
     )
     monkeypatch.setattr(agent, "trail_enabled", lambda: False)
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     monkeypatch.setattr(stopped, "wait", lambda delay: waits.append(delay))
     monkeypatch.setattr(agent, "_page_doc", lambda _: {
         "url": "https://www.zhihu.com/", "viewport": [0, 100, 1000, 800],
@@ -115,7 +115,7 @@ def test_zhihu_scroll_until_visible_match_or_cancel(tmp_path, monkeypatch, targe
 
 
 def test_model_request_logging_uses_actual_endpoint():
-    from autogame.decision.model_io import observe_model_requests, post_json
+    from visor.decision.model_io import observe_model_requests, post_json
 
     calls = []
     response = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {})
@@ -170,7 +170,7 @@ def test_stop_during_model_call_discards_late_action(tmp_path,monkeypatch):
     assert not job["posts"] and not opened
 
 
-@pytest.mark.skipif(os.getenv("AUTOGAME_LIVE_REPLAY")!="1",reason="显式开启真实模型回放")
+@pytest.mark.skipif(os.getenv("VISOR_LIVE_REPLAY")!="1",reason="显式开启真实模型回放")
 def test_live_desktop_goal(tmp_path,monkeypatch):
     job,opened = replay(tmp_path,monkeypatch,"把面板上的两个编号摘下来放到 Notepad++，方便我对照。")
     assert job["state"]=="done", job["note"]
@@ -180,14 +180,14 @@ def test_live_desktop_goal(tmp_path,monkeypatch):
 
 @pytest.mark.parametrize("path", ["/api/assistant/ask","/api/command","/api/assistant/voice"])
 def test_semantic_entry_uses_original_goal_and_tracks_real_status(tmp_path, monkeypatch, path):
-    from autogame.assistant import voice
-    from autogame.decision import llm_client
-    from autogame.executor import DryRunExecutor
-    from autogame.server.app import create_app
-    from autogame.server.hub import Hub
-    from autogame.vision.pipeline import VisionPipeline
+    from visor.assistant import voice
+    from visor.decision import llm_client
+    from visor.executor import DryRunExecutor
+    from visor.server.app import create_app
+    from visor.server.hub import Hub
+    from visor.vision.pipeline import VisionPipeline
     from fastapi.testclient import TestClient
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     goal = "把两行样品编号摘出来，交给我对照"
     monkeypatch.setattr(llm_client,"chat",lambda *a,**kw:json.dumps({
         "action":"desktop_goal","action_arg":{"goal":"不能替换原话"},"reply":"准备处理"}))
@@ -239,7 +239,7 @@ def test_replan_cannot_reduce_count(tmp_path,monkeypatch):
 
 
 def test_stop_between_keys_releases_modifiers(monkeypatch):
-    from autogame.desktop_collector import _send_combo
+    from visor.desktop_collector import _send_combo
     event = threading.Event()
     keys = []
     def press(kind,code,down):
@@ -258,7 +258,7 @@ def test_find_tab_keeps_the_tab_already_on_the_site(monkeypatch):
     这时既不该切走，更不该新开一个 —— 以前按标题匹配不到就开新标签，
     用户看到的就是"明明开着，它又开了一个"。
     """
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     user = SimpleNamespace(GetForegroundWindow=lambda: 8, IsIconic=lambda _: False,
                            SetForegroundWindow=lambda hwnd: None)
@@ -284,7 +284,7 @@ def test_find_tab_keeps_the_tab_already_on_the_site(monkeypatch):
 
 
 def test_find_tab_switches_to_existing_background_tab(monkeypatch):
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     user = SimpleNamespace(GetForegroundWindow=lambda: 8, IsIconic=lambda _: False,
                            SetForegroundWindow=lambda hwnd: None)
@@ -302,7 +302,7 @@ def test_find_tab_switches_to_existing_background_tab(monkeypatch):
 
 
 def test_find_tab_without_chrome_says_to_open_the_site(monkeypatch):
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     desktop = SimpleNamespace(user=SimpleNamespace(GetForegroundWindow=lambda: 1))
     monkeypatch.setattr(tabs, "_find_window", lambda d, p: [])
@@ -312,14 +312,14 @@ def test_find_tab_without_chrome_says_to_open_the_site(monkeypatch):
 
 def test_find_tab_without_keyword_explains_required_field(monkeypatch):
     """模型偶尔只写 op 不写 keyword。以前这会白占一步，现在直接告诉它缺什么。"""
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     note, info = tabs.find(SimpleNamespace(user=SimpleNamespace()), "", threading.Event())
     assert "keyword" in note and "未执行" in note and info == {}
 
 
 def test_keyword_of_accepts_url_host_and_chinese_board():
-    from autogame.desktop_tabs import keyword_of
+    from visor.desktop_tabs import keyword_of
 
     assert keyword_of("https://www.nodeseek.com/categories/info") == "nodeseek"
     assert keyword_of("nodeseek.com") == "nodeseek"
@@ -402,11 +402,11 @@ def test_open_site_starts_installed_chrome_without_open_window(tmp_path,monkeypa
     assert calls == [[str(exe),"--new-tab","https://www.nodeseek.com/"]]
 
 
-@pytest.mark.skipif(os.getenv("AUTOGAME_LIVE_REPLAY")!="1",reason="显式开启真实模型回放")
+@pytest.mark.skipif(os.getenv("VISOR_LIVE_REPLAY")!="1",reason="显式开启真实模型回放")
 def test_live_plan_from_console_without_preopened_editor():
     cfg = load_config("config.yaml")
     scene = dict(goal="找 Chrome 的 NodeSeek 情报板块 10 条帖子，把标题和正文复制到 Notepad++ 新文件",
-                 title="autogame 控制台", exe="cmd.exe", elements=[[0,"autogame 控制台",40,40]])
+                 title="visor 控制台", exe="cmd.exe", elements=[[0,"visor 控制台",40,40]])
     plan = agent.make_initial_plan(cfg, **scene, windows=["chrome.exe: 首页 - Google Chrome"])
     assert plan["mode"] == "execute",plan
     checks = agent.Completion.parse(plan["checks"])
@@ -417,7 +417,7 @@ def test_live_plan_from_console_without_preopened_editor():
 
 
 def test_focus_site_reuses_the_same_page(monkeypatch):
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     desktop = SimpleNamespace(user=SimpleNamespace(GetForegroundWindow=lambda: 8,
                                                    IsIconic=lambda _: False,
@@ -434,7 +434,7 @@ def test_focus_site_reuses_the_same_page(monkeypatch):
 
 def test_focus_site_does_not_reuse_a_different_page_on_the_same_host(monkeypatch):
     """站点开着但停在别的栏目，不能拿它冒充用户要的那一页。"""
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     desktop = SimpleNamespace(user=SimpleNamespace(GetForegroundWindow=lambda: 8,
                                                    IsIconic=lambda _: False,
@@ -450,7 +450,7 @@ def test_focus_site_does_not_reuse_a_different_page_on_the_same_host(monkeypatch
 
 def test_find_tab_tries_shorter_chinese_name_when_one_char_differs(monkeypatch):
     """用户/模型写「情报板块」，页面标题是「情报版块」—— 差一个字也要找到。"""
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     desktop = SimpleNamespace(user=SimpleNamespace(GetForegroundWindow=lambda: 8,
                                                    IsIconic=lambda _: False,
@@ -486,7 +486,7 @@ def test_powershell_scripts_are_utf8_with_bom():
 
 def test_inventory_decodes_gbk_output(monkeypatch):
     """重定向输出可能是 GBK。严格按 utf-8 解码会把中文标题整个丢掉。"""
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
 
     class Result:
         stdout = '{"tabs":[{"index":0,"name":"情报版块"}]}'.encode("gbk")

@@ -12,14 +12,14 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from autogame.assistant.desktop import DesktopAssistant, intent, number
-from autogame.assistant import desktop_services as services
-from autogame.config import AppConfig
-from autogame.desktop_posts import PostQueue, describe
-from autogame.executor import DryRunExecutor
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor.assistant.desktop import DesktopAssistant, intent, number
+from visor.assistant import desktop_services as services
+from visor.config import AppConfig
+from visor.desktop_posts import PostQueue, describe
+from visor.executor import DryRunExecutor
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 
 # ═══════════════════════ 1. 意图识别与数字解析 ═══════════════════════
@@ -109,7 +109,7 @@ def test_post_queue_cancel(tmp_path):
 
 
 def test_extract_first_post_local_rule_and_model_fallback(monkeypatch):
-    from autogame import desktop_collector as dc
+    from visor import desktop_collector as dc
 
     # L0 本地规则：有 #0 / #1 边界时不调模型，且跳过英文时间/板块元数据行
     called = []
@@ -135,7 +135,7 @@ def test_extract_first_post_local_rule_and_model_fallback(monkeypatch):
 def test_collect_posts_pure_mouse_keyboard_loop(tmp_path, monkeypatch):
     import threading
     import numpy as np
-    from autogame import desktop_collector as dc
+    from visor import desktop_collector as dc
 
     q = PostQueue(tmp_path)
     q.prepare(1)
@@ -206,7 +206,7 @@ def test_collect_posts_pure_mouse_keyboard_loop(tmp_path, monkeypatch):
 def test_collect_posts_stops_after_consecutive_no_nav_clicks(tmp_path, monkeypatch):
     import threading
     import numpy as np
-    from autogame import desktop_collector as dc
+    from visor import desktop_collector as dc
 
     q = PostQueue(tmp_path)
     q.prepare(5)
@@ -254,8 +254,8 @@ def test_collect_posts_stops_after_consecutive_no_nav_clicks(tmp_path, monkeypat
 def test_desktop_agent_plans_executes_and_uses_l0_experience(tmp_path, monkeypatch):
     import threading
     import numpy as np
-    from autogame import desktop_agent as da
-    from autogame.decision.page_choice import PageExperience
+    from visor import desktop_agent as da
+    from visor.decision.page_choice import PageExperience
 
     q = PostQueue(tmp_path)
     q.prepare_goal("去 GitHub 复制前两条项目标题到 Notepad++")
@@ -429,7 +429,7 @@ def test_mail_list_and_read_with_mock_imap(monkeypatch):
 # ═══════════════════════ 4. DesktopAssistant 会话与服务端集成 ═══════════════════════
 
 def test_desktop_assistant_mail_and_send_sessions(tmp_path, monkeypatch):
-    monkeypatch.setattr("autogame.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
     asst = DesktopAssistant(PostQueue(tmp_path / "posts"))
 
     monkeypatch.setattr(services, "mail", lambda cfg, **kw: (
@@ -458,7 +458,7 @@ def test_desktop_assistant_mail_and_send_sessions(tmp_path, monkeypatch):
 
 
 def test_server_routes_desktop_tasks_without_profile_and_keeps_cookie(tmp_path, monkeypatch):
-    monkeypatch.setattr("autogame.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
+    monkeypatch.setattr("visor.assistant.desktop.data", lambda *p: tmp_path.joinpath(*p))
     monkeypatch.setattr(services, "search_web", lambda q: f"结果:{q}")
 
     cfg = AppConfig()
@@ -472,7 +472,7 @@ def test_server_routes_desktop_tasks_without_profile_and_keeps_cookie(tmp_path, 
     r1 = client.post("/api/command", json={"text": "搜索 RK3566"})
     assert r1.status_code == 200
     assert r1.json()["reply"] == "结果:RK3566"
-    assert "autogame_desktop" in r1.cookies
+    assert "visor_desktop" in r1.cookies
 
     # /api/assistant/ask 复用同一个 cookie 会话完成"发草稿 → 取消发送"
     monkeypatch.setattr(services, "destination", lambda c, p, ch: "10001")
@@ -492,7 +492,7 @@ def test_server_routes_desktop_tasks_without_profile_and_keeps_cookie(tmp_path, 
 
 def test_listener_heartbeat_flags_old_code_and_expires(tmp_path):
     """监听器常驻，改完代码不重启它就跑旧逻辑 —— 这件事要能被看见。"""
-    from autogame import desktop_build as build
+    from visor import desktop_build as build
 
     logs = tmp_path / "logs"
     build.beat("old-stamp", 1000.0, now=1_700_000_000.0, directory=logs)
@@ -506,7 +506,7 @@ def test_listener_heartbeat_flags_old_code_and_expires(tmp_path):
 
 
 def test_listener_heartbeat_is_quiet_when_code_matches(tmp_path):
-    from autogame import desktop_build as build
+    from visor import desktop_build as build
 
     logs = tmp_path / "logs"
     build.beat(build.stamp(), time.time(), directory=logs)
@@ -514,7 +514,7 @@ def test_listener_heartbeat_is_quiet_when_code_matches(tmp_path):
 
 
 def test_goal_reply_says_which_step_to_restart(tmp_path):
-    from autogame import desktop_build as build
+    from visor import desktop_build as build
 
     logs = tmp_path / "logs"
     build.beat("old-stamp", 1000.0, directory=logs)
@@ -555,8 +555,8 @@ def test_title_numbering_is_stripped_but_prices_are_kept(tmp_path):
 def test_trace_writes_readable_lines_and_can_be_followed(tmp_path, monkeypatch):
     import threading as _threading
 
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
-    from autogame import desktop_trace as track
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
+    from visor import desktop_trace as track
 
     track.trace("step", "第 3 步 find_tab，待验收：条目 0/10", job="abc12345")
     seen = []
@@ -573,7 +573,7 @@ def test_trace_writes_readable_lines_and_can_be_followed(tmp_path, monkeypatch):
 
 
 def test_mouse_path_is_reported_step_by_step_and_click_lands_on_target():
-    from autogame.desktop_collector import _click_point
+    from visor.desktop_collector import _click_point
 
     points, clicks = [], []
     desktop = SimpleNamespace(cursor=lambda: (0, 0),

@@ -1,4 +1,4 @@
-# auto-game 核心依赖（Python 3.10-3.13）
+# Visor 核心依赖（Python 3.10-3.13）
 numpy>=1.26,<3
 opencv-python>=4.9,<5
 fastapi>=0.110,<1

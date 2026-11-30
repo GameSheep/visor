@@ -19,13 +19,13 @@ import tracemalloc
 import cv2
 import numpy as np
 
-from autogame.config import AppConfig, DecisionConfig
-from autogame.decision.fsm import DecisionEngine
-from autogame.executor import DryRunExecutor
-from autogame.executor.base import ExecutorConfig
-from autogame.server.hub import Hub
-from autogame.vision.detector import Detector
-from autogame.vision.pipeline import VisionPipeline
+from visor.config import AppConfig, DecisionConfig
+from visor.decision.fsm import DecisionEngine
+from visor.executor import DryRunExecutor
+from visor.executor.base import ExecutorConfig
+from visor.server.hub import Hub
+from visor.vision.detector import Detector
+from visor.vision.pipeline import VisionPipeline
 
 
 def _engine() -> DecisionEngine:

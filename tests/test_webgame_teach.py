@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from autogame import webgame_teach as teach
+from visor import webgame_teach as teach
 
 
 def test_teaching_survives_restart_and_isolates_other_games(tmp_path):

@@ -1,11 +1,11 @@
-"""Comprehensive tests for autogame.gui_agent covering all Section 11 checklist items."""
+"""Comprehensive tests for visor.gui_agent covering all Section 11 checklist items."""
 from __future__ import annotations
 
 import json
 import numpy as np
 import pytest
 
-from autogame.gui_agent import (
+from visor.gui_agent import (
     ActionVerifier,
     AgentAction,
     CredentialVault,
@@ -19,7 +19,7 @@ from autogame.gui_agent import (
     is_sensitive_action,
     route_confidence,
 )
-from autogame.gui_agent.benchmark import SimDesktop, run_benchmark
+from visor.gui_agent.benchmark import SimDesktop, run_benchmark
 
 
 def test_action_space_rejects_raw_pixel_coordinates():
@@ -177,7 +177,7 @@ def test_benchmark_16_tasks_all_pass(tmp_path):
 
 
 def test_wal_checkpointing_and_crash_resume(tmp_path):
-    from autogame.gui_agent import TaskCheckpointer
+    from visor.gui_agent import TaskCheckpointer
 
     cp = TaskCheckpointer(tmp_path / "checkpoints")
     cp.record_start("t1", "测试任务", 1, "launch", {"app": "chrome"})
@@ -190,7 +190,7 @@ def test_wal_checkpointing_and_crash_resume(tmp_path):
 
 
 def test_bounded_memory_budget_and_episodic_recall(tmp_path):
-    from autogame.gui_agent import BoundedMemory, EpisodicMemory
+    from visor.gui_agent import BoundedMemory, EpisodicMemory
 
     mem = BoundedMemory(tmp_path / "MEMORY.md", budget=90, warn_at=0.8)
     ok, _ = mem.add("Chrome 默认使用 Ctrl+L 聚焦地址栏")
@@ -207,7 +207,7 @@ def test_bounded_memory_budget_and_episodic_recall(tmp_path):
 
 
 def test_progressive_disclosure_and_4tier_locator(tmp_path):
-    from autogame.gui_agent import ElementResolver, LocatedElement
+    from visor.gui_agent import ElementResolver, LocatedElement
 
     lib = SkillLibrary(tmp_path / "skills")
     idx = lib.skills_index()
@@ -225,7 +225,7 @@ def test_progressive_disclosure_and_4tier_locator(tmp_path):
 
 
 def test_3tier_risk_blocks_catastrophic_commands(tmp_path):
-    from autogame.gui_agent import RiskLevel, classify_risk
+    from visor.gui_agent import RiskLevel, classify_risk
 
     level, _ = classify_risk(AgentAction(action="type_text", text="format c:", into="cmd", confidence=0.95))
     assert level == RiskLevel.BLOCKED
@@ -244,7 +244,7 @@ def test_3tier_risk_blocks_catastrophic_commands(tmp_path):
 
 
 def test_executor_integrates_checkpoint_episodic_and_ime(tmp_path):
-    from autogame.gui_agent import BoundedMemory, ElementResolver, EpisodicMemory, LocatedElement, TaskCheckpointer
+    from visor.gui_agent import BoundedMemory, ElementResolver, EpisodicMemory, LocatedElement, TaskCheckpointer
 
     lib = SkillLibrary(tmp_path / "skills")
     cp = TaskCheckpointer(tmp_path / "cp")
@@ -272,7 +272,7 @@ def test_executor_integrates_checkpoint_episodic_and_ime(tmp_path):
 
 def test_windows_driver_launch_focuses_existing_window_without_spawning(monkeypatch):
     from types import SimpleNamespace
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     focused = []
     spawned = []
@@ -290,7 +290,7 @@ def test_windows_driver_launch_focuses_existing_window_without_spawning(monkeypa
 
 
 def test_parameterized_skill_not_matched_without_params_and_baidu_phrase(tmp_path):
-    from autogame.desktop_agent import _baidu_search_query
+    from visor.desktop_agent import _baidu_search_query
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=True)
     # browser_find_info has {url}/{keyword}/{topic} placeholders so match() without params must skip it
     assert not lib.match("找到 chrome 浏览器 nodeseek 的 tab 搜索 CloudCone")
@@ -302,7 +302,7 @@ def test_parameterized_skill_not_matched_without_params_and_baidu_phrase(tmp_pat
 
 def test_ocr_find_strips_ui_suffix_and_never_hijacks_qq_to_chrome(monkeypatch):
     from types import SimpleNamespace
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     clicked = []
     chrome_calls = []
@@ -329,7 +329,7 @@ def test_ocr_find_strips_ui_suffix_and_never_hijacks_qq_to_chrome(monkeypatch):
 
 def test_click_chrome_tab_extracts_clean_keyword_before_ocr(monkeypatch):
     from types import SimpleNamespace
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     seen = []
     clicked = []
@@ -354,7 +354,7 @@ def test_click_chrome_tab_extracts_clean_keyword_before_ocr(monkeypatch):
 
 def test_extract_content_not_blocked_by_sensitive_word_and_terminal_hotkey_guarded(monkeypatch):
     from types import SimpleNamespace
-    from autogame.gui_agent import RiskLevel, classify_risk, windows_driver as wd
+    from visor.gui_agent import RiskLevel, classify_risk, windows_driver as wd
 
     # Read-only extract_content mentioning "不要发送" must be SAFE
     level, _ = classify_risk(AgentAction(action="extract_content", instruction="提取最新消息（不要发送任何内容）", confidence=0.9))
@@ -375,7 +375,7 @@ def test_extract_content_not_blocked_by_sensitive_word_and_terminal_hotkey_guard
 
 def test_windows_driver_emits_mouse_key_traces_and_verifies_foreground(monkeypatch):
     from types import SimpleNamespace
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     fg_state = {"hwnd": 10}
     clicked = []
@@ -430,7 +430,7 @@ def test_windows_driver_emits_mouse_key_traces_and_verifies_foreground(monkeypat
 
 
 def test_qq_spatial_zoning_and_search_result_cleaners():
-    from autogame.gui_agent.windows_driver import clean_baidu_doc, clean_nodeseek_doc, format_qq_ocr
+    from visor.gui_agent.windows_driver import clean_baidu_doc, clean_nodeseek_doc, format_qq_ocr
 
     qq_rows = [
         ("繁花云|下一站（95）", (380, 40, 620, 70)),
@@ -473,7 +473,7 @@ def test_qq_spatial_zoning_and_search_result_cleaners():
 
 
 def test_executor_logs_timings_input_events_and_learning_lifecycle(tmp_path):
-    from autogame.gui_agent import BoundedMemory, EpisodicMemory, VerificationResult
+    from visor.gui_agent import BoundedMemory, EpisodicMemory, VerificationResult
 
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=False)
     ep = EpisodicMemory(tmp_path / "ep.json")
@@ -556,7 +556,7 @@ def test_executor_logs_timings_input_events_and_learning_lifecycle(tmp_path):
 
 
 def test_grab_desktop_bgr_works_and_records_diagnostics(monkeypatch):
-    from autogame.gui_agent import windows_driver as wd
+    from visor.gui_agent import windows_driver as wd
 
     class _FakeSct:
         monitors = [{"left": 0, "top": 0, "width": 8, "height": 6}, {"left": 0, "top": 0, "width": 8, "height": 6}]
@@ -587,7 +587,7 @@ def test_grab_desktop_bgr_works_and_records_diagnostics(monkeypatch):
 def test_on_step_callback_survives_done_meta_action(tmp_path):
     """回归：scripts/run_real_20_with_video.py 每个任务都挂 on_step，
     done 分支里构造 VerificationResult 时曾因少一个 import 全批 NameError。"""
-    from autogame.gui_agent import VerificationResult
+    from visor.gui_agent import VerificationResult
 
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=False)
     steps = iter([
@@ -612,7 +612,7 @@ def test_on_step_callback_survives_done_meta_action(tmp_path):
 def test_on_step_callback_survives_done_meta_action(tmp_path):
     """回归：scripts/run_real_20_with_video.py 每个任务都挂 on_step，
     done 分支里构造 VerificationResult 时曾因少一个 import 全批 NameError。"""
-    from autogame.gui_agent import VerificationResult
+    from visor.gui_agent import VerificationResult
 
     lib = SkillLibrary(tmp_path / "skills", seed_defaults=False)
     steps = iter([

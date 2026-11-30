@@ -30,13 +30,13 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from autogame import paths
-from autogame.config import load_config, runtime_overlay_path
-from autogame.game_guides import read_guides, save_guide
-from autogame.game_runtime import GameExperienceEntry
-from autogame.gui_agent import BoundedMemory, CodeSkillLibrary, EpisodicMemory, SelfEvolver, SkillLibrary
-from autogame.human_teaching import HumanKnowledgeHub, default_knowledge_root
-from autogame.omni_compiler import execute_omni
+from visor import paths
+from visor.config import load_config, runtime_overlay_path
+from visor.game_guides import read_guides, save_guide
+from visor.game_runtime import GameExperienceEntry
+from visor.gui_agent import BoundedMemory, CodeSkillLibrary, EpisodicMemory, SelfEvolver, SkillLibrary
+from visor.human_teaching import HumanKnowledgeHub, default_knowledge_root
+from visor.omni_compiler import execute_omni
 
 # Actions that map 1:1 to pure J1900 + USB Camera + RP2040 HID (no Windows OS/UIA dependency)
 _HID_PORTABLE_ACTIONS: frozenset[str] = frozenset({
@@ -154,7 +154,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return 0
     print("=" * 64)
-    print(f"  autogame 大脑经验值面板   Lv.{rep['level']}  (XP: {rep['xp']})")
+    print(f"  visor 大脑经验值面板   Lv.{rep['level']}  (XP: {rep['xp']})")
     print(f"  知识库目录: {rep['knowledge_root']}")
     print("=" * 64)
     print(f"  [脊髓 Tier-0 <2ms] 先天守护 {rep['innate_reflexes']} 条 | 已固化条件反射 {rep['conditioned_reflexes']} 条")
@@ -226,7 +226,7 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     code_skills = CodeSkillLibrary(root / "code_skills")
     reflector = None
     if not args.no_llm:
-        from autogame.gui_agent import make_postmortem_reflector
+        from visor.gui_agent import make_postmortem_reflector
 
         arb = getattr(getattr(cfg, "decision", None), "arbiter", None)
         reflector = make_postmortem_reflector(getattr(arb, "planner", None))
@@ -338,7 +338,7 @@ def cmd_video(args: argparse.Namespace) -> int:
     saved_paths: list[str] = []
     scene_notes: list[str] = []
 
-    from autogame.game_tools import analyze_game_hud
+    from visor.game_tools import analyze_game_hud
 
     for i, (ts_s, frame, delta) in enumerate(sampled, 1):
         fp = out_frames / f"kf_{i:02d}_{int(ts_s)}s.jpg"
@@ -354,8 +354,8 @@ def cmd_video(args: argparse.Namespace) -> int:
     # Optional VLM analysis on up to 4 representative frames if --use-vlm and planner configured
     vlm_insights: list[str] = []
     if args.use_vlm:
-        from autogame.decision.llm_client import chat
-        from autogame.gui_agent.prompt import encode_screenshot_b64
+        from visor.decision.llm_client import chat
+        from visor.gui_agent.prompt import encode_screenshot_b64
 
         arb = getattr(getattr(cfg, "decision", None), "arbiter", None)
         ep = getattr(arb, "planner", None)
@@ -582,7 +582,7 @@ def cmd_unpack(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="xp", description="autogame CMD 经验修炼与 J1900 大脑迁移打包工具")
+    ap = argparse.ArgumentParser(prog="xp", description="visor CMD 经验修炼与 J1900 大脑迁移打包工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p_st = sub.add_parser("status", help="查看当前三层大脑经验值面板")
@@ -634,7 +634,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_un = sub.add_parser("unpack", help="在 J1900 或新机器上一键恢复大脑经验包")
     p_un.add_argument("archive", help="大脑包 .tar.gz 路径")
-    p_un.add_argument("--target", default="", help="目标数据根目录（默认当前 AUTOGAME_DATA / 仓库根）")
+    p_un.add_argument("--target", default="", help="目标数据根目录（默认当前 VISOR_DATA / 仓库根）")
     p_un.add_argument("--overwrite", action="store_true", help="覆盖而非合并 game-guides.json")
     p_un.set_defaults(fn=cmd_unpack)
 

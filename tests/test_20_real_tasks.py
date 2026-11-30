@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from autogame import desktop_agent
-from autogame.config import AppConfig
-from autogame.desktop_posts import PostQueue
-from autogame.gui_agent import (
+from visor import desktop_agent
+from visor.config import AppConfig
+from visor.desktop_posts import PostQueue
+from visor.gui_agent import (
     BoundedMemory,
     CredentialVault,
     ElementResolver,
@@ -22,7 +22,7 @@ from autogame.gui_agent import (
     TaskCheckpointer,
     TaskReplayer,
 )
-from autogame.gui_agent.benchmark import SimDesktop
+from visor.gui_agent.benchmark import SimDesktop
 
 
 class TaskDesktop(SimDesktop):

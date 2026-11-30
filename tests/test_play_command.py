@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from autogame import groups as gp
-from autogame import task as T
-from autogame import assistant as asst_mod
-from autogame.config import AppConfig
-from autogame.executor import DryRunExecutor
-from autogame.profile import Profile
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor import groups as gp
+from visor import task as T
+from visor import assistant as asst_mod
+from visor.config import AppConfig
+from visor.executor import DryRunExecutor
+from visor.profile import Profile
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 LESSON = """# 手册
 
@@ -114,7 +114,7 @@ def test_http_command_returns_serialisable_task(prof):
     """接口必须回 JSON（任务对象不能混进响应），而且真的挂上了任务。"""
     from fastapi.testclient import TestClient
 
-    from autogame.server.app import create_app
+    from visor.server.app import create_app
 
     cfg, hub, ex, a = _rig(prof)
     cfg.server.token = "t"

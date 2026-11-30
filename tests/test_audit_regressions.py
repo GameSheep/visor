@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from autogame import desktop_agent, upgrade
-from autogame.desktop_posts import PostQueue
+from visor import desktop_agent, upgrade
+from visor.desktop_posts import PostQueue
 
 
 @pytest.mark.parametrize("damage", ["missing", "modified"])
@@ -85,7 +85,7 @@ def test_baidu_evidence_cannot_come_from_background_window(monkeypatch):
 
 
 def test_query_string_is_part_of_page_identity(monkeypatch):
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
     monkeypatch.setattr(tabs, "_windows", lambda _: [(1, "", "")])
     monkeypatch.setattr(tabs, "_bring_forward", lambda *_: True)
     monkeypatch.setattr(tabs, "inventory", lambda *a, **kw: {"matched":{"url":"https://example.org/s?q=old"}})
@@ -93,8 +93,8 @@ def test_query_string_is_part_of_page_identity(monkeypatch):
 
 
 def test_log_keeps_model_identity_without_document_contents(tmp_path, monkeypatch):
-    from autogame import desktop_trace
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    from visor import desktop_trace
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     desktop_trace.trace("plan", "private-example", checks={"visible":["private-example"]})
     desktop_trace.trace("model_request", "调用 本机模型 · decision", provider="chinese_decision")
     log = desktop_trace.path().read_text(encoding="utf8")
@@ -133,8 +133,8 @@ def test_new_dependencies_isolated_when_doctor_rejects(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("unknown", [False, True])
 def test_delivery_retry_state(tmp_path, monkeypatch, unknown):
-    from autogame.assistant import desktop as module
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    from visor.assistant import desktop as module
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     assistant = module.DesktopAssistant(PostQueue(tmp_path))
     monkeypatch.setattr(module.services, "destination", lambda *_: "contact")
     def refuse(*a):
@@ -169,7 +169,7 @@ def test_stale_arrivals_do_not_replace_valid_frame():
 
 def test_media_ticket_only_authorizes_media(tmp_path, monkeypatch):
     from test_settings import _cfg, _hub, _client, _h
-    monkeypatch.setenv("AUTOGAME_DATA",str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA",str(tmp_path))
     cfg = _cfg()
     cfg.server.host = "0.0.0.0"
     c = _client(cfg, _hub(cfg))
@@ -194,8 +194,8 @@ def test_worker_restarts_after_failed_pipe(monkeypatch, tmp_path):
     import os
     if os.name != "nt":
         pytest.skip("Windows PowerShell")
-    from autogame.desktop_tabs import ChromeFeedReader
-    monkeypatch.setenv("AUTOGAME_DATA",str(tmp_path))
+    from visor.desktop_tabs import ChromeFeedReader
+    monkeypatch.setenv("VISOR_DATA",str(tmp_path))
     reader = ChromeFeedReader()
     try:
         first = reader.process
@@ -246,16 +246,16 @@ def test_windows_chrome_document_reader_on_fixed_page(tmp_path):
     import subprocess
     import time
     import uuid
-    if os.name != "nt" or os.environ.get("AUTOGAME_WINDOWS_SMOKE") != "1":
+    if os.name != "nt" or os.environ.get("VISOR_WINDOWS_SMOKE") != "1":
         pytest.skip("requires an interactive Windows test session")
-    from autogame.desktop_collector import _find_window
-    from autogame.executor.windows_local import Desktop
+    from visor.desktop_collector import _find_window
+    from visor.executor.windows_local import Desktop
     chrome = Path(os.environ["ProgramFiles"]) / "Google/Chrome/Application/chrome.exe"
     if not chrome.is_file():
         pytest.fail("Chrome missing from Windows test image")
     desktop = Desktop()
     desktop.physical_pixels()
-    title = "AutoGameFixture-" + uuid.uuid4().hex[:10]
+    title = "VisorFixture-" + uuid.uuid4().hex[:10]
     page = tmp_path / "fixture.html"
     page.write_text(f"<title>{title}</title><main><h1>Audit Sample 75</h1><input aria-label='Search fixture' autofocus></main>", encoding="utf8")
     proc = subprocess.Popen([str(chrome), "--user-data-dir="+str(tmp_path/"profile"),
@@ -305,7 +305,7 @@ def test_windows_chrome_document_reader_on_fixed_page(tmp_path):
 
 
 def test_d2_focus_site_distinguishes_root_and_subpaths(monkeypatch):
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
     monkeypatch.setattr(tabs, "_windows", lambda _: [(1, "", "Example")])
     monkeypatch.setattr(tabs, "_bring_forward", lambda *_: True)
     monkeypatch.setattr(tabs, "inventory", lambda *a, **kw: {"matched": {"url": "https://example.org/post/1", "index": 0, "name": "Post"}})
@@ -317,7 +317,7 @@ def test_d2_focus_site_distinguishes_root_and_subpaths(monkeypatch):
 
 def test_d3_baidu_activates_background_window_and_rereads_foreground(monkeypatch):
     import threading
-    from autogame import desktop_tabs as tabs
+    from visor import desktop_tabs as tabs
     front = {"hwnd": 10}
     docs = {
         10: {"url": "http://localhost/console", "links": []},
@@ -375,8 +375,8 @@ def test_d5_type_text_aborts_paste_and_submit_on_focus_drift(tmp_path, monkeypat
     import json
     import threading
     import numpy as np
-    from autogame.config import AppConfig
-    from autogame.decision.page_choice import PageExperience
+    from visor.config import AppConfig
+    from visor.decision.page_choice import PageExperience
 
     queue = PostQueue(tmp_path)
     queue.prepare_goal("在页面搜索测试")
@@ -422,8 +422,8 @@ def test_d6_read_page_prefers_document_without_ctrl_a(tmp_path, monkeypatch):
     import json
     import threading
     import numpy as np
-    from autogame.config import AppConfig
-    from autogame.decision.page_choice import PageExperience
+    from visor.config import AppConfig
+    from visor.decision.page_choice import PageExperience
 
     queue = PostQueue(tmp_path)
     queue.prepare_goal("读取正文")
@@ -458,7 +458,7 @@ def test_d6_read_page_prefers_document_without_ctrl_a(tmp_path, monkeypatch):
 
 
 def test_d7_occluding_window_blocks_mouse_down():
-    from autogame.desktop_collector import _click_point
+    from visor.desktop_collector import _click_point
     clicks = []
     desktop = SimpleNamespace(
         user=SimpleNamespace(GetForegroundWindow=lambda: 1),
@@ -516,8 +516,8 @@ def test_d11_irrelevant_title_change_does_not_reinforce_experience(tmp_path, mon
     import json
     import threading
     import numpy as np
-    from autogame.config import AppConfig
-    from autogame.decision.page_choice import PageExperience
+    from visor.config import AppConfig
+    from visor.decision.page_choice import PageExperience
 
     queue = PostQueue(tmp_path)
     queue.prepare_goal("点开目标链接")
@@ -588,7 +588,7 @@ def test_d13_concurrent_reads_during_updates_and_cancel(tmp_path):
 
 def test_s1_auth_matrix_loopback_and_non_loopback(tmp_path, monkeypatch):
     from test_settings import _cfg, _hub, _client, _h
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     cfg = _cfg()
     cfg.server.host = "127.0.0.1"
     cfg.server.require_token = False
@@ -607,9 +607,9 @@ def test_s1_auth_matrix_loopback_and_non_loopback(tmp_path, monkeypatch):
 
 
 def test_s2_sensitive_marker_never_appears_in_default_logs(tmp_path, monkeypatch):
-    from autogame import desktop_trace
-    from autogame.decision.model_io import observe_model_requests, post_json
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    from visor import desktop_trace
+    from visor.decision.model_io import observe_model_requests, post_json
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     marker = "SENSITIVE_MARKER_XYZ_98765"
     for event in ("goal", "plan", "observe", "click", "paste", "done", "finish"):
         desktop_trace.trace(event, marker, text=marker, url="https://example.org/?q=" + marker, job="j1")
@@ -624,7 +624,7 @@ def test_s2_sensitive_marker_never_appears_in_default_logs(tmp_path, monkeypatch
 
 def test_g2_locate_does_not_rerun_detector_or_mutate_persistence(monkeypatch):
     from test_settings import _cfg, _hub, _client
-    from autogame.protocol import Pillar, SceneState
+    from visor.protocol import Pillar, SceneState
     cfg = _cfg()
     hub = _hub(cfg)
     calls = []
@@ -641,13 +641,13 @@ def test_g2_locate_does_not_rerun_detector_or_mutate_persistence(monkeypatch):
 
 
 def test_full_trace_switch_is_opt_in(tmp_path, monkeypatch):
-    """默认日志不含页面原文；要看全文必须显式打开 AUTOGAME_TRACE_FULL。"""
-    from autogame import desktop_trace
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
-    monkeypatch.delenv("AUTOGAME_TRACE_FULL", raising=False)
+    """默认日志不含页面原文；要看全文必须显式打开 VISOR_TRACE_FULL。"""
+    from visor import desktop_trace
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
+    monkeypatch.delenv("VISOR_TRACE_FULL", raising=False)
     desktop_trace.trace("observe", "页面原文 MARKER_DEFAULT_XYZ")
     text = desktop_trace.path().read_text(encoding="utf-8")
     assert "MARKER_DEFAULT_XYZ" not in text
-    monkeypatch.setenv("AUTOGAME_TRACE_FULL", "1")
+    monkeypatch.setenv("VISOR_TRACE_FULL", "1")
     desktop_trace.trace("observe", "页面原文 MARKER_FULL_XYZ")
     assert "MARKER_FULL_XYZ" in desktop_trace.path().read_text(encoding="utf-8")

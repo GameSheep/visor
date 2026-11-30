@@ -2,7 +2,7 @@
 
 ## 包里有什么、没有什么
 
-    进包：引擎（autogame/）、页面（web/）、工具（tools/）、部署（deploy/）、
+    进包：引擎（visor/）、页面（web/）、工具（tools/）、部署（deploy/）、
           样例 profile（_template、generic_*）、默认 config.yaml
     不进：profiles/<具体游戏>/、logs/、assets/、.token、.venv
 
@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 MANIFEST = "RELEASE.json"
 
 #: 整个目录都进包（相对仓库根）
-_INCLUDE_DIRS = ("autogame", "web", "tools", "deploy", "docs")
+_INCLUDE_DIRS = ("visor", "web", "tools", "deploy", "docs")
 #: 只挑这几个子目录：样例/通用 profile 是"引擎的一部分"，具体游戏的不是
 _INCLUDE_PROFILE_DIRS = ("_template", "generic_1280x720")
 _INCLUDE_FILES = (
@@ -105,11 +105,11 @@ def build(root: str | Path, out_dir: str | Path | None = None,
           version: str = "", *, require_clean: bool = False) -> dict:
     """打一个包。返回 {ok, path, version, files, bytes, dirty, warnings}。"""
     root = Path(root)
-    from autogame.version import (DATA_SCHEMA, ENGINE_VERSION, MIN_DATA_SCHEMA,
+    from visor.version import (DATA_SCHEMA, ENGINE_VERSION, MIN_DATA_SCHEMA,
                                   RECIPE_SCHEMA)
 
     ver = version or ENGINE_VERSION
-    from autogame.upgrade import release_dir
+    from visor.upgrade import release_dir
     try:
         release_dir(root, ver)
     except ValueError as exc:
@@ -128,7 +128,7 @@ def build(root: str | Path, out_dir: str | Path | None = None,
 
     out = Path(out_dir or (root / "dist"))
     out.mkdir(parents=True, exist_ok=True)
-    pkg = out / f"autogame-{ver}.tar.gz"
+    pkg = out / f"visor-{ver}.tar.gz"
 
     entries = {p.as_posix(): _sha256(root / p) for p in files}
     total = sum((root / p).stat().st_size for p in files)
@@ -172,7 +172,7 @@ def build(root: str | Path, out_dir: str | Path | None = None,
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    ap = argparse.ArgumentParser(description="打 autogame 升级包")
+    ap = argparse.ArgumentParser(description="打 visor 升级包")
     ap.add_argument("--root", default=str(ROOT))
     ap.add_argument("--out", default="")
     ap.add_argument("--version", default="")

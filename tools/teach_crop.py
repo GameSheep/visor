@@ -12,7 +12,7 @@
     出一张 preview.html 让人过目。
 
 它不干什么：
-    不调大模型。理由写在 autogame/teach_crop.py 开头：人裁锚点靠四件可验证的
+    不调大模型。理由写在 visor/teach_crop.py 开头：人裁锚点靠四件可验证的
     事（位置/形状/唯一性/跨图对账），四件全是像素能算的。加模型只是把工作量
     从"量坐标"搬到"审模型"。
 
@@ -33,10 +33,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.profile import load_profile  # noqa: E402
-from autogame.teach import load_lessons  # noqa: E402
-from autogame.teach_crop import ROLE_LABEL, _parse_set, roi_advice, run  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.profile import load_profile  # noqa: E402
+from visor.teach import load_lessons  # noqa: E402
+from visor.teach_crop import ROLE_LABEL, _parse_set, roi_advice, run  # noqa: E402
 
 
 def _dw(s: str) -> int:

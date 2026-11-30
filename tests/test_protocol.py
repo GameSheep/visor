@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from autogame.protocol import pack_jpeg_frame, unpack_message
-from autogame.security import ActionRateLimiter, check_token
+from visor.protocol import pack_jpeg_frame, unpack_message
+from visor.security import ActionRateLimiter, check_token
 
 
 def test_jpeg_frame_roundtrip():

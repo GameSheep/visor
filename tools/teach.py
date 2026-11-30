@@ -25,9 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.profile import load_profile  # noqa: E402
-from autogame.teach import (  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.profile import load_profile  # noqa: E402
+from visor.teach import (  # noqa: E402
     KIND_LABEL,
     compile_lessons,
     load_lessons,

@@ -40,7 +40,7 @@ def check(name: str, ok: bool, detail: str = "", fix: str = "",
 
 
 def check_config() -> dict | None:
-    from autogame.config import load_config
+    from visor.config import load_config
 
     try:
         cfg = load_config(str(ROOT / "config.yaml"))
@@ -82,7 +82,7 @@ def check_deps() -> None:
 def check_capture(cfg) -> None:  # noqa: ANN001
     """试抓一帧（真实调用采集后端，不做任何输入）。"""
     try:
-        from autogame.agent.capture import build_capture
+        from visor.agent.capture import build_capture
 
         cap = build_capture(cfg.capture.backend, cfg.capture.region)
         frame = cap.grab()
@@ -119,7 +119,7 @@ def check_vision_assets(cfg) -> None:  # noqa: ANN001
 
     if cfg.vision.ocr and cfg.vision.ocr != "null":
         try:
-            from autogame.vision.ocr import build_ocr
+            from visor.vision.ocr import build_ocr
 
             build_ocr(cfg.vision)
             check(f"OCR 引擎 {cfg.vision.ocr}", True, "可加载")
@@ -283,7 +283,7 @@ def main() -> None:
 
     if not args.json:
         print("=" * 62)
-        print(" autogame preflight — 部署前自检（不会按下任何游戏按键）")
+        print(" visor preflight — 部署前自检（不会按下任何游戏按键）")
         print("=" * 62)
 
     cfg = check_config()

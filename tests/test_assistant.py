@@ -21,21 +21,21 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from autogame import assistant as asst_mod
-from autogame.assistant import brain as brain_mod
-from autogame.assistant import localintent as li
-from autogame.assistant.context import RecentLog
-from autogame.assistant.dialog import Dialog
-from autogame.assistant.modes import Mode, ModeManager, install_gate
-from autogame.assistant.patch import KIND_CONFIG, KIND_LESSON, PatchError, PatchStore
-from autogame.config import AppConfig
-from autogame.decision.fsm import State
-from autogame.executor import DryRunExecutor
-from autogame.executor import ExecutorConfig
-from autogame.protocol import Command
-from autogame.server.app import create_app
-from autogame.server.hub import Hub
-from autogame.vision.pipeline import VisionPipeline
+from visor import assistant as asst_mod
+from visor.assistant import brain as brain_mod
+from visor.assistant import localintent as li
+from visor.assistant.context import RecentLog
+from visor.assistant.dialog import Dialog
+from visor.assistant.modes import Mode, ModeManager, install_gate
+from visor.assistant.patch import KIND_CONFIG, KIND_LESSON, PatchError, PatchStore
+from visor.config import AppConfig
+from visor.decision.fsm import State
+from visor.executor import DryRunExecutor
+from visor.executor import ExecutorConfig
+from visor.protocol import Command
+from visor.server.app import create_app
+from visor.server.hub import Hub
+from visor.vision.pipeline import VisionPipeline
 
 TOKEN = "t"
 
@@ -199,7 +199,7 @@ def prof(tmp_path):
     (root / "profile.yaml").write_text(
         "id: u\nname: 单元\nstatus: partial\nreference_resolution: [360, 200]\nconfig: {}\n",
         encoding="utf-8")
-    from autogame.profile import load_profile
+    from visor.profile import load_profile
     return load_profile(root)
 
 
@@ -414,7 +414,7 @@ def test_rule_patch_overwrites_an_existing_rule_for_real(prof, monkeypatch):
     """
     from types import SimpleNamespace
 
-    import autogame.evolve as ev
+    import visor.evolve as ev
 
     rules = _rule_gen(prof)
     monkeypatch.setattr(ev, "active_generation",
@@ -441,7 +441,7 @@ def test_rule_patch_reloads_the_running_rule_set(prof, monkeypatch):
     """
     from types import SimpleNamespace
 
-    import autogame.evolve as ev
+    import visor.evolve as ev
 
     rules = _rule_gen(prof)
     monkeypatch.setattr(ev, "active_generation",
@@ -469,7 +469,7 @@ def test_rule_patch_reloads_the_running_rule_set(prof, monkeypatch):
 def test_rule_rollback_reloads_too(prof, monkeypatch):
     from types import SimpleNamespace
 
-    import autogame.evolve as ev
+    import visor.evolve as ev
 
     rules = _rule_gen(prof)
     monkeypatch.setattr(ev, "active_generation",
@@ -499,7 +499,7 @@ def test_rule_rollback_reloads_too(prof, monkeypatch):
 
 def test_config_patch_applies_to_live_config(tmp_path):
     """页面改配置走 apply_patch 原地生效，对话改配置必须走同一条路。"""
-    from autogame.assistant.brain import Assistant
+    from visor.assistant.brain import Assistant
 
     cfg = AppConfig()
     cfg.decision.tick_hz = 2.0
@@ -514,7 +514,7 @@ def test_config_patch_applies_to_live_config(tmp_path):
 
 
 def test_config_patch_reports_fields_that_need_a_restart(tmp_path):
-    from autogame.assistant.brain import Assistant
+    from visor.assistant.brain import Assistant
 
     cfg = AppConfig()
     cfg_path = tmp_path / "config.yaml"
@@ -581,7 +581,7 @@ def test_pause_expiry_wakes_the_engine_again():
 
 
 def test_mode_change_callback_fires_on_expiry_without_being_asked():
-    from autogame.assistant.modes import ModeManager
+    from visor.assistant.modes import ModeManager
 
     seen = []
     m = ModeManager()
@@ -613,7 +613,7 @@ def test_hub_without_assistant_still_decides():
 def _rig_model(monkeypatch, payload, prof=None, *, raw: str | None = None):
     import json
 
-    import autogame.decision.llm_client as llm
+    import visor.decision.llm_client as llm
 
     cfg, hub, ex, a = _rig(prof)
     cfg.assistant.enabled = True
@@ -711,7 +711,7 @@ def test_offline_with_no_records_says_so():
 
 
 def test_expired_pending_is_not_treated_as_an_answer(monkeypatch):
-    import autogame.assistant.dialog as dlg
+    import visor.assistant.dialog as dlg
 
     cfg, hub, ex, a = _rig()
     monkeypatch.setattr(dlg, "PENDING_TTL_S", 0.01)
@@ -765,7 +765,7 @@ def test_stop_clears_a_running_group():
 
 
 def test_command_and_assistant_report_same_missing_template(prof):
-    from autogame import groups as gp
+    from visor import groups as gp
 
     group = gp.Group("k7", "刷K7", steps=[gp.Step("click", target="K7节点")])
     gp.save_group(prof, group)
@@ -780,7 +780,7 @@ def test_command_and_assistant_report_same_missing_template(prof):
 
 
 def test_offline_voice_reuses_model_and_reloads_on_directory_change(tmp_path, monkeypatch):
-    from autogame.assistant import voice
+    from visor.assistant import voice
 
     loads, streams = [], []
 

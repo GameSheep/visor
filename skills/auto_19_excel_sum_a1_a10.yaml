@@ -16,9 +16,9 @@ steps:
   field: password
   code: 'import os
 
-    from autogame.office_tools import read_xlsx_rows, set_xlsx_cells
+    from visor.office_tools import read_xlsx_rows, set_xlsx_cells
 
-    path = os.path.join(os.environ.get(''AUTOGAME_WORKDIR'', r''C:\Code\auto-game''),
+    path = os.path.join(os.environ.get(''VISOR_WORKDIR'', r''C:\Code\auto-game''),
     ''sum_test.xlsx'')
 
     sheet, rows = read_xlsx_rows(path, sheet_name=''Sheet1'')

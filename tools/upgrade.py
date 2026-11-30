@@ -13,7 +13,7 @@
 Python 进程的代码在启动时就加载了，换目录不等于换正在跑的东西。
 服务由 systemd 托管（`Restart=always`），所以正确做法是：
 
-    sudo systemctl restart autogame
+    sudo systemctl restart visor
 
 页面上的「引擎版本」区会显示"重启后生效"，就是这个原因 ——
 不骗人说已经换了。
@@ -29,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame import upgrade as up  # noqa: E402
+from visor import upgrade as up  # noqa: E402
 
 
 def _print_steps(steps: list[dict]) -> None:
@@ -72,7 +72,7 @@ def _status(iroot: Path | None = None, droot: Path | None = None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="autogame 引擎升级（换目录，不就地改）")
+    ap = argparse.ArgumentParser(description="visor 引擎升级（换目录，不就地改）")
     ap.add_argument("cmd", nargs="?", default="status",
                     choices=["status", "verify", "install", "rollback", "snapshots"])
     ap.add_argument("arg", nargs="?", default="", help="install 的包路径 / 快照名")
@@ -114,7 +114,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if a.cmd == "install":
         if not a.arg:
-            print("要装哪个包？  python tools/upgrade.py install dist/autogame-0.2.1.tar.gz")
+            print("要装哪个包？  python tools/upgrade.py install dist/visor-0.2.1.tar.gz")
             return 2
         if not a.sha256:
             ap.error("install 需要 --sha256 <受信发布摘要>")
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"\n已切到 {res['version']}。")
         if res.get("restart_required"):
-            print("重启服务后生效：sudo systemctl restart autogame")
+            print("重启服务后生效：sudo systemctl restart visor")
         return 0
 
     if a.cmd == "rollback":
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
             if res.get("hint"):
                 print(res["hint"])
             return 1
-        print(f"已退回 {res['version']}。重启服务后生效：sudo systemctl restart autogame")
+        print(f"已退回 {res['version']}。重启服务后生效：sudo systemctl restart visor")
         return 0
 
     # snapshots

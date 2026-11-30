@@ -6,7 +6,7 @@
 # 目的是在动手装之前分清三种情况：
 #   1. 这台机器根本装不了（架构/系统/Python 版本不对）—— 现在就知道，别装一半
 #   2. 能装但要先补东西（没 venv/没 tesseract/磁盘不够/串口权限）
-#   3. 已经装过了（/opt/autogame 存在）—— 那不是安装，是升级，路子完全不同
+#   3. 已经装过了（/opt/visor 存在）—— 那不是安装，是升级，路子完全不同
 #
 # 为什么单列这个脚本：install.sh 一旦跑到一半失败，现场是"半个系统"，
 # 排查成本远高于先花 5 秒体检。
@@ -89,17 +89,17 @@ for d in /opt /var/lib; do
 done
 
 say_block "5. 现场是否已装过"
-if [ -d /opt/autogame ]; then
-    warn "/opt/autogame 已存在 —— 这是**升级**不是首装，别跑 install.sh"
-    [ -f /opt/autogame/current ] && ok "current = $(cat /opt/autogame/current 2>/dev/null)"
+if [ -d /opt/visor ]; then
+    warn "/opt/visor 已存在 —— 这是**升级**不是首装，别跑 install.sh"
+    [ -f /opt/visor/current ] && ok "current = $(cat /opt/visor/current 2>/dev/null)"
     if have systemctl; then
-        st=$(systemctl is-active autogame 2>/dev/null || true)
+        st=$(systemctl is-active visor 2>/dev/null || true)
         [ "$st" = "active" ] && ok "服务在跑" || warn "服务状态：${st:-未知}"
     fi
 else
-    ok "/opt/autogame 干净（首装）"
+    ok "/opt/visor 干净（首装）"
 fi
-[ -d /var/lib/autogame/profiles ] && warn "/var/lib/autogame/profiles 已有数据 —— 首装时**不会**被覆盖" || ok "/var/lib/autogame 干净"
+[ -d /var/lib/visor/profiles ] && warn "/var/lib/visor/profiles 已有数据 —— 首装时**不会**被覆盖" || ok "/var/lib/visor 干净"
 
 say_block "6. 执行器（决定 service 里要开哪些设备）"
 found_exec=0
@@ -127,7 +127,7 @@ fi
 
 say_block "结论"
 if [ "$RC" -eq 0 ]; then
-    echo "  能装。下一步：把 dist/autogame-x.y.z.tar.gz 传上来，"
+    echo "  能装。下一步：把 dist/visor-x.y.z.tar.gz 传上来，"
     echo "  tar -xzf 包 deploy/install.sh && sudo bash deploy/install.sh 包"
 else
     echo "  上面有 ✗：先解决再装。装到一半失败的现场比现在难收拾。"

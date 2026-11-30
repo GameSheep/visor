@@ -6,9 +6,9 @@ from typing import Any
 
 import numpy as np
 
-from autogame.game_plugins import RealtimeARPGPlugin
-from autogame.game_runtime import AsyncGameEnv, GameExperienceStore
-from autogame.gui_agent import (
+from visor.game_plugins import RealtimeARPGPlugin
+from visor.game_runtime import AsyncGameEnv, GameExperienceStore
+from visor.gui_agent import (
     AgentAction,
     GuiAgentExecutor,
     InstinctLayer,

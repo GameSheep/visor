@@ -10,8 +10,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import cv2
 import numpy as np
 
-from autogame.config import VLMConfig
-from autogame.decision.vlm import VisionAdvisor
+from visor.config import VLMConfig
+from visor.decision.vlm import VisionAdvisor
 
 
 class _VLMStub(BaseHTTPRequestHandler):

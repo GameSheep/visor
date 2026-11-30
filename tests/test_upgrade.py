@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from autogame import upgrade as up
-from autogame import version
+from visor import upgrade as up
+from visor import version
 
 
 # --------------------------------------------------------------------------- 造包
@@ -38,8 +38,8 @@ sys.exit(1)
 def _files(doctor_src: str = DOCTOR_OK, extra: dict[str, str] | None = None) -> dict[str, str]:
     out = {
         "run_server.py": "# stub entry\n",
-        "autogame/__init__.py": "",
-        "autogame/doctor.py": doctor_src,
+        "visor/__init__.py": "",
+        "visor/doctor.py": doctor_src,
         "web/dashboard.html": "<html></html>",
     }
     out.update(extra or {})
@@ -82,8 +82,8 @@ def make_pkg(path: Path, ver: str, *, doctor_src: str = DOCTOR_OK,
 @pytest.fixture()
 def roots(tmp_path: Path):
     """一个干净的安装根 + 数据根（数据根在 releases 之外）。"""
-    iroot = tmp_path / "opt" / "autogame"
-    droot = tmp_path / "var" / "autogame"
+    iroot = tmp_path / "opt" / "visor"
+    droot = tmp_path / "var" / "visor"
     (iroot / "releases").mkdir(parents=True)
     (droot / "profiles").mkdir(parents=True)
     return iroot, droot
@@ -100,8 +100,8 @@ def test_collect_keeps_code_and_drops_user_data(tmp_path: Path):
     spec.loader.exec_module(rel)  # type: ignore[union-attr]
 
     root = tmp_path
-    (root / "autogame").mkdir()
-    (root / "autogame" / "a.py").write_text("x=1", encoding="utf-8")
+    (root / "visor").mkdir()
+    (root / "visor" / "a.py").write_text("x=1", encoding="utf-8")
     (root / "profiles" / "_template").mkdir(parents=True)
     (root / "profiles" / "_template" / "p.yaml").write_text("a: 1", encoding="utf-8")
     (root / "profiles" / "tli_phone960").mkdir(parents=True)
@@ -113,7 +113,7 @@ def test_collect_keeps_code_and_drops_user_data(tmp_path: Path):
     (root / "run_server.py").write_text("print(1)", encoding="utf-8")
 
     names = {p.as_posix() for p in rel.collect(root)}
-    assert "autogame/a.py" in names
+    assert "visor/a.py" in names
     assert "run_server.py" in names
     assert "profiles/_template/p.yaml" in names
     # 用户的游戏数据绝不能进包：升级会把设备上标了几个月的模板覆盖掉
@@ -332,12 +332,12 @@ def test_real_repo_package_installs_and_self_checks(roots, tmp_path: Path):
     assert up.current_version(iroot) == "9.9.9"
 
     rel = iroot / "releases" / "9.9.9"
-    assert (rel / "autogame" / "version.py").exists()
+    assert (rel / "visor" / "version.py").exists()
     # doctor 真的在数据根上跑过：报告里有版本号，不是空壳
     doc = out["doctor"]
     assert any(c["name"] == "依赖齐全" for c in doc["checks"])
 
-    # 包里的版本号来自 autogame/version.py，而不是手填
+    # 包里的版本号来自 visor/version.py，而不是手填
     man = up.read_manifest(rel)
     assert man["engine_version"] == "9.9.9"
     assert man["data_schema"] == version.DATA_SCHEMA
@@ -347,9 +347,9 @@ def test_real_repo_package_installs_and_self_checks(roots, tmp_path: Path):
 # --------------------------------------------------------------------------- 代码根/数据根分离
 
 def test_data_root_follows_env(monkeypatch, tmp_path: Path):
-    from autogame import paths
+    from visor import paths
 
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path / "data"))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path / "data"))
     assert paths.data_root() == (tmp_path / "data").resolve()
     assert paths.data("profiles") == (tmp_path / "data").resolve() / "profiles"
     assert not paths.shared()
@@ -359,14 +359,14 @@ def test_data_root_follows_env(monkeypatch, tmp_path: Path):
 
 def test_token_persists_in_data_root(monkeypatch, tmp_path: Path):
     """token 必须落在数据根：引擎目录只读，而且换代码不该让所有代理掉线。"""
-    from autogame.config import load_config
+    from visor.config import load_config
 
     data = tmp_path / "data"
     data.mkdir()
     cfg_file = tmp_path / "c.yaml"
     cfg_file.write_text("server:/n  token: ''\n", encoding="utf-8")
-    monkeypatch.setenv("AUTOGAME_DATA", str(data))
-    monkeypatch.delenv("AUTOGAME_TOKEN", raising=False)
+    monkeypatch.setenv("VISOR_DATA", str(data))
+    monkeypatch.delenv("VISOR_TOKEN", raising=False)
 
     cfg = load_config(cfg_file)
     tok = data / ".token"
@@ -379,7 +379,7 @@ def test_token_persists_in_data_root(monkeypatch, tmp_path: Path):
 def test_default_config_prefers_data_root(monkeypatch, tmp_path: Path):
     import importlib
 
-    monkeypatch.setenv("AUTOGAME_DATA", str(tmp_path))
+    monkeypatch.setenv("VISOR_DATA", str(tmp_path))
     (tmp_path / "config.yaml").write_text("server: {}\n", encoding="utf-8")
     rs = importlib.import_module("run_server")
     assert Path(rs._default_config()) == tmp_path / "config.yaml"

@@ -30,9 +30,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from autogame.config import load_config  # noqa: E402
-from autogame.profile import Profile, load_profile, list_profiles  # noqa: E402
-from autogame.vision.detector import Detector  # noqa: E402
+from visor.config import load_config  # noqa: E402
+from visor.profile import Profile, load_profile, list_profiles  # noqa: E402
+from visor.vision.detector import Detector  # noqa: E402
 
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 TICKS = 2  # 与 ref_check 一致：光柱时域确认需要连续 2 帧
