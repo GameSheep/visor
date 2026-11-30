@@ -244,7 +244,7 @@ python tools/stuck_demo.py
 
 ---
 
-## 三种开箱形态
+## 四种开箱形态
 
 ### 网页游戏：一个快捷键开始
 
@@ -281,6 +281,28 @@ python run_server.py --profile tli_phone960   # 真机 profile
 ```
 
 拾取 → 拾满 / 通关 → 结算页「再次挑战」→ 下一张图，无需人工介入。
+
+### 赛车 / 连续控制：参考轨示教（实验）
+
+赛车是 30fps 采集 + 20Hz 连续转向，不是 1Hz 的离散决策。快环不训练模型，
+而是把一段真人跑图录像当作参考轨：
+
+```bash
+# 录像 → 参考轨（keyframe 序列）
+python tools/build_reference_track.py lap.mp4 --out profiles/my_game/fastloop/ref
+
+# 先回放验证，不按键
+python run_fastloop.py --ref-dir profiles/my_game/fastloop/ref \
+    --replay lap.mp4 --seconds 20 --log logs/fastloop.jsonl
+
+# 上真机（会按键；快环独占串口）
+python run_fastloop.py --ref-dir profiles/my_game/fastloop/ref --live
+```
+
+运行时用 ORB 把当前画面匹配到附近 keyframe，仿射变换给出横向误差；
+控制器输出的是 `{key, hold_ms}`，按压时长由标定过的转向模型换算。
+出界后自动执行刹车 → 倒车 → 修正 → 重置。详见
+[docs/fastloop.md](docs/fastloop.md)。
 
 ---
 
@@ -470,6 +492,7 @@ visor/
 ├── agent/           # dxcam / mss 采集 + WebSocket 客户端
 ├── assistant/       # 对话助手、本地意图、语音
 ├── sim/             # 合成 ARPG 世界（离线联调）
+├── fastloop/        # 30fps 连续控制：参考轨定位 / PD / 按压时长 / 出界恢复
 ├── humanize.py      # 疲劳 / 走神 / 偏好
 ├── motion.py        # Fitts 轨迹 / 节奏
 ├── atomic.py        # 原子写 + 跨进程锁
@@ -492,6 +515,7 @@ tests/               # 1,400+ 自动化用例
 | [docs/游戏者.md](docs/游戏者.md) | 目标 / 技能 / 判据 / 动词的分层 |
 | [docs/小地图与词表.md](docs/小地图与词表.md) | 定位与掉落名词表 |
 | [docs/游戏术语与参考图.md](docs/游戏术语与参考图.md) | 术语、判据与标答规范 |
+| [docs/fastloop.md](docs/fastloop.md) | 快环：30fps 连续控制、按压时长标定 |
 | [docs/升级引擎.md](docs/升级引擎.md) | 升级布局、版本号与回退 |
 | [docs/完成度审查.md](docs/完成度审查.md) | 已验证范围与剩余缺口 |
 | [profiles/README.md](profiles/README.md) | 新游戏接入手册 |

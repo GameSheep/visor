@@ -1320,6 +1320,64 @@ class NeuralAgentConfig(BaseModel):
     instinct: InstinctConfig = Field(default_factory=InstinctConfig)
 
 
+class FastPlantConfig(BaseModel):
+    """快环转向对象模型（由 tools/steer_calibrate.py 标定后写入）。"""
+
+    gain_rad_per_s: float = Field(1.2, gt=0, description="参考速度下每秒按住带来的航向变化（rad）")
+    ref_speed: float = Field(100.0, gt=0)
+    speed_exponent: float = Field(0.5, ge=-2, le=2)
+    dead_ms: float = Field(10.0, ge=0, description="小于该时长的按压游戏感知不到")
+    max_hold_ms: float = Field(500.0, gt=0, description="单次按压上限")
+
+
+class FastControllerConfig(BaseModel):
+    """快环 PD + 前馈参数。"""
+
+    kp: float = Field(2.2, ge=0)
+    kd: float = Field(0.85, ge=0)
+    kff: float = Field(1.0, ge=0)
+    k_heading: float = Field(0.6, ge=0)
+    max_yaw_rate: float = Field(3.0, gt=0)
+    slew_rate: float = Field(8.0, ge=0)
+    error_lpf: float = Field(0.35, ge=0, le=1)
+    deadband: float = Field(0.02, ge=0)
+    min_delta_yaw: float = Field(0.002, ge=0)
+    min_confidence: float = Field(0.3, ge=0, le=1)
+    max_hold_ms: Optional[float] = Field(None, gt=0, description="单拍按压上限；None=一个控制周期")
+
+
+class FastRecoveryConfig(BaseModel):
+    """出界恢复的按键与节奏。键名按游戏实际情况改。"""
+
+    enabled: bool = True
+    brake_key: str = "down"
+    reverse_key: str = "s"
+    reset_key: str = "r"
+    brake_ms: int = Field(350, ge=0)
+    reverse_ms: int = Field(900, ge=0)
+    steer_ms: int = Field(500, ge=0)
+    settle_s: float = Field(0.4, ge=0)
+    reset_ms: int = Field(250, ge=0)
+    cooldown_s: float = Field(1.5, ge=0)
+    max_cycles: int = Field(2, ge=1)
+
+
+class FastLoopConfig(BaseModel):
+    """赛车/连续控制快环。默认关闭，属于独立于刷图 FSM 的运行模式。"""
+
+    enabled: bool = False
+    capture_fps: float = Field(30.0, gt=0, le=120)
+    control_hz: float = Field(20.0, gt=0, le=60)
+    monitor: int = Field(1, ge=1)
+    region: Optional[list[int]] = Field(None, description="采集区域 left,top,width,height")
+    max_frame_age_ms: float = Field(150.0, gt=0)
+    left_key: str = "left"
+    right_key: str = "right"
+    plant: FastPlantConfig = Field(default_factory=FastPlantConfig)
+    controller: FastControllerConfig = Field(default_factory=FastControllerConfig)
+    recovery: FastRecoveryConfig = Field(default_factory=FastRecoveryConfig)
+
+
 class AppConfig(BaseModel):
     capture: CaptureConfig = Field(default_factory=CaptureConfig)
     vision: VisionConfig = Field(default_factory=VisionConfig)
@@ -1338,6 +1396,7 @@ class AppConfig(BaseModel):
     learner: LearnerConfig = Field(default_factory=LearnerConfig)
     assistant: AssistantConfig = Field(default_factory=AssistantConfig)
     neural: NeuralAgentConfig = Field(default_factory=NeuralAgentConfig)
+    fastloop: FastLoopConfig = Field(default_factory=FastLoopConfig)
 
 
 class SimConfig(BaseModel):
@@ -1374,6 +1433,7 @@ NotifyConfig.model_rebuild()
 AssistantConfig.model_rebuild()
 InstinctConfig.model_rebuild()
 NeuralAgentConfig.model_rebuild()
+FastLoopConfig.model_rebuild()
 AppConfig.model_rebuild()
 
 

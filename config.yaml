@@ -383,3 +383,46 @@ learner:
   min_gap_s: 180           # 两代之间至少隔多久（别把设备算力吃干）
   max_tries: 1             # 同一批材料自动试几次；失败多半是材料问题，等改了再试
   use_model: true          # 关掉则只编手册、不起草规则（ollama 没起时也照常出代）
+
+# ---------------- 快环：赛车 / 连续控制（默认关） ----------------
+# 刷图是 2fps + 1Hz 决策；赛车需要 30fps 采集 + 20Hz 连续转向。
+# 先跑 tools/steer_calibrate.py，把拟合出的 plant 参数填到这里。
+fastloop:
+  enabled: false
+  capture_fps: 30.0
+  control_hz: 20.0
+  # region: [0, 0, 1920, 1080]   # 只采集游戏窗口区域
+  max_frame_age_ms: 150    # 控制用的帧超过这个年龄就丢弃
+  left_key: left
+  right_key: right
+  plant:
+    gain_rad_per_s: 1.2    # 参考速度下，每秒按住带来的航向变化（rad）
+    ref_speed: 100.0       # 标定速度基准
+    speed_exponent: 0.5    # K ∝ (speed/ref)^exponent
+    dead_ms: 10.0          # 小于该时长的按压游戏感知不到
+    max_hold_ms: 500.0
+  controller:
+    kp: 2.2                # 横向误差 → 期望角速度
+    kd: 0.85               # 误差微分；太小会来回过冲（像喝醉）
+    kff: 1.0               # 前馈角速度增益
+    k_heading: 0.6         # 航向误差折算
+    max_yaw_rate: 3.0      # rad/s
+    slew_rate: 8.0         # rad/s²，限制每拍角速度变化
+    error_lpf: 0.35        # 误差低通新样本权重
+    deadband: 0.02         # 中心死区
+    min_delta_yaw: 0.002   # 单拍最小有效转向
+    min_confidence: 0.3
+  # 出界恢复：刹车 → 倒车 → 向中心修正 → 重置。键名按游戏改；
+  # reset_key 留空表示不按重置。
+  recovery:
+    enabled: true
+    brake_key: down
+    reverse_key: s
+    reset_key: r
+    brake_ms: 350
+    reverse_ms: 900
+    steer_ms: 500
+    settle_s: 0.4
+    reset_ms: 250
+    cooldown_s: 1.5
+    max_cycles: 2
