@@ -967,6 +967,9 @@ class TrackPainMemoryLearner:
         sec = lap_pct_to_sector(lap_pct, num_sectors=self.NUM_SECTORS)
         les = self.lessons.get(sec)
         if les is not None and les.confidence >= 0.25:
+            # Sectors mastered across >=6 clean passes should no longer throttle straightaway speed.
+            if les.clean_passes >= 6 and les.throttle_ratio < 1.0:
+                les.throttle_ratio = 1.0
             return les
         return None
 
@@ -992,6 +995,10 @@ class TrackPainMemoryLearner:
             if les is not None:
                 les.clean_passes += 1
                 les.confidence = round(min(1.0, les.confidence + 0.15), 2)
+                if les.clean_passes >= 6:
+                    les.throttle_ratio = 1.0
+                elif les.clean_passes >= 3 and les.throttle_ratio < 1.0:
+                    les.throttle_ratio = round(min(1.0, les.throttle_ratio + 0.04), 2)
                 les.updated_round = round_idx
                 updates.append({
                     "sector": sec,

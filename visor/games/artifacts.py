@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from ..atomic import atomic_write_bytes, file_lock
 
@@ -21,6 +22,20 @@ class GameArtifacts:
 
     def scene(self, collection: str, name: str) -> Path:
         return self.directory / scope_id(collection) / scope_id(name)
+
+    @staticmethod
+    def load_scene_json(scene_dir: Path | str, filename: str) -> dict[str, Any] | None:
+        """Safely load an optional per-scene JSON config (e.g. `track_profile.json`)."""
+        if Path(filename).name != filename:
+            raise ValueError(f"Scene config filename must be single-segment: {filename!r}")
+        path = Path(scene_dir) / filename
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return None
+        return data if isinstance(data, dict) else None
 
     @staticmethod
     def import_legacy(destination: Path, source: Path, filenames: Iterable[str]) -> None:
