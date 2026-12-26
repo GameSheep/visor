@@ -1,0 +1,5 @@
+## Interface: 11200
+## Title: VisorField
+## Notes: Field observations and contextual actions for the local Visor launcher
+Drops.lua
+VisorField.lua

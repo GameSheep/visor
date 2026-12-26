@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass, field
 import enum
 import json
 import math
+import os
 import random
 import re
 import threading
@@ -380,8 +381,33 @@ class GameExperienceStore:
 
         md_path = self.markdown_path(game)
         with self._lock:
-            md_path.write_text("\n".join(lines), encoding="utf-8")
+            tmp = md_path.with_name(md_path.name + ".tmp")
+            tmp.write_text("\n".join(lines), encoding="utf-8")
+            os.replace(tmp, md_path)
         return {"total": len(deduped), "wins": len(wins), "pitfalls": len(pitfalls)}
+
+    def delete_entries(
+        self,
+        game: str,
+        *,
+        predicate: Callable[[GameExperienceEntry], bool],
+    ) -> int:
+        """Delete entries matching `predicate` from `<game>.jsonl` and rebuild `<game>.md` atomically."""
+        idx_path = self._index_path(game)
+        if not idx_path.exists():
+            return 0
+        with self._lock:
+            entries = self.load_entries(game)
+            kept = [e for e in entries if not predicate(e)]
+            removed = len(entries) - len(kept)
+            if removed <= 0:
+                return 0
+            tmp = idx_path.with_name(idx_path.name + ".tmp")
+            text = "\n".join(json.dumps(asdict(e), ensure_ascii=False) for e in kept)
+            tmp.write_text((text + "\n") if text else "", encoding="utf-8")
+            os.replace(tmp, idx_path)
+        self.consolidate_markdown(game)
+        return removed
 
     def format_for_prompt(
         self,

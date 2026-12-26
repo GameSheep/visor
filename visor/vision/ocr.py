@@ -25,6 +25,12 @@ class BaseOCR:
     def read_text(self, frame_bgr, x: int, y: int, w: int, h: int) -> str:  # noqa: ANN001
         raise NotImplementedError
 
+    def read_words(
+        self, frame_bgr, x: int, y: int, w: int, h: int
+    ) -> list[tuple[str, int, int, int, int, float]]:
+        """Optional word-level OCR returning `(text, cx, cy, bw, bh, conf)` in frame coords."""
+        return []
+
 
 class NullOCR(BaseOCR):
     name = "null"
@@ -67,6 +73,45 @@ class TesseractOCR(BaseOCR):
         except Exception:  # noqa: BLE001
             return ""
         return text.strip()
+
+    def read_words(
+        self, frame_bgr, x: int, y: int, w: int, h: int
+    ) -> list[tuple[str, int, int, int, int, float]]:
+        h_img, w_img = frame_bgr.shape[:2]
+        x0, y0 = max(0, int(x)), max(0, int(y))
+        x1, y1 = min(w_img, int(x + w)), min(h_img, int(y + h))
+        if x1 <= x0 or y1 <= y0:
+            return []
+        roi = frame_bgr[y0:y1, x0:x1]
+        scaled = cv2_resize2x(roi)
+        gray = cvt_gray(scaled)
+        _, bw = cvt_threshold(gray)
+        try:
+            data = self._t.image_to_data(
+                bw, lang=self._lang, config="--psm 6", output_type=self._t.Output.DICT
+            )
+        except Exception:  # noqa: BLE001
+            return []
+        out: list[tuple[str, int, int, int, int, float]] = []
+        texts = data.get("text") or []
+        for i, raw in enumerate(texts):
+            word = (raw or "").strip()
+            if not word:
+                continue
+            try:
+                conf = float(data["conf"][i])
+            except (TypeError, ValueError, KeyError, IndexError):
+                conf = 0.0
+            if conf < 0:
+                continue
+            wx = int(data["left"][i]) / 2.0
+            wy = int(data["top"][i]) / 2.0
+            ww = max(1, round(int(data["width"][i]) / 2.0))
+            wh = max(1, round(int(data["height"][i]) / 2.0))
+            cx = round(x0 + wx + ww / 2.0)
+            cy = round(y0 + wy + wh / 2.0)
+            out.append((word, cx, cy, ww, wh, conf))
+        return out
 
 
 class PaddleOCR(BaseOCR):

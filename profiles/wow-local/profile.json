@@ -1,0 +1,64 @@
+{
+  "size": [
+    1280,
+    960
+  ],
+  "ui_style": "stock",
+  "regions": {},
+  "templates": {
+    "hud": {
+      "file": "hud.png",
+      "region": [
+        26,
+        21,
+        78,
+        61
+      ]
+    },
+    "disconnected": {
+      "file": "disconnected.png",
+      "region": [
+        545,
+        432,
+        187,
+        35
+      ]
+    },
+    "quests_open": {
+      "file": "quests_open.png",
+      "region": [
+        193,
+        143,
+        94,
+        34
+      ]
+    },
+    "world_map": {
+      "file": "world_map.png",
+      "region": [
+        598,
+        2,
+        88,
+        28
+      ]
+    },
+    "release_spirit": {
+      "file": "release_spirit.png",
+      "region": [
+        582,
+        210,
+        118,
+        27
+      ]
+    },
+    "finish": {
+      "file": "finish.png",
+      "region": [
+        53,
+        652,
+        100,
+        29
+      ]
+    }
+  }
+}

@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -312,23 +313,40 @@ def deterministic_task_summary(
         base = dict(champion.params if (champion and champion.params) else telemetry.strategy_params)
         cand_params = dict(base)
         # Domain-aware deterministic hill-climbing for racing / numeric control params
+        # Supports BOTH MiniKartTrackEnv keys AND real SuperTuxKart `STK_PARAM_BOUNDS` keys!
         if crashes > 0:
             if "drift_curvature_thresh" in cand_params:
                 cand_params["drift_curvature_thresh"] = float(cand_params["drift_curvature_thresh"]) - 0.14
             if "corner_brake_gain" in cand_params:
                 cand_params["corner_brake_gain"] = float(cand_params["corner_brake_gain"]) + 0.16
             if "steer_gain" in cand_params:
-                cand_params["steer_gain"] = float(cand_params["steer_gain"]) + 0.12
-            cand_hyp = "本轮发生撞墙，提前弯道漂移阈值并适度提高入弯减速与转向响应以消除碰撞损失"
+                cand_params["steer_gain"] = float(cand_params["steer_gain"]) + (0.06 if "kd_damp" in cand_params else 0.12)
+            if "kd_damp" in cand_params:
+                cand_params["kd_damp"] = float(cand_params["kd_damp"]) + 0.12
+            if "lookahead_px" in cand_params:
+                cand_params["lookahead_px"] = float(cand_params["lookahead_px"]) + 2.0
+            if "max_hold_ms" in cand_params:
+                cand_params["max_hold_ms"] = float(cand_params["max_hold_ms"]) - 8.0
+            if "deadzone" in cand_params:
+                cand_params["deadzone"] = float(cand_params["deadzone"]) - 0.005
+            cand_hyp = "本轮发生撞墙/偏离，增大阻尼与前瞻距离并缩短单次按键上限以提升过弯稳定性"
         else:
-            # Zero crashes: push straight-line speed & earlier nitro deployment
+            # Zero crashes: push straight-line speed, sharper corner response & tighter lookahead
             if "base_throttle" in cand_params:
                 cand_params["base_throttle"] = float(cand_params["base_throttle"]) + 0.08
             if "nitro_straight_thresh" in cand_params:
                 cand_params["nitro_straight_thresh"] = float(cand_params["nitro_straight_thresh"]) - 0.15
             if "corner_brake_gain" in cand_params:
                 cand_params["corner_brake_gain"] = float(cand_params["corner_brake_gain"]) - 0.06
-            cand_hyp = "已实现零撞墙，适当提高油门上限并放宽直道氮气触发条件以继续压低单圈耗时"
+            if "lookahead_px" in cand_params:
+                cand_params["lookahead_px"] = float(cand_params["lookahead_px"]) - 1.5
+            if "max_hold_ms" in cand_params:
+                cand_params["max_hold_ms"] = float(cand_params["max_hold_ms"]) + 6.0
+            if "kd_damp" in cand_params:
+                cand_params["kd_damp"] = float(cand_params["kd_damp"]) - 0.08
+            if "local_model_weight" in cand_params:
+                cand_params["local_model_weight"] = float(cand_params["local_model_weight"]) + 0.04
+            cand_hyp = "已实现零撞墙，适度收紧前瞻并释放转向节奏/油门上限以继续压低单圈耗时"
         # Perturb slightly if identical to an already-tried parameter vector
         tried = {json.dumps(r.get("strategy_params") or {}, sort_keys=True) for r in recent_runs}
         tried.add(json.dumps(clamp_params(telemetry.strategy_params, base, param_bounds), sort_keys=True))
@@ -408,7 +426,9 @@ class StrategyEvolver:
 
     def _save_champion(self, name: str, champ: ChampionStrategy) -> None:
         p = self.task_dir(name) / "champion.json"
-        p.write_text(json.dumps(champ.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(champ.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
 
     def load_history(self, name: str, limit: int = 30) -> list[dict[str, Any]]:
         p = self.task_dir(name) / "evolution_log.jsonl"
@@ -643,7 +663,9 @@ class StrategyEvolver:
             )
         lines.append("")
         out_path = self.task_dir(name) / "EVOLUTION.md"
-        out_path.write_text("\n".join(lines), encoding="utf-8")
+        tmp = out_path.with_name(out_path.name + ".tmp")
+        tmp.write_text("\n".join(lines), encoding="utf-8")
+        os.replace(tmp, out_path)
         return out_path
 
     def evolve_loop(

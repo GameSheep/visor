@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WoW 1.12 视觉与决策逐帧审核工作台</title>
+<style>
+  :root {
+    --bg: #0c1016;
+    --surface: #121821;
+    --surface-2: #18202c;
+    --surface-3: #1f2937;
+    --border: #253041;
+    --border-strong: #36455c;
+    --fg: #e6edf5;
+    --fg-muted: #93a4ba;
+    --fg-dim: #6c7d94;
+    --accent: #38bdf8;
+    --accent-bg: rgba(56, 189, 248, 0.14);
+    --ok: #34d399;
+    --ok-bg: rgba(52, 211, 153, 0.14);
+    --warn: #fbbf24;
+    --warn-bg: rgba(251, 191, 36, 0.14);
+    --bad: #f87171;
+    --bad-bg: rgba(248, 113, 113, 0.15);
+    --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    --sans: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 13px/1.5 var(--sans);
+    overflow: hidden;
+  }
+  ::selection { background: rgba(56, 189, 248, 0.32); color: #fff; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a3648; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3b4b63; }
+
+  .app {
+    display: grid;
+    grid-template-rows: 50px 1fr;
+    height: 100vh;
+  }
+
+  /* Top bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+  }
+  .brand svg { width: 18px; height: 18px; color: var(--accent); flex-shrink: 0; }
+  .cat-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex: 1;
+    min-width: 0;
+  }
+  .cat-bar::-webkit-scrollbar { display: none; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  .pill:hover { background: var(--surface-2); color: var(--fg); }
+  .pill.active {
+    background: var(--accent-bg);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .pill .cnt {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    opacity: 0.85;
+  }
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .progress-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+  .progress-chip b { color: var(--fg); }
+  .progress-chip .fix-cnt { color: var(--bad); font-weight: 600; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-3); border-color: var(--accent); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn.primary {
+    background: #0284c7;
+    border-color: #0ea5e9;
+    color: #fff;
+    font-weight: 600;
+  }
+  .btn.primary:hover:not(:disabled) { background: #0369a1; }
+  .btn svg { width: 14px; height: 14px; }
+
+  /* Workspace 3-pane grid */
+  .workspace {
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr) 430px;
+    min-height: 0;
+  }
+
+  /* Left Sidebar: Paginated List */
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    min-height: 0;
+  }
+  .side-filters {
+    padding: 8px 10px;
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .side-filters input, .side-filters select {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12px;
+    padding: 5px 8px;
+    min-width: 0;
+  }
+  .side-filters input { flex: 1; }
+  .side-filters select { width: 88px; }
+  .list-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 6px;
+  }
+  .row-item {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    text-align: left;
+    padding: 7px 9px;
+    margin-bottom: 3px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+    transition: background 100ms ease, border-color 100ms ease;
+  }
+  .row-item:hover { background: var(--surface-2); }
+  .row-item.active {
+    background: var(--surface-2);
+    border-color: rgba(56, 189, 248, 0.55);
+  }
+  .row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .row-id {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #334155;
+    flex-shrink: 0;
+  }
+  .dot.approve { background: var(--ok); }
+  .dot.fix { background: var(--bad); }
+  .dot.question { background: var(--warn); }
+  .row-sub {
+    font-size: 11px;
+    color: var(--fg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .row-tags {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .mini-tag {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--surface-3);
+    color: var(--fg-muted);
+    font-family: var(--mono);
+  }
+  .mini-tag.t-heading_flip { background: rgba(248, 113, 113, 0.16); color: #fca5a5; }
+  .mini-tag.t-cliff_stuck { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+  .mini-tag.t-vlm_stale { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; }
+  .mini-tag.t-moving_fp { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; }
+  .mini-tag.t-logs_history { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+  .mini-tag.t-turnin { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+  .mini-tag.t-video_biomes { background: rgba(167, 139, 250, 0.16); color: #ddd6fe; }
+  .mini-tag.t-note { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; }
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+
+  /* Center Stage */
+  .stage {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: #080b10;
+  }
+  .stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 14px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .stage-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+  .stage-title h2 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .stage-meta {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: var(--surface-3);
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .seg button:disabled { opacity: 0.35; cursor: not-allowed; }
+  .viewport {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .img-wrap {
+    position: relative;
+    max-width: 100%;
+    max-height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .img-wrap img#mainImg {
+    max-width: 100%;
+    max-height: calc(100vh - 180px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #000;
+    display: block;
+    transition: opacity 120ms ease;
+  }
+  .img-wrap img.loading { opacity: 0.45; }
+  .minimap-dock {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background: rgba(12, 16, 22, 0.92);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+  }
+  .minimap-dock.hidden { display: none; }
+  .minimap-dock img {
+    width: 128px;
+    height: 128px;
+    image-rendering: pixelated;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    display: block;
+  }
+  .minimap-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 8px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .lg-old { color: var(--bad); }
+  .lg-new { color: var(--ok); }
+  .lg-obj { color: var(--accent); }
+  .lg-gps { color: var(--warn); opacity: 0.85; }
+  .sec-cue-sub { font-size: 9px; opacity: 0.88; display: block; line-height: 1.1; margin-top: 1px; }
+
+  .stage-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    color: var(--fg-muted);
+  }
+  .kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--fg);
+  }
+
+  /* Right Inspector & Review Form */
+  .inspector {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    min-height: 0;
+  }
+  .insp-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sec-title {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-muted);
+    letter-spacing: 0.02em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .highlights {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .hl-item {
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: var(--accent-bg);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    color: #bae6fd;
+    font-size: 12px;
+  }
+  .cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .cmp-table th, .cmp-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  .cmp-table th {
+    color: var(--fg-dim);
+    font-weight: 500;
+    font-size: 11px;
+  }
+  .cmp-table td.mono { font-family: var(--mono); font-size: 11.5px; }
+  .val-ok { color: var(--ok); font-weight: 600; }
+  .val-bad { color: var(--bad); font-weight: 600; }
+  .val-warn { color: var(--warn); font-weight: 600; }
+
+  .sector-strip {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 3px;
+    margin-top: 6px;
+  }
+  .sec-cell {
+    text-align: center;
+    padding: 3px 0;
+    border-radius: 4px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+  }
+  .sec-cell.c4 { border-color: var(--fg); font-weight: 700; }
+  .sec-cell.r-hi { background: rgba(248, 113, 113, 0.24); color: #fecaca; }
+  .sec-cell.r-md { background: rgba(251, 191, 36, 0.22); color: #fde68a; }
+  .sec-cell.r-lo { background: rgba(52, 211, 153, 0.20); color: #a7f3d0; }
+
+  .cmd-block {
+    padding: 9px 10px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .state-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--surface-3);
+    color: var(--fg);
+  }
+  .state-badge.new { background: var(--ok-bg); color: var(--ok); }
+  .cmd-reason {
+    font-size: 12px;
+    color: var(--fg);
+    line-height: 1.45;
+    word-break: break-word;
+  }
+  .cmd-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .cmd-chip {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    color: #fde68a;
+  }
+  .cmd-chip.none {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--fg-dim);
+  }
+  details summary {
+    cursor: pointer;
+    font-size: 11px;
+    color: var(--fg-dim);
+    user-select: none;
+  }
+  details pre {
+    margin: 5px 0 0;
+    padding: 6px 8px;
+    background: #090d12;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font: 11px/1.4 var(--mono);
+    color: var(--fg-muted);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+  .note-hint { font-size: 11px; color: var(--fg-dim); }
+
+  /* Sticky Review Form at bottom of right pane */
+  .review-box {
+    border-top: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    padding: 11px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .verdict-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr) auto;
+    gap: 6px;
+  }
+  .v-btn {
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 100ms ease;
+  }
+  .v-btn:hover { color: var(--fg); border-color: var(--fg-muted); }
+  .v-btn.active-approve { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .v-btn.active-fix { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+  .v-btn.active-question { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  .qtag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .qtag {
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg-muted);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .qtag.active {
+    background: var(--bad-bg);
+    border-color: rgba(248, 113, 113, 0.6);
+    color: #fecaca;
+  }
+  .review-box textarea, .review-box input[type=text] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--fg);
+    font: inherit;
+    font-size: 12.5px;
+    padding: 6px 8px;
+    resize: vertical;
+  }
+  .review-box textarea { min-height: 54px; max-height: 110px; }
+  .review-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .save-msg {
+    font-size: 11.5px;
+    color: var(--ok);
+    min-height: 16px;
+  }
+
+  /* Export Drawer Overlay */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 12, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+  }
+  .drawer-backdrop.open { display: flex; }
+  .drawer {
+    width: min(760px, 92vw);
+    max-height: 82vh;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-head h3 { margin: 0; font-size: 14px; }
+  .drawer pre {
+    flex: 1;
+    margin: 0;
+    padding: 12px 14px;
+    overflow: auto;
+    font: 12px/1.55 var(--mono);
+    color: var(--fg);
+    background: var(--bg);
+    white-space: pre-wrap;
+  }
+  .drawer-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 14px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--fg-muted);
+  }
+
+  @media (max-width: 1120px) {
+    .workspace { grid-template-columns: 220px minmax(0, 1fr) 360px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      <span>WoW 逐帧审核台</span>
+    </div>
+    <nav class="cat-bar" id="catBar" aria-label="样本分类"></nav>
+    <div class="top-right">
+      <div class="progress-chip" id="progChip">加载中...</div>
+      <button class="btn" id="btnExport" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>导出意见</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="side-filters">
+        <input id="searchBox" type="search" placeholder="搜索步号/状态/意见...">
+        <select id="statusFilter" aria-label="审核状态筛选">
+          <option value="all">全部状态</option>
+          <option value="unreviewed">未审核</option>
+          <option value="fix">需修改</option>
+          <option value="question">待确认</option>
+          <option value="approve">已通过</option>
+        </select>
+      </div>
+      <div class="list-scroll" id="listWrap"></div>
+      <div class="pager">
+        <button class="btn" id="prevPage" type="button">上一页</button>
+        <span id="pageInfo">1 / 1</span>
+        <button class="btn" id="nextPage" type="button">下一页</button>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <div class="stage-bar">
+        <div class="stage-title">
+          <h2 id="itemTitle">请选择左侧一帧开始审核</h2>
+          <span class="stage-meta" id="itemMeta"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="seg" role="group" aria-label="图像视图">
+            <button type="button" data-view="overlay" class="active">OpenCV叠加</button>
+            <button type="button" data-view="raw">实机原图</button>
+            <button type="button" data-view="debug" id="btnDbgView">历史调试图</button>
+          </div>
+          <div class="seg" role="group" aria-label="分辨率">
+            <button type="button" data-w="960" class="active">960p流畅</button>
+            <button type="button" data-w="1280">1280原画</button>
+          </div>
+          <button class="btn" id="btnToggleMini" type="button">小地图放大</button>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <div class="img-wrap">
+          <img id="mainImg" alt="当前审核帧" decoding="async">
+        </div>
+        <div class="minimap-dock" id="minimapDock">
+          <img id="miniImg" alt="小地图朝向放大对比" decoding="async">
+          <div class="minimap-legend">
+            <span class="lg-new" id="lgNew" title="修复后角色箭头朝向（从蓝色轴心起画）">NEW -</span>
+            <span class="lg-obj" id="lgObj" title="小地图边沿的任务/复活点目标箭头方向">OBJ -</span>
+            <span class="lg-old" id="lgOld" title="历史日志旧朝向读数">OLD -</span>
+            <span class="lg-gps" id="lgGps" title="上次移动的历史位移方向（静止时可能滞后）">GPS -</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-foot">
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn" id="btnPrevItem" type="button">上一帧 (←)</button>
+          <button class="btn" id="btnNextItem" type="button">下一帧 (→)</button>
+          <button class="btn" id="btnOnlyUnrev" type="button" title="一键切换仅看未审核帧">只看未审</button>
+          <span id="posCounter" style="font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap">0 / 0</span>
+        </div>
+        <div>
+          <span class="kbd">←</span><span class="kbd">→</span> 切帧 ·
+          <span class="kbd">Space</span> 原图/叠加 ·
+          <span class="kbd">1</span> 通过 ·
+          <span class="kbd">2</span> 需修改 ·
+          <span class="kbd">3</span> 待确认 ·
+          <span class="kbd">Ctrl+Enter</span> 保存并下一帧
+        </div>
+      </div>
+    </main>
+
+    <section class="inspector">
+      <div class="insp-scroll" id="inspBody">
+        <div class="note-hint">选中一帧后，这里会展示视觉判断明细、修复前后对比与得到的命令。</div>
+      </div>
+
+      <form class="review-box" id="reviewForm">
+        <div class="verdict-row">
+          <button type="button" class="v-btn" data-st="approve">通过 (1)</button>
+          <button type="button" class="v-btn" data-st="fix">需修改 (2)</button>
+          <button type="button" class="v-btn" data-st="question">待确认 (3)</button>
+          <button type="button" class="btn" id="btnClearVerdict" title="清除本帧标记">清除</button>
+        </div>
+        <div class="qtag-row" id="qtagRow"></div>
+        <textarea id="commentInput" placeholder="写下你的判断意见（例如：这里右前方是开阔草坡，不应判死胡同，应该右转30°绕开）"></textarea>
+        <input id="expectedInput" type="text" placeholder="期望判断或命令（可选，例如：不避障继续直走 / 右转45° / 不发VLM）">
+        <div class="review-actions">
+          <span class="save-msg" id="saveMsg"></span>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn" id="btnSaveOnly">保存</button>
+            <button type="submit" class="btn primary" id="btnSaveNext">保存并下一帧</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+
+<div class="drawer-backdrop" id="exportModal">
+  <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="exportHeading">
+    <div class="drawer-head">
+      <h3 id="exportHeading">审核意见汇总（已实时写入 logs/wow-review-feedback.json）</h3>
+      <button type="button" class="btn" id="btnCloseExport">关闭</button>
+    </div>
+    <pre id="exportText">加载中...</pre>
+    <div class="drawer-foot">
+      <span id="exportPathHint">修改意见已实时持久化，直接在对话里说“按审核意见修改”即可。</span>
+      <button type="button" class="btn primary" id="btnCopyExport">复制 Markdown</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CATEGORIES = [
+  { key: "logs_history", label: "历史实机" },
+  { key: "video_biomes", label: "多地图帧" },
+  { key: "diff", label: "修复变化" },
+  { key: "cliff_stuck", label: "山壁顶墙" },
+  { key: "moving_fp", label: "行进报阻" },
+  { key: "heading_flip", label: "小地图翻转" },
+  { key: "control", label: "对照组" },
+  { key: "all", label: "全部" },
+];
+const QUICK_TAGS = [
+  "朝向仍不准",
+  "这里应判阻挡",
+  "这里不应避障",
+  "命令方向不对",
+  "转向幅度太大",
+  "不该发VLM",
+  "其它逻辑问题",
+];
+const TAG_LABELS = {
+  logs_history: "历史实机",
+  turnin: "交任务",
+  video_biomes: "多地图",
+  heading_flip: "+120°纠偏",
+  cliff_stuck: "山壁顶墙",
+  moving_fp: "行进报阻",
+  vlm_stale: "VLM过期",
+  control: "对照",
+  diff: "有变化",
+};
+
+const state = {
+  category: "logs_history",
+  status: "all",
+  search: "",
+  page: 1,
+  pageSize: 20,
+  totalPages: 1,
+  allIds: [],
+  activeId: null,
+  activeItem: null,
+  view: "overlay",
+  maxW: 960,
+  showMini: true,
+  formStatus: "",
+  formTags: new Set(),
+  feedbackPath: "",
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function fmtDeg(v) { return v === null || v === undefined ? "-" : `${Number(v).toFixed(1)}°`; }
+function fmtNum(v, d = 2) { return v === null || v === undefined ? "-" : Number(v).toFixed(d); }
+
+async function fetchJson(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function renderQuickTags() {
+  const wrap = $("qtagRow");
+  wrap.innerHTML = QUICK_TAGS.map((t) =>
+    `<button type="button" class="qtag${state.formTags.has(t) ? " active" : ""}" data-qtag="${esc(t)}">${esc(t)}</button>`
+  ).join("");
+  wrap.querySelectorAll(".qtag").forEach((btn) => {
+    btn.onclick = () => {
+      const t = btn.dataset.qtag;
+      if (state.formTags.has(t)) state.formTags.delete(t);
+      else {
+        state.formTags.add(t);
+        if (!state.formStatus) setFormStatus("fix");
+      }
+      renderQuickTags();
+    };
+  });
+}
+
+function setFormStatus(st) {
+  state.formStatus = st;
+  document.querySelectorAll(".v-btn").forEach((btn) => {
+    btn.className = "v-btn";
+    if (btn.dataset.st === st && st) btn.classList.add(`active-${st}`);
+  });
+}
+
+async function loadMeta() {
+  const meta = await fetchJson("/api/meta");
+  state.feedbackPath = meta.feedback_path || "";
+  const r = meta.reviews;
+  const dd = meta.dedup || {};
+  const unrevCnt = Math.max(0, (r.total || 0) - (r.reviewed || 0));
+  const ddTitle = dd.dropped_total
+    ? `已自动折叠 ${dd.dropped_total} 张重复/高度相近帧（原文件保留在磁盘，已审 ${dd.protected_reviewed || 0} 帧与对照组完整保留）`
+    : "";
+  const ddHtml = dd.dropped_total
+    ? ` · <span style="color:var(--accent);font-weight:600" title="${esc(ddTitle)}">去重 -${dd.dropped_total}</span>`
+    : "";
+  $("progChip").innerHTML = `已审 <b>${r.reviewed}</b>/${r.total} · 通过 <b>${r.approve}</b> · <span class="fix-cnt">需改 ${r.fix}</span> · 待定 <b>${r.question}</b>${ddHtml}`;
+  const optUnrev = $("statusFilter").querySelector('option[value="unreviewed"]');
+  if (optUnrev) optUnrev.textContent = `未审核 (${unrevCnt})`;
+  $("btnOnlyUnrev").classList.toggle("primary", state.status === "unreviewed");
+  const bar = $("catBar");
+  bar.innerHTML = CATEGORIES.map((c) => {
+    const cnt = meta.categories[c.key] ?? 0;
+    return `<button type="button" class="pill${state.category === c.key ? " active" : ""}" data-cat="${c.key}">${esc(c.label)} <span class="cnt">${cnt}</span></button>`;
+  }).join("");
+  bar.querySelectorAll(".pill").forEach((b) => {
+    b.onclick = () => {
+      state.category = b.dataset.cat;
+      state.page = 1;
+      loadMeta();
+      loadList(true);
+    };
+  });
+}
+
+async function loadList(selectFirst = false) {
+  const params = new URLSearchParams({
+    category: state.category,
+    status: state.status,
+    search: state.search,
+    page: String(state.page),
+    page_size: String(state.pageSize),
+  });
+  const data = await fetchJson(`/api/list?${params}`);
+  state.page = data.page;
+  state.totalPages = data.total_pages;
+  state.allIds = data.all_ids || [];
+
+  $("pageInfo").textContent = `${data.page} / ${data.total_pages} (${data.total})`;
+  $("prevPage").disabled = data.page <= 1;
+  $("nextPage").disabled = data.page >= data.total_pages;
+
+  const wrap = $("listWrap");
+  if (!data.items.length) {
+    wrap.innerHTML = `<div style="padding:18px 10px;color:var(--fg-dim);text-align:center">当前筛选下没有匹配帧</div>`;
+    updateNavButtons();
+    return;
+  }
+
+  wrap.innerHTML = data.items.map((it) => {
+    const pills = (it.tags || [])
+      .filter((t) => t !== "diff" && TAG_LABELS[t])
+      .slice(0, 3)
+      .map((t) => `<span class="mini-tag t-${esc(t)}">${esc(TAG_LABELS[t])}</span>`)
+      .join("");
+    const noteBadge = it.has_note ? `<span class="mini-tag t-note">有意见</span>` : "";
+    const active = it.id === state.activeId ? " active" : "";
+    return `<button type="button" class="row-item${active}" data-id="${esc(it.id)}">
+      <div class="row-head">
+        <span class="row-id"><span class="dot ${esc(it.review_status)}"></span>${esc(it.step_id != null ? `#${it.step_id}` : it.id)}</span>
+        <span style="font-size:10.5px;color:var(--fg-dim);font-family:var(--mono)">${esc(it.old_state || "")}</span>
+      </div>
+      <div class="row-sub" title="${esc(it.summary)}">${esc(it.summary)}</div>
+      <div class="row-tags">${pills}${noteBadge}</div>
+    </button>`;
+  }).join("");
+
+  wrap.querySelectorAll(".row-item").forEach((el) => {
+    el.onclick = () => selectItem(el.dataset.id);
+  });
+
+  if (selectFirst || !state.activeId || !state.allIds.includes(state.activeId)) {
+    if (data.items[0]) await selectItem(data.items[0].id);
+  } else {
+    updateNavButtons();
+  }
+}
+
+function updateNavButtons() {
+  const idx = state.allIds.indexOf(state.activeId);
+  $("posCounter").textContent = idx >= 0 ? `${idx + 1} / ${state.allIds.length}` : `0 / ${state.allIds.length}`;
+  $("btnPrevItem").disabled = idx <= 0;
+  $("btnNextItem").disabled = idx < 0 || idx >= state.allIds.length - 1;
+}
+
+function updateMainImage() {
+  const it = state.activeItem;
+  if (!it) return;
+  let v = state.view;
+  if (v === "debug" && !it.debug_img_abs) v = "overlay";
+  if (it.is_indoor_crop && v === "overlay") v = "raw";
+  const img = $("mainImg");
+  img.classList.add("loading");
+  img.onload = () => img.classList.remove("loading");
+  img.onerror = () => img.classList.remove("loading");
+  img.src = `/api/image/${encodeURIComponent(it.id)}?view=${v}&w=${state.maxW}&v=4`;
+
+  const dock = $("minimapDock");
+  const nvMini = it.new_vision || {};
+  const sctxMini = nvMini.screen_ctx || {};
+  const hasMini = sctxMini.ui_modal !== "system_options" && sctxMini.ui_modal !== "world_map" && (it.source === "session8_raw" || it.source === "logs_history" || it.source === "turnin_shots" || it.source === "control_h45" || it.is_indoor_crop || nvMini.heading_deg != null);
+  if (state.showMini && hasMini) {
+    dock.classList.remove("hidden");
+    $("miniImg").src = `/api/image/${encodeURIComponent(it.id)}?view=minimap&v=4`;
+    const ov = it.old_vision || {};
+    const nv = it.new_vision || {};
+    $("lgOld").textContent = `OLD ${fmtDeg(ov.measured_deg)}`;
+    $("lgNew").textContent = sctxMini.minimap_occluded && nv.heading_deg == null ? "NEW 时钟遮挡" : `NEW ${fmtDeg(nv.heading_deg)}`;
+    $("lgObj").textContent = `OBJ ${fmtDeg(nv.rim_obj_deg)}`;
+    $("lgGps").textContent = `GPS ${fmtDeg(ov.gps_deg)}`;
+  } else {
+    dock.classList.add("hidden");
+  }
+}
+
+function renderInspector(it) {
+  const ov = it.old_vision || {};
+  const nv = it.new_vision || {};
+  const ocv = ov.cv_scan || {};
+  const ncv = nv.cv_scan || {};
+  const od = it.old_decision || {};
+  const nd = it.new_decision || {};
+  const ctx = it.context || {};
+
+  const hdgDelta = nv.heading_delta_deg;
+  const hdgCls = hdgDelta !== null && hdgDelta !== undefined && Math.abs(hdgDelta) >= 35 ? "val-ok" : "";
+  const oldBlocked = typeof ocv.c === "number" ? (ocv.c >= 0.62 ? "阻挡" : "畅通") : "-";
+  const newBlocked = ncv.valid ? (ncv.center_blocked ? (ncv.dead_end ? "死胡同" : "阻挡") : "畅通") : "-";
+  const newBlkCls = ncv.center_blocked ? (ncv.dead_end ? "val-bad" : "val-warn") : "val-ok";
+
+  const CUE_ZH = { OPEN: "畅", CLIFF: "坡", WALL: "墙", DARK: "暗", BAR: "栏", PINCH: "缝" };
+  const CUE_FULL = { OPEN: "畅通", CLIFF: "陡坡山壁", WALL: "建筑墙体", DARK: "树干暗障", BAR: "围栏杂障", PINCH: "窄缝夹角" };
+  const sectorCues = Array.isArray(ncv.sector_cues) && ncv.sector_cues.length === 9 ? ncv.sector_cues : [];
+  const sectorHtml = Array.isArray(ncv.sector_risks) && ncv.sector_risks.length === 9
+    ? `<div class="sector-strip">${ncv.sector_risks.map((v, i) => {
+        const cls = v >= 0.72 ? "r-hi" : v >= 0.55 ? "r-md" : "r-lo";
+        const c = sectorCues[i] || "OPEN";
+        const tip = `扇区 ${i}${i === 4 ? "（正前方）" : ""} · 风险 ${v.toFixed(2)} · OpenCV语义: ${CUE_FULL[c] || c}`;
+        return `<div class="sec-cell ${cls}${i === 4 ? " c4" : ""}" title="${esc(tip)}">${v.toFixed(2)}<span class="sec-cue-sub">${esc(CUE_ZH[c] || c)}</span></div>`;
+      }).join("")}</div>
+      <div class="note-hint" style="margin-top:4px">9格数字 = 左(-44°)到右(+44°)各扇区阻挡风险（0.00畅通 → 1.00阻挡，高亮中格=正前方；坡=陡坡山壁/墙=建筑墙体/暗=树干暗障/缝=窄缝夹角/栏=围栏）</div>`
+    : "";
+
+  const hlHtml = (it.highlights && it.highlights.length)
+    ? `<div><div class="sec-title">关键变化与定位</div><div class="highlights">${it.highlights.map((h) => `<div class="hl-item">${esc(h)}</div>`).join("")}</div></div>`
+    : "";
+
+  const oldCmdChips = (od.cmds_human && od.cmds_human.length)
+    ? od.cmds_human.map((c) => `<span class="cmd-chip">${esc(c)}</span>`).join("")
+    : `<span class="cmd-chip none">无按键/鼠标命令（保持或等待）</span>`;
+
+  const newCmdHtml = nd.available
+    ? `<div class="cmd-block">
+        <div class="cmd-head">
+          <span class="state-badge new">${esc(nd.state || "-")}</span>
+          <span class="note-hint">单帧修复版试跑</span>
+        </div>
+        <div class="cmd-reason">${esc(nd.reason || "-")}</div>
+        <div class="cmd-chips">${(nd.cmds_human && nd.cmds_human.length)
+          ? nd.cmds_human.map((c) => `<span class="cmd-chip">${esc(c)}</span>`).join("")
+          : `<span class="cmd-chip none">无按键/鼠标命令</span>`}</div>
+        <div class="note-hint">${esc(nd.note || "")}</div>
+        ${nd.cmds && nd.cmds.length ? `<details><summary>展开试跑原始命令 JSON</summary><pre>${esc(JSON.stringify(nd.cmds, null, 2))}</pre></details>` : ""}
+      </div>`
+    : `<div class="cmd-block"><div class="note-hint">${esc(nd.note || "无单帧决策试跑")}</div></div>`;
+
+  const vlmHtml = it.vlm_event
+    ? `<div>
+        <div class="sec-title">附近历史 VLM 看图事件</div>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="state-badge">${esc(it.vlm_event.action || "-")}</span>
+            <span class="note-hint">${esc(it.vlm_event.kind || "")} · rel ${esc(it.vlm_event.rel_deg ?? "-")}° · ${esc(Math.round(it.vlm_event.latency_ms || 0))}ms</span>
+          </div>
+          <div class="cmd-reason">${esc(it.vlm_event.description || "-")}</div>
+        </div>
+      </div>`
+    : "";
+
+  const sctx = nv.screen_ctx || {};
+  const mkDetail = Array.isArray(nv.markers_detail) ? nv.markers_detail : [];
+  const mkSummary = mkDetail.length
+    ? mkDetail.map((m) => esc(m.label || m.kind)).join(" · ")
+    : `任务标 ${nv.markers_count ?? 0}`;
+  const uiExtras = [];
+  if (sctx.ui_modal && sctx.ui_modal !== "none") uiExtras.push(`界面:${sctx.ui_modal_zh || sctx.ui_modal}`);
+  if (sctx.red_error_text) uiExtras.push("上方红字告警");
+  if (sctx.target_behind) uiExtras.push("脚下/背后有目标");
+  else if (sctx.target_melee_close) uiExtras.push("近战贴脸目标");
+  else if (sctx.target_kind && sctx.target_kind !== "none") {
+    const tkZh = { hostile: "敌对目标", neutral: "中立怪目标", friendly: "友方NPC" }[sctx.target_kind] || sctx.target_kind;
+    uiExtras.push(tkZh + (sctx.target_ring_rel_deg != null ? `(${sctx.target_ring_rel_deg >= 0 ? "+" : ""}${sctx.target_ring_rel_deg}°)` : ""));
+  }
+  if (ncv.need_backstep) uiExtras.push("贴墙需先后退(S)");
+  if (sctx.minimap_occluded) uiExtras.push("小地图被时钟遮挡");
+  const uiSummaryHtml = uiExtras.length ? esc(uiExtras.join(" · ")) : "正常3D画面";
+
+  $("inspBody").innerHTML = `
+    ${hlHtml}
+    <div>
+      <div class="sec-title"><span>视觉判断明细（修复前 vs 修复后）</span><span style="font-family:var(--mono);font-size:11px">${ncv.elapsed_ms ? ncv.elapsed_ms + "ms" : ""}</span></div>
+      <table class="cmp-table">
+        <thead><tr><th>项目</th><th>修复前（日志）</th><th>修复后（当前）</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>画面语义 / UI</td>
+            <td class="mono" style="color:var(--fg-dim)">旧版未识别</td>
+            <td class="mono">${uiSummaryHtml}</td>
+          </tr>
+          <tr>
+            <td>小地图朝向</td>
+            <td class="mono">${fmtDeg(ov.measured_deg)}${ov.estimated_deg != null ? `<br><span style="color:var(--fg-dim)">估 ${fmtDeg(ov.estimated_deg)}</span>` : ""}</td>
+            <td class="mono ${hdgCls}">${sctx.minimap_occluded && nv.heading_deg == null ? `<span class="val-warn">时钟遮挡</span>` : fmtDeg(nv.heading_deg)}${hdgDelta != null ? `<br><span style="color:var(--fg-dim)">Δ ${hdgDelta >= 0 ? "+" : ""}${hdgDelta}°</span>` : ""}</td>
+          </tr>
+          <tr>
+            <td>小地图边沿标</td>
+            <td class="mono" style="color:var(--fg-dim)">旧版未识别</td>
+            <td class="mono">${nv.rim_obj_deg != null ? `${fmtDeg(nv.rim_obj_deg)}<br><span style="color:var(--fg-dim)">距角色 ${nv.facing_vs_obj_deg >= 0 ? "+" : ""}${nv.facing_vs_obj_deg}°</span>` : "无边沿标"}</td>
+          </tr>
+          <tr>
+            <td>GPS 参照</td>
+            <td class="mono">${fmtDeg(ov.gps_deg)}</td>
+            <td class="mono">${nv.heading_vs_gps_deg != null ? `新-GPS ${nv.heading_vs_gps_deg >= 0 ? "+" : ""}${nv.heading_vs_gps_deg}°` : "-"}</td>
+          </tr>
+          <tr>
+            <td>OpenCV 理解</td>
+            <td class="mono">${ocv.c != null ? `${fmtNum(ocv.c)} (${oldBlocked})` : "-"}</td>
+            <td class="mono"><span class="${newBlkCls}">${ncv.valid ? `${fmtNum(ncv.center_risk)} (${newBlocked}·${esc(ncv.blocked_cue_zh || "畅通")})` : "-"}</span>${ncv.valid ? `<br><span style="color:var(--fg-dim)">天空:${ncv.sky_visible ? "有" : "无"} · 净宽:${ncv.corridor_width ?? "-"}格</span>` : ""}</td>
+          </tr>
+          <tr>
+            <td>左 / 右风险</td>
+            <td class="mono">${ocv.l != null ? `${fmtNum(ocv.l)} / ${fmtNum(ocv.r)}` : "-"}</td>
+            <td class="mono">${ncv.valid ? `${fmtNum(ncv.left_risk)} / ${fmtNum(ncv.right_risk)} · 建议 ${ncv.best_steer_deg >= 0 ? "+" : ""}${ncv.best_steer_deg}°` : "-"}</td>
+          </tr>
+          <tr>
+            <td>运动 / 来源</td>
+            <td class="mono">${ctx.w_was_held !== undefined ? `W=${ctx.w_was_held ? "按住" : "松开"} · 移${ctx.moved_yd != null ? ctx.moved_yd + "yd" : "-"}` : (ctx.pos ? `坐标 (${ctx.pos[0]}, ${ctx.pos[1]})` : esc(ctx.biome || ctx.source_group || "-"))}</td>
+            <td class="mono">血条 ${nv.plates_count ?? 0} · ${mkSummary}${nv.indoor && nv.indoor.is_indoor ? " · 室内" : ""}</td>
+          </tr>
+        </tbody>
+      </table>
+      ${sectorHtml}
+    </div>
+
+    <div>
+      <div class="sec-title">得到的命令 · 历史实跑记录</div>
+      <div class="cmd-block">
+        <div class="cmd-head">
+          <span class="state-badge">${esc(od.state || "-")}</span>
+          <span class="note-hint">${esc(it.ts || it.image_rel)}</span>
+        </div>
+        <div class="cmd-reason">${esc(od.reason || "-")}</div>
+        <div class="cmd-chips">${oldCmdChips}</div>
+        ${(od.why || (od.cmds && od.cmds.length)) ? `<details><summary>展开历史推理链 / 原始命令 JSON</summary><pre>${esc((od.why ? "why: " + od.why + "\n" : "") + JSON.stringify(od.cmds || [], null, 2))}</pre></details>` : ""}
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title">得到的命令 · 当前修复版试跑</div>
+      ${newCmdHtml}
+    </div>
+
+    ${vlmHtml}
+  `;
+}
+
+async function selectItem(id) {
+  if (!id) return;
+  state.activeId = id;
+  document.querySelectorAll(".row-item").forEach((el) => {
+    el.classList.toggle("active", el.dataset.id === id);
+  });
+  updateNavButtons();
+  $("saveMsg").textContent = "";
+
+  const it = await fetchJson(`/api/item/${encodeURIComponent(id)}`);
+  state.activeItem = it;
+  $("itemTitle").textContent = it.title;
+  const ctx = it.context || {};
+  $("itemMeta").textContent = ctx.lvl != null
+    ? `Lv${ctx.lvl} · HP ${ctx.hp}% · 速度 ${ctx.spd_yps ?? 0} yd/s · ${it.image_rel}`
+    : it.image_rel;
+  $("btnDbgView").disabled = !it.debug_img_abs;
+
+  updateMainImage();
+  renderInspector(it);
+
+  // Hydrate review form
+  const rev = it.review || {};
+  setFormStatus(rev.status || "");
+  state.formTags = new Set(rev.tags || []);
+  renderQuickTags();
+  $("commentInput").value = rev.comment || "";
+  $("expectedInput").value = rev.expected_action || "";
+}
+
+async function saveCurrent(advance = false) {
+  if (!state.activeId) return;
+  const payload = {
+    status: state.formStatus,
+    tags: Array.from(state.formTags),
+    comment: $("commentInput").value.trim(),
+    expected_action: $("expectedInput").value.trim(),
+  };
+  const res = await fetchJson(`/api/review/${encodeURIComponent(state.activeId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  $("saveMsg").textContent = `已保存 (${res.review.updated_at.slice(11)})`;
+  await loadMeta();
+  await loadList(false);
+  if (advance) navigateDelta(1);
+}
+
+async function navigateDelta(delta) {
+  const idx = state.allIds.indexOf(state.activeId);
+  if (idx < 0) return;
+  const nextIdx = idx + delta;
+  if (nextIdx < 0 || nextIdx >= state.allIds.length) return;
+  const targetPage = Math.floor(nextIdx / state.pageSize) + 1;
+  const nextId = state.allIds[nextIdx];
+  if (targetPage !== state.page) {
+    state.page = targetPage;
+    await loadList(false);
+  }
+  await selectItem(nextId);
+  const el = document.querySelector(`.row-item[data-id="${CSS.escape(nextId)}"]`);
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
+
+// Event bindings
+$("statusFilter").onchange = (e) => {
+  state.status = e.target.value;
+  state.page = 1;
+  $("btnOnlyUnrev").classList.toggle("primary", state.status === "unreviewed");
+  loadList(true);
+};
+$("btnOnlyUnrev").onclick = () => {
+  state.status = state.status === "unreviewed" ? "all" : "unreviewed";
+  $("statusFilter").value = state.status;
+  $("btnOnlyUnrev").classList.toggle("primary", state.status === "unreviewed");
+  state.page = 1;
+  loadList(true);
+};
+let searchTimer = null;
+$("searchBox").oninput = (e) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { state.search = e.target.value; state.page = 1; loadList(true); }, 200);
+};
+$("prevPage").onclick = () => { if (state.page > 1) { state.page--; loadList(true); } };
+$("nextPage").onclick = () => { if (state.page < state.totalPages) { state.page++; loadList(true); } };
+$("btnPrevItem").onclick = () => navigateDelta(-1);
+$("btnNextItem").onclick = () => navigateDelta(1);
+
+document.querySelectorAll("[data-view]").forEach((btn) => {
+  btn.onclick = () => {
+    state.view = btn.dataset.view;
+    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b === btn));
+    updateMainImage();
+  };
+});
+document.querySelectorAll("[data-w]").forEach((btn) => {
+  btn.onclick = () => {
+    state.maxW = Number(btn.dataset.w);
+    document.querySelectorAll("[data-w]").forEach((b) => b.classList.toggle("active", b === btn));
+    updateMainImage();
+  };
+});
+$("btnToggleMini").onclick = () => { state.showMini = !state.showMini; updateMainImage(); };
+
+document.querySelectorAll(".v-btn").forEach((btn) => {
+  btn.onclick = () => setFormStatus(btn.dataset.st);
+});
+$("btnClearVerdict").onclick = () => {
+  setFormStatus("");
+  state.formTags.clear();
+  renderQuickTags();
+  $("commentInput").value = "";
+  $("expectedInput").value = "";
+  saveCurrent(false);
+};
+$("btnSaveOnly").onclick = () => saveCurrent(false);
+$("reviewForm").onsubmit = (e) => { e.preventDefault(); saveCurrent(true); };
+
+// Export drawer
+$("btnExport").onclick = async () => {
+  $("exportModal").classList.add("open");
+  $("exportText").textContent = "生成中...";
+  const res = await fetch("/api/export?format=md");
+  $("exportText").textContent = await res.text();
+};
+$("btnCloseExport").onclick = () => $("exportModal").classList.remove("open");
+$("exportModal").onclick = (e) => { if (e.target === $("exportModal")) $("exportModal").classList.remove("open"); };
+$("btnCopyExport").onclick = async () => {
+  await navigator.clipboard.writeText($("exportText").textContent);
+  $("btnCopyExport").textContent = "已复制";
+  setTimeout(() => { $("btnCopyExport").textContent = "复制 Markdown"; }, 1400);
+};
+
+// Keyboard shortcuts (ignored while typing inside input/textarea unless Ctrl+Enter / Ctrl+S)
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+  const typing = tag === "textarea" || tag === "input";
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); saveCurrent(true); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveCurrent(false); return; }
+  if (typing) return;
+  if (e.key === "ArrowLeft" || e.key.toLowerCase() === "k") { e.preventDefault(); navigateDelta(-1); }
+  else if (e.key === "ArrowRight" || e.key.toLowerCase() === "j") { e.preventDefault(); navigateDelta(1); }
+  else if (e.key === " ") {
+    e.preventDefault();
+    state.view = state.view === "overlay" ? "raw" : "overlay";
+    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === state.view));
+    updateMainImage();
+  }
+  else if (e.key === "1") { setFormStatus("approve"); saveCurrent(false); }
+  else if (e.key === "2") { setFormStatus("fix"); $("commentInput").focus(); }
+  else if (e.key === "3") { setFormStatus("question"); $("commentInput").focus(); }
+  else if (e.key === "Escape") { $("exportModal").classList.remove("open"); }
+});
+
+renderQuickTags();
+loadMeta().then(() => loadList(true));
+</script>
+</body>
+</html>

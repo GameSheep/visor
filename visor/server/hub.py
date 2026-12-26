@@ -618,18 +618,21 @@ class Hub:
                         if self.ui_task is task:
                             self.ui_task = None
                 else:
-                    player = self.agent_player()
-                    if player is not None:
-                        evs = await loop.run_in_executor(
-                            None, player.on_scene, scene, None, frame)
-                        for e in evs or ():
-                            # 只把"决策级"的事件写进历史/审计：目标是新加的、
-                            # 技能结束要能复盘、被挡下要能看见原因。
-                            if e.get("kind") in ("goal", "goal_giveup", "skill_end",
-                                                 "idle", "blocked"):
-                                self._emit_event_log({"event": "agent", **e})
-                    else:
-                        await loop.run_in_executor(None, self.fsm.on_scene, scene)
+                    lesson_evs = await loop.run_in_executor(None, self.tick_lessons, scene, frame)
+                    lesson_acted = any(e.get("event") == "action_sent" for e in lesson_evs)
+                    if not lesson_acted:
+                        player = self.agent_player()
+                        if player is not None:
+                            evs = await loop.run_in_executor(
+                                None, player.on_scene, scene, None, frame)
+                            for e in evs or ():
+                                # 只把"决策级"的事件写进历史/审计：目标是新加的、
+                                # 技能结束要能复盘、被挡下要能看见原因。
+                                if e.get("kind") in ("goal", "goal_giveup", "skill_end",
+                                                     "idle", "blocked"):
+                                    self._emit_event_log({"event": "agent", **e})
+                        else:
+                            await loop.run_in_executor(None, self.fsm.on_scene, scene)
             except Exception:  # noqa: BLE001
                 log.exception("决策 tick 异常")
             finally:
@@ -654,6 +657,20 @@ class Hub:
 
             self.lessons = LessonDesk(self.profile)
         return self.lessons
+
+    def tick_lessons(self, scene: Any, frame: Any = None) -> list[dict]:
+        """在主决策节拍中运行已装填的现场教学规则，并记录验证事件。"""
+        if self.profile is None:
+            return []
+        if self.lessons is None and not (Path(self.profile.root) / "teaching").is_dir():
+            return []
+        desk = self.lesson_desk()
+        if desk is None:
+            return []
+        evs = desk.on_scene(scene, frame, executor=self.executor)
+        for ev in evs:
+            self._emit_event_log({"event": "lesson", **ev})
+        return evs
 
     def agent_player(self):
         """拿到游戏者实例；没开/没知识/构建失败都返回 None（退回 FSM）。

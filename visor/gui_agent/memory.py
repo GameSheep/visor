@@ -3,10 +3,18 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import time
 from pathlib import Path
 from typing import Any
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 class BoundedMemory:
@@ -60,7 +68,7 @@ class BoundedMemory:
         removed = before - len(deduped)
         if removed > 0:
             body_out = ("\n".join(header).rstrip() or "# Agent Memory") + "\n\n" + "\n".join(deduped) + "\n"
-            self.path.write_text(body_out, encoding="utf-8")
+            _atomic_write_text(self.path, body_out)
         return removed, f"记忆整理完成：合并清理 {removed} 条，保留 {len(deduped)} 条"
 
     def add(self, content: str, *, auto_consolidate: bool = False) -> tuple[bool, str]:
@@ -69,7 +77,7 @@ class BoundedMemory:
             return False, "记忆内容不能为空"
         self.path.parent.mkdir(parents=True, exist_ok=True)
         if not self.path.exists():
-            self.path.write_text("# Agent Memory\n\n", encoding="utf-8")
+            _atomic_write_text(self.path, "# Agent Memory\n\n")
         n, used, budget = self.stats()
         entry = f"- [{time.strftime('%Y-%m-%d %H:%M')}] {text}\n"
         if used + len(entry) > budget or (used / max(1, budget)) >= self.warn_at:
@@ -78,8 +86,8 @@ class BoundedMemory:
                 n, used, budget = self.stats()
             if used + len(entry) > budget or (used / max(1, budget)) >= self.warn_at:
                 return False, f"记忆已达上限（{used}/{budget} 字符），请先用 replace 合并旧条目"
-        with self.path.open("a", encoding="utf-8") as fh:
-            fh.write(entry)
+        cur = self.path.read_text(encoding="utf-8") if self.path.exists() else "# Agent Memory\n\n"
+        _atomic_write_text(self.path, cur + entry)
         return True, f"已写入记忆（{n + 1} 条）"
 
     def recall(self, query: str = "") -> list[str]:
@@ -107,7 +115,7 @@ class BoundedMemory:
                 out.append(ln)
         if not replaced:
             return False, f"未找到包含「{old_substring}」的条目"
-        self.path.write_text("".join(out), encoding="utf-8")
+        _atomic_write_text(self.path, "".join(out))
         return True, "已更新记忆条目"
 
 
@@ -134,8 +142,7 @@ class EpisodicMemory:
             return []
 
     def _save(self, items: list[dict[str, Any]]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(self.path, json.dumps(items, ensure_ascii=False, indent=2))
 
     def _load_lessons(self) -> list[dict[str, Any]]:
         if not self.lessons_path.exists():
@@ -147,11 +154,22 @@ class EpisodicMemory:
             return []
 
     def _save_lessons(self, items: list[dict[str, Any]]) -> None:
-        self.lessons_path.parent.mkdir(parents=True, exist_ok=True)
         # Keep most recent / highest-signal 200 lessons
         if len(items) > 200:
             items = sorted(items, key=lambda x: (int(x.get("hits", 1)), str(x.get("last_seen", ""))), reverse=True)[:200]
-        self.lessons_path.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+        _atomic_write_text(self.lessons_path, json.dumps(items, ensure_ascii=False, indent=2))
+
+    def delete_lessons_by_sig(self, action_sigs: set[str] | list[str]) -> int:
+        """Purge all lessons whose `action_sig` matches any key in `action_sigs`."""
+        sigs = {str(s) for s in action_sigs if s}
+        if not sigs or not self.lessons_path.exists():
+            return 0
+        store = self._load_lessons()
+        kept = [it for it in store if str(it.get("action_sig", "")) not in sigs]
+        removed = len(store) - len(kept)
+        if removed > 0:
+            self._save_lessons(kept)
+        return removed
 
     def record_lesson(
         self,

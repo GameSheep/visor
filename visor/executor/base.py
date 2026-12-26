@@ -170,22 +170,26 @@ class BaseExecutor(abc.ABC):
         log.info("执行器复位")
 
     def execute(self, cmd: Command) -> bool:
+        return self.execute_with_reason(cmd) is None
+
+    def execute_with_reason(self, cmd: Command) -> str | None:
+        """Return None on success, or the reason this command did not finish."""
         if cmd.op == "stop_all":
-            return self._release_all(panic=False)
+            return None if self._release_all(panic=False) else "release_failed"
         with self._output_lock:
             token = self._cancel
             if self.panicked:
                 self.dropped += 1
-                return False
+                return "panic"
         with self._action_lock:
             self._active_cancel = token
             try:
                 self._check_cancelled()
                 return self._execute_action(cmd)
-            except _InputCancelled:
+            except _InputCancelled as exc:
                 self.dropped += 1
                 self.cursor = None
-                return False
+                return str(exc) or "input_cancelled"
 
     def _release_all(self, *, panic: bool) -> bool:
         # 松手和一次物理写入互斥，无需等待轨迹、按住时间或连按间隔。
@@ -218,7 +222,7 @@ class BaseExecutor(abc.ABC):
         if self._active_cancel.wait(max(0.0, seconds)):
             raise _InputCancelled
 
-    def _execute_action(self, cmd: Command) -> bool:
+    def _execute_action(self, cmd: Command) -> str | None:
         if self.action_gate is not None and not self.action_gate():
             # 观察/暂停模式：想动，但不动。丢掉的计数要留着 —— 复盘时要能说
             # "我当时想做 A 但被暂停了"，而不是看起来整段什么都没发生。
@@ -231,7 +235,7 @@ class BaseExecutor(abc.ABC):
                      "suppressed": True})
                 if len(self.journal) > 500:
                     del self.journal[:-300]
-            return False
+            return "action_gate_closed"
         # 限速参数每帧跟随 config（配置页热更新后立即生效，不用重启）
         rate = (self.cfg.min_action_interval_ms, self.cfg.max_actions_per_sec,
                 getattr(self.cfg, "rate_floor_jitter", 0.0))
@@ -241,7 +245,7 @@ class BaseExecutor(abc.ABC):
         # 最小间隔：由限速器自己等到可发送（不依赖 sleep 精度，见 acquire 注释）
         if not self._limiter.acquire(0.25):
             self.dropped += 1
-            return False
+            return "rate_limited"
         self._check_cancelled()
         # 鼠标类命令先规划人类化轨迹（WindMouse），后端按点输出
         self.last_path = self._plan_mouse_path(cmd)
@@ -267,15 +271,15 @@ class BaseExecutor(abc.ABC):
             if plan is not None:
                 self.burst_aborted += 1
             raise
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
             log.exception("执行命令失败 op=%s", cmd.op)
-            return False
+            return f"backend_error: {exc}"
         with self._output_lock:
             self._check_cancelled()
             if self.last_path:
                 self.cursor = (self.last_path[-1].x, self.last_path[-1].y)
             self._record(cmd, len(self.last_path), self.click_press_ms, burst)
-        return True
+        return None
 
     def _record(self, cmd: Command, path_len: int, press_ms: int, burst: int) -> None:
         with self._lock:

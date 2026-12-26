@@ -12,6 +12,8 @@ build/
 
 # 敏感信息
 .token
+.env
+.env.local
 
 # 页面改过的配置（自动生成，删除即回滚到 config.yaml）
 config.runtime.yaml
@@ -88,3 +90,13 @@ game-guides.json.lock
 /desktop.local.yaml
 /desktop-experience/
 /webgame-experience/
+
+# 本地下载的大体积视觉 ONNX 权重（运行期按需拉取，不入库）
+models/*.onnx
+models/*.onnx.tmp
+
+# 本地克隆的第三方依赖（自带 .git 与 venv，按上游另行拉取）
+/third_party/
+
+# 临时测试产物
+/sum_test.xlsx

@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -226,8 +227,10 @@ class RuleStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         body = {"game": self.game, "rule": rule.to_dict(), "history": history,
                 "evidence": rule.evidence}
-        self.path(rule.id).write_text(
-            json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
+        p = self.path(rule.id)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
         return rule
 
     def add_evidence(self, rule: Rule, record: dict) -> Rule:
@@ -237,8 +240,10 @@ class RuleStore:
                                       "history": []}
         old["evidence"] = rule.evidence
         old["rule"] = rule.to_dict()
-        self.path(rule.id).write_text(
-            json.dumps(old, ensure_ascii=False, indent=2), encoding="utf-8")
+        p = self.path(rule.id)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(old, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
         return rule
 
     def undo(self, rid: str) -> Rule | None:
@@ -263,8 +268,10 @@ class RuleStore:
         prev.updated_at = _now()
         body = {"game": self.game, "rule": prev.to_dict(), "history": history,
                 "evidence": []}
-        self.path(rid).write_text(
-            json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
+        p = self.path(rid)
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
         return prev
 
     def remove(self, rid: str) -> bool:
@@ -640,6 +647,100 @@ class LessonDesk:
 
     def arm(self, rid: str, runtime: LessonRuntime) -> None:
         self.runtimes[rid] = runtime
+
+    @staticmethod
+    def _default_finder(rule: Rule) -> Callable[[Any], list[dict]]:
+        """Build an OpenCV template matcher from the rule's saved crop samples."""
+        tpl_paths: list[Path] = []
+        if rule.tpl:
+            tpl_paths.append(Path(rule.tpl))
+        for s in rule.samples:
+            sp = s.get("path")
+            if sp:
+                tpl_paths.append(Path(sp))
+
+        def _find(frame: Any) -> list[dict]:
+            if frame is None:
+                return []
+            try:
+                import cv2
+                import numpy as np
+            except ImportError:
+                return []
+            if not isinstance(frame, np.ndarray) or frame.ndim < 2:
+                return []
+            fh, fw = frame.shape[:2]
+            hits: list[dict] = []
+            for tp in tpl_paths:
+                if not tp.is_file():
+                    continue
+                tpl = cv2.imdecode(np.fromfile(str(tp), dtype=np.uint8), cv2.IMREAD_COLOR)
+                if tpl is None:
+                    continue
+                th, tw = tpl.shape[:2]
+                if th <= 0 or tw <= 0 or th > fh or tw > fw:
+                    continue
+                res = cv2.matchTemplate(frame, tpl, cv2.TM_CCOEFF_NORMED)
+                _, max_val, _, max_loc = cv2.minMaxLoc(res)
+                if max_val >= 0.80:
+                    hits.append({"x": int(max_loc[0]), "y": int(max_loc[1]), "w": int(tw), "h": int(th), "score": float(max_val)})
+                    break
+            return hits
+
+        return _find
+
+    @staticmethod
+    def _default_success(rule: Rule, finder: Callable[[Any], list[dict]]) -> Callable[[Any], bool]:
+        """Default verifier: succeeds when target disappears or expected ground/state cue changes."""
+        want_gone = any(w in (rule.success or "") for w in ("消失", "没了", "打开", "盖"))
+        last_frame: list[Any] = [None]
+
+        def _check(scene: Any) -> bool:
+            if want_gone and last_frame[0] is not None:
+                return len(finder(last_frame[0])) == 0
+            if getattr(scene, "ground_labels", None):
+                return True
+            return False
+
+        _check._frame_ref = last_frame  # type: ignore[attr-defined]
+        return _check
+
+    def ensure_armed(self, executor: Any = None) -> int:
+        """Auto-arm all `pending` rules in RuleStore that are not yet armed in `self.runtimes`."""
+        armed = 0
+        for rule in self.store.load_all():
+            if rule.status != STATUS_PENDING:
+                continue
+            if rule.id in self.runtimes:
+                continue
+            finder = self._default_finder(rule)
+            verifier = self._default_success(rule, finder)
+            self.runtimes[rule.id] = LessonRuntime(
+                rule,
+                self.store,
+                find=finder,
+                success=verifier,
+                executor=executor,
+            )
+            armed += 1
+        return armed
+
+    def on_scene(self, scene: Any, frame: Any = None, *, executor: Any = None) -> list[dict]:
+        """Feed live `(scene, frame)` into all armed LessonRuntimes so pending rules get verified."""
+        self.ensure_armed(executor=executor)
+        events: list[dict] = []
+        for rt in list(self.runtimes.values()):
+            if rt.halted:
+                continue
+            frame_ref = getattr(rt.success, "_frame_ref", None)
+            if isinstance(frame_ref, list) and frame_ref:
+                frame_ref[0] = frame
+            if executor is not None and rt.executor is None:
+                rt.executor = executor
+            evs = rt.on_scene(scene, frame)
+            if evs:
+                events.extend(evs)
+        return events
 
     def halt(self) -> None:
         """「现在停」：所有规则停手。草稿与已保存规则都保留。"""

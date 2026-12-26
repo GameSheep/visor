@@ -1,0 +1,832 @@
+{
+  "start": "2026-12-11",
+  "end": "2026-12-13",
+  "files": {
+    "logs\\wow-bot.jsonl.1": 23396,
+    "logs\\wow-bot.jsonl": 13356,
+    "logs\\wow-evolution-backlog.jsonl": 125
+  },
+  "invalid": {},
+  "sessions": {
+    "20261213-124412-444341": {
+      "events": {
+        "input_result": 1227,
+        "indoor_wall_veto": 43,
+        "step": 4577,
+        "indoor_replan": 21,
+        "progress_window": 142,
+        "indoor_stalled": 3,
+        "indoor_contact": 10,
+        "quest_exit_done": 2,
+        "field_target": 8,
+        "quest_contact": 10,
+        "quest_bypass": 7,
+        "quest_wall_veto": 5,
+        "bypass_result": 7,
+        "quest_bypass_verified": 3,
+        "terrain_slip": 1,
+        "terrain_end": 1,
+        "engage_attempt": 8,
+        "field_skip": 1,
+        "field_attack_result": 2,
+        "xp_progress": 9,
+        "combat_xp_kill": 8,
+        "quest_plan": 3,
+        "box_scan": 8,
+        "box_pickup_start": 4,
+        "box_pickup_result": 4,
+        "box_view_result": 6,
+        "heading_recovered": 7,
+        "field_progress": 1,
+        "turnin_start": 1,
+        "quest_entry_gate": 3,
+        "quest_entry_retry": 1,
+        "quest_reward": 1,
+        "quest_exit_start": 1,
+        "vlm_scout": 29,
+        "quest_blacklist": 1,
+        "goal_dropped": 3,
+        "corpse_route": 3,
+        "corpse_bypass": 6,
+        "corpse_recovered": 2,
+        "corpse_stalled": 1,
+        "stop": 1
+      },
+      "states": {
+        "INDOOR_SLAM": 365,
+        "WAIT": 413,
+        "QUEST_WAIT": 551,
+        "UI_RESET": 1,
+        "QUEST_EXIT": 3,
+        "QUEST_HUB": 868,
+        "QUEST_REROUTE": 20,
+        "TERRAIN_SKIRT": 24,
+        "TERRAIN_WAIT": 1,
+        "SCAN": 55,
+        "ENGAGE": 97,
+        "COMBAT": 484,
+        "LOOT": 22,
+        "REST": 52,
+        "QUEST_OBJECT": 56,
+        "QUEST_NPC": 10,
+        "DIALOG": 4,
+        "QUEST_SCAN": 5,
+        "EQUIP": 1,
+        "VISION_EXPLORE": 13,
+        "VISUAL_AVOID": 41,
+        "VISION_DETOUR": 134,
+        "WALL_HOP": 2,
+        "STUCK_ESCAPE": 5,
+        "VISION_GOAL": 81,
+        "COACH_WAIT": 14,
+        "COACH": 3,
+        "DEAD": 3,
+        "CORPSE_RUN": 1247,
+        "SETUP": 2
+      },
+      "steps": 4577,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 3,
+      "anomalies": [
+        {
+          "step": 4353,
+          "missing_field": 9
+        }
+      ],
+      "planner_replay": {
+        "126/kill/fipps": 1211,
+        "126/objective/grave": 695,
+        "9/turnin/None": 214,
+        "9/objective/scarlet": 1187,
+        "excluded": 1270
+      },
+      "first_step": 2233,
+      "last_step": 6809,
+      "stop": {
+        "ts": "2026-12-13 13:19:27.728",
+        "kills": 8,
+        "deaths": 3,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "跑尸无进展，暂停输入，位置改变后重算",
+          501
+        ],
+        [
+          "等待动作生效",
+          393
+        ],
+        [
+          "平砍中",
+          181
+        ],
+        [
+          "重新确认室内通道，暂停室外导航",
+          171
+        ],
+        [
+          "所有候选区域暂时受阻，等待冷却",
+          128
+        ],
+        [
+          "室内45秒未探索到新区域，停步后重新观察",
+          93
+        ],
+        [
+          "等待自动靠近、读条和任务更新",
+          69
+        ],
+        [
+          "出门 2D小地图SLAM[周界寻口] -> 0°(已探247格)，短步前移校准朝向",
+          61
+        ]
+      ]
+    },
+    "20261213-132407-913095": {
+      "events": {
+        "attach": 1,
+        "strip_probe": 1,
+        "corpse_route": 3,
+        "step": 3104,
+        "input_result": 316,
+        "east_crossed": 3,
+        "progress_window": 150,
+        "quest_plan": 1,
+        "corpse_recovered": 2,
+        "xp_progress": 2,
+        "combat_xp_kill": 2,
+        "field_target": 2,
+        "combat_reacquire": 1,
+        "corpse_bypass": 2,
+        "corpse_rez_failed": 1,
+        "stop": 1
+      },
+      "states": {
+        "CORPSE_RUN": 2545,
+        "WAIT": 251,
+        "SETUP": 2,
+        "COMBAT": 206,
+        "LOOT": 19,
+        "REST": 38,
+        "QUEST_HUB": 34,
+        "QUEST_WAIT": 1,
+        "DEAD": 2,
+        "SCAN": 6
+      },
+      "steps": 3104,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 0,
+      "anomalies": [],
+      "planner_replay": {
+        "excluded": 2619,
+        "9/objective/scarlet": 485
+      },
+      "first_step": 1,
+      "last_step": 3104,
+      "stop": {
+        "ts": "2026-12-13 13:51:16.025",
+        "kills": 2,
+        "deaths": 3,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "跑尸无进展，暂停输入，位置改变后重算",
+          1924
+        ],
+        [
+          "等待动作生效",
+          179
+        ],
+        [
+          "平砍中",
+          80
+        ],
+        [
+          "等待跑尸动作反馈",
+          72
+        ],
+        [
+          "跑尸 · 途经(32.14,64.98) 距尸体226.1码 保持前进",
+          37
+        ],
+        [
+          "跑尸 · 途经(32.14,64.98) 距尸体225.3码 保持前进",
+          36
+        ],
+        [
+          "跑尸 · 途经(31.94,64.96) 距尸体227.3码 保持前进",
+          13
+        ],
+        [
+          "脱战回血 (61% -> 96%)",
+          6
+        ]
+      ]
+    },
+    "20261213-143045-865162": {
+      "events": {
+        "attach": 3,
+        "strip_probe": 9,
+        "quest_plan": 1,
+        "step": 3192,
+        "input_result": 1273,
+        "repair_start": 1,
+        "progress_window": 89,
+        "heading_recovered": 3,
+        "quest_contact": 20,
+        "quest_bypass": 15,
+        "bypass_result": 15,
+        "quest_bypass_verified": 4,
+        "quest_wall_veto": 13,
+        "observation_gap": 32,
+        "quest_route_stalled": 3,
+        "quest_scout_request": 13,
+        "vlm_scout": 13,
+        "repair_request": 1,
+        "repair_done": 1,
+        "quest_exit_start": 7,
+        "indoor_contact": 9,
+        "indoor_wall_veto": 25,
+        "indoor_replan": 7,
+        "quest_exit_done": 7,
+        "field_target": 17,
+        "quest_exit_blocked": 1,
+        "terrain_slip": 1,
+        "terrain_end": 1,
+        "camp_observe": 21,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 1,
+        "WAIT": 148,
+        "QUEST_HUB": 1228,
+        "QUEST_WAIT": 412,
+        "QUEST_REROUTE": 35,
+        "REPAIR": 519,
+        "QUEST_EXIT": 14,
+        "INDOOR_SLAM": 188,
+        "TERRAIN_SKIRT": 22,
+        "TERRAIN_WAIT": 1,
+        "SCAN": 624
+      },
+      "steps": 3192,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 5,
+      "anomalies": [],
+      "planner_replay": {
+        "9/objective/scarlet": 3192
+      },
+      "first_step": 1,
+      "last_step": 3224,
+      "stop": {
+        "ts": "2026-12-13 14:47:50.803",
+        "kills": 0,
+        "deaths": 0,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "外围等待刷新，不追视野外目标",
+          306
+        ],
+        [
+          "核对修理商姓名",
+          281
+        ],
+        [
+          "装备耐久告警 · 返回丧钟镇修理 · 已尝试附近通道，等待重规划",
+          266
+        ],
+        [
+          "悬停核对落单怪及其任务归属",
+          213
+        ],
+        [
+          "修理路线受阻，等待重新规划",
+          153
+        ],
+        [
+          "等待动作生效",
+          148
+        ],
+        [
+          "装备耐久告警 · 返回丧钟镇修理 · repair 余4.0码，保持前进",
+          71
+        ],
+        [
+          "未确认修理商，暂停出战后重新观察",
+          61
+        ]
+      ]
+    },
+    "20261213-152759-177973": {
+      "events": {
+        "attach": 1,
+        "strip_probe": 1,
+        "quest_plan": 1,
+        "step": 168,
+        "input_result": 56,
+        "field_target": 1,
+        "camp_observe": 3,
+        "progress_window": 7,
+        "camp_approach": 1,
+        "pull_back": 3,
+        "combat_xp_kill": 1,
+        "fight_cost": 1,
+        "rest_start": 1,
+        "rest_done": 1,
+        "field_progress": 1,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 1,
+        "WAIT": 13,
+        "SCAN": 105,
+        "ENGAGE": 1,
+        "COMBAT": 35,
+        "LOOT": 3,
+        "DIALOG": 1,
+        "REST": 5,
+        "QUEST_HUB": 4
+      },
+      "steps": 168,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 0,
+      "anomalies": [],
+      "planner_replay": {
+        "9/objective/scarlet": 168
+      },
+      "first_step": 1,
+      "last_step": 168,
+      "stop": {
+        "ts": "2026-12-13 15:29:13.766",
+        "kills": 1,
+        "deaths": 0,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "外围等待刷新，不追视野外目标",
+          88
+        ],
+        [
+          "平砍中",
+          15
+        ],
+        [
+          "等待动作生效",
+          13
+        ],
+        [
+          "悬停核对落单怪及其任务归属",
+          5
+        ],
+        [
+          "战前恢复 · 生命 94%→96%，坐下休息",
+          4
+        ],
+        [
+          "原地换角度观察刷新",
+          3
+        ],
+        [
+          "近战输出 (我方93% / 目标53%)",
+          3
+        ],
+        [
+          "近战输出 (我方92% / 目标42%)",
+          3
+        ]
+      ]
+    },
+    "20261213-195152-667825": {
+      "events": {
+        "attach": 1,
+        "strip_probe": 1,
+        "quest_plan": 1,
+        "step": 403,
+        "input_result": 160,
+        "field_target": 1,
+        "camp_observe": 8,
+        "camp_approach": 4,
+        "camp_abort": 1,
+        "progress_window": 12,
+        "pull_back": 10,
+        "xp_progress": 3,
+        "combat_xp_kill": 3,
+        "fight_cost": 2,
+        "camp_clear": 2,
+        "rest_start": 2,
+        "rest_done": 2,
+        "field_progress": 2,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 1,
+        "SCAN": 68,
+        "ENGAGE": 7,
+        "WAIT": 123,
+        "COMBAT": 168,
+        "LOOT": 13,
+        "REST": 23
+      },
+      "steps": 403,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 0,
+      "anomalies": [],
+      "planner_replay": {
+        "9/objective/scarlet": 403
+      },
+      "first_step": 1,
+      "last_step": 403,
+      "stop": {
+        "ts": "2026-12-13 19:54:17.046",
+        "kills": 3,
+        "deaths": 0,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "等待动作生效",
+          123
+        ],
+        [
+          "平砍中",
+          51
+        ],
+        [
+          "防止引怪，原地等攻击者靠近，不追击",
+          33
+        ],
+        [
+          "悬停核对落单怪及其任务归属",
+          15
+        ],
+        [
+          "外围等待刷新，不追视野外目标",
+          12
+        ],
+        [
+          "战斗中无目标，锁定攻击者",
+          9
+        ],
+        [
+          "任务怪已贴身，原地攻击，禁用冲锋",
+          7
+        ],
+        [
+          "战前恢复 · 生命 82%→96%，坐下休息",
+          7
+        ]
+      ]
+    },
+    "20261213-200539-812751": {
+      "events": {
+        "attach": 3,
+        "strip_probe": 5,
+        "quest_plan": 1,
+        "step": 1159,
+        "input_result": 470,
+        "field_target": 16,
+        "turn_alias": 4,
+        "progress_window": 37,
+        "quest_contact": 1,
+        "quest_bypass": 1,
+        "quest_wall_veto": 1,
+        "bypass_result": 1,
+        "quest_bypass_verified": 1,
+        "terrain_slip": 1,
+        "terrain_end": 1,
+        "camp_observe": 41,
+        "camp_approach": 16,
+        "camp_abort": 12,
+        "xp_progress": 4,
+        "combat_xp_kill": 4,
+        "fight_cost": 4,
+        "camp_clear": 4,
+        "field_progress": 1,
+        "camp_leg": 6,
+        "observation_gap": 6,
+        "strip_click_skipped": 2,
+        "rest_start": 2,
+        "rest_done": 2,
+        "heading_recovered": 1,
+        "pull_back": 3,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 1,
+        "QUEST_HUB": 272,
+        "QUEST_WAIT": 19,
+        "QUEST_REROUTE": 2,
+        "TERRAIN_SKIRT": 22,
+        "TERRAIN_WAIT": 1,
+        "SCAN": 451,
+        "ENGAGE": 17,
+        "WAIT": 110,
+        "COMBAT": 208,
+        "LOOT": 29,
+        "DIALOG": 1,
+        "REST": 26
+      },
+      "steps": 1159,
+      "tabs": 0,
+      "skipped": 2,
+      "bypass_no_gain": 0,
+      "anomalies": [],
+      "planner_replay": {
+        "9/objective/scarlet": 1159
+      },
+      "first_step": 1,
+      "last_step": 1165,
+      "stop": {
+        "ts": "2026-12-13 20:11:58.793",
+        "kills": 4,
+        "deaths": 0,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "等待动作生效",
+          110
+        ],
+        [
+          "外围等待刷新，不追视野外目标",
+          108
+        ],
+        [
+          "平砍中",
+          96
+        ],
+        [
+          "悬停核对落单怪及其任务归属",
+          55
+        ],
+        [
+          "暂停追击，重新观察目标",
+          48
+        ],
+        [
+          "怪群靠得太近，停步等落单目标",
+          47
+        ],
+        [
+          "等待近战距离重新确认",
+          23
+        ],
+        [
+          "接近落单任务怪 · 已走0.0码，复查周围",
+          20
+        ]
+      ]
+    },
+    "20261213-202923-751964": {
+      "events": {
+        "attach": 1,
+        "strip_probe": 1,
+        "quest_plan": 1,
+        "step": 147,
+        "input_result": 63,
+        "field_target": 3,
+        "camp_observe": 6,
+        "terrain_slip": 1,
+        "turn_alias": 1,
+        "terrain_end": 1,
+        "progress_window": 5,
+        "camp_approach": 4,
+        "camp_abort": 3,
+        "input_interrupted": 1,
+        "pause": 1,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 1,
+        "WAIT": 9,
+        "QUEST_HUB": 59,
+        "TERRAIN_SKIRT": 13,
+        "TERRAIN_WAIT": 1,
+        "QUEST_WAIT": 1,
+        "SCAN": 56,
+        "ENGAGE": 7
+      },
+      "steps": 147,
+      "tabs": 0,
+      "skipped": 0,
+      "bypass_no_gain": 0,
+      "anomalies": [],
+      "planner_replay": {
+        "9/objective/scarlet": 147
+      },
+      "first_step": 1,
+      "last_step": 147,
+      "stop": {
+        "ts": "2026-12-13 20:30:09.294",
+        "kills": 0,
+        "deaths": 0,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "悬停核对落单怪及其任务归属",
+          16
+        ],
+        [
+          "暂停追击，重新观察目标",
+          12
+        ],
+        [
+          "等待动作生效",
+          9
+        ],
+        [
+          "等待近战距离重新确认",
+          8
+        ],
+        [
+          "任务怪已贴身，原地攻击，禁用冲锋",
+          7
+        ],
+        [
+          "只选中已核对的落单任务怪",
+          4
+        ],
+        [
+          "接近落单任务怪 · 已走0.0码，复查周围",
+          4
+        ],
+        [
+          "目标丢失或接近未奏效，重新选择观察点",
+          3
+        ]
+      ]
+    },
+    "20261213-204825-871207": {
+      "events": {
+        "attach": 1,
+        "strip_probe": 1,
+        "quest_plan": 3,
+        "step": 12656,
+        "input_result": 4953,
+        "field_target": 65,
+        "camp_observe": 207,
+        "progress_window": 374,
+        "camp_approach": 58,
+        "camp_abort": 18,
+        "camp_selected": 32,
+        "xp_progress": 15,
+        "combat_xp_kill": 16,
+        "fight_cost": 13,
+        "camp_clear": 8,
+        "field_progress": 5,
+        "camp_leg": 8,
+        "turn_alias": 17,
+        "combat_reacquire": 2,
+        "attacker_switch": 8,
+        "corpse_route": 5,
+        "corpse_bypass": 3,
+        "east_crossed": 5,
+        "corpse_recovered": 5,
+        "rest_start": 7,
+        "rest_done": 10,
+        "pull_back": 5,
+        "terrain_slip": 8,
+        "terrain_end": 3,
+        "repair_start": 1,
+        "quest_contact": 26,
+        "quest_bypass": 20,
+        "bypass_result": 20,
+        "quest_bypass_verified": 7,
+        "quest_wall_veto": 13,
+        "quest_scout_request": 8,
+        "vlm_scout": 527,
+        "repair_request": 1,
+        "repair_done": 1,
+        "quest_exit_start": 3,
+        "quest_exit_blocked": 4,
+        "quest_exit_done": 2,
+        "turnin_start": 1,
+        "quest_route_stalled": 2,
+        "quest_reward": 1,
+        "goal_dropped": 30,
+        "vlm_recall": 22,
+        "vlm_skip": 4,
+        "observation_gap": 4,
+        "indoor_contact": 11,
+        "indoor_wall_veto": 24,
+        "indoor_replan": 13,
+        "door_clearance": 1,
+        "vlm_evict": 5,
+        "stop": 1
+      },
+      "states": {
+        "SETUP": 6,
+        "WAIT": 1177,
+        "SCAN": 1933,
+        "QUEST_HUB": 1652,
+        "ENGAGE": 77,
+        "COMBAT": 1198,
+        "LOOT": 106,
+        "QUEST_WAIT": 405,
+        "DIALOG": 8,
+        "DEAD": 5,
+        "CORPSE_RUN": 1387,
+        "REST": 169,
+        "TERRAIN_SKIRT": 134,
+        "TERRAIN_WAIT": 3,
+        "QUEST_REROUTE": 45,
+        "REPAIR": 11,
+        "QUEST_EXIT": 6,
+        "QUEST_NPC": 2,
+        "EQUIP": 1,
+        "QUEST_SCAN": 4,
+        "VISUAL_AVOID": 517,
+        "VISION_DETOUR": 2372,
+        "WALL_HOP": 72,
+        "STUCK_ESCAPE": 77,
+        "VISION_GOAL": 518,
+        "VISION_EXPLORE": 124,
+        "SLOPE_CLIMB": 63,
+        "COACH_WAIT": 134,
+        "COACH": 49,
+        "INDOOR_SLAM": 401
+      },
+      "steps": 12656,
+      "tabs": 480,
+      "skipped": 0,
+      "bypass_no_gain": 12,
+      "anomalies": [
+        {
+          "step": 7072,
+          "missing_field": 57
+        }
+      ],
+      "planner_replay": {
+        "9/objective/scarlet": 4782,
+        "excluded": 1433,
+        "0/turnin/None": 852,
+        "57/turnin/None": 4,
+        "57/objective/messenger": 5585
+      },
+      "first_step": 1,
+      "last_step": 12660,
+      "stop": {
+        "ts": "2026-12-13 21:55:20.742",
+        "kills": 16,
+        "deaths": 5,
+        "reason": "F12"
+      },
+      "top_reasons": [
+        [
+          "等待动作生效",
+          1136
+        ],
+        [
+          "外围等待刷新，不追视野外目标",
+          733
+        ],
+        [
+          "临时绕障(OpenCV实时绕障)，完成后恢复主目标 | 前进",
+          614
+        ],
+        [
+          "平砍中",
+          401
+        ],
+        [
+          "复活倒计时中，等待接受按钮可用",
+          266
+        ],
+        [
+          "临时绕障(卡死脱困L3(180°))，完成后恢复主目标 | 前进",
+          264
+        ],
+        [
+          "交任务 · npc_arren · 已尝试附近通道，等待重规划",
+          138
+        ],
+        [
+          "临时绕障(正前方是陡峭土坡挡路，向左下)，完成后恢复主目标 | 前进",
+          136
+        ]
+      ]
+    }
+  },
+  "anomalies": {
+    "2026-12-12": {
+      "SMALL_AREA_STUCK": 45,
+      "NO_XP_PROGRESS": 25
+    },
+    "2026-12-13": {
+      "NO_XP_PROGRESS": 44,
+      "SMALL_AREA_STUCK": 10,
+      "STUCK_IN_STATE": 1
+    }
+  }
+}

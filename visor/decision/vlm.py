@@ -203,6 +203,10 @@ class VisionAdvisor:
                 }],
                 "temperature": 0.1,
             }
+            if base == "https://api.deepseek.com" and self.cfg.model == "deepseek-flash":
+                url = f"{base}/chat/completions"
+                payload.update(thinking={"type": "disabled"}, stream=False, temperature=0,
+                               max_tokens=256)
             key = self.cfg.api_key or _env(self.cfg.api_key_env)
             headers = {"Authorization": f"Bearer {key}"} if key else {}
 
@@ -231,6 +235,13 @@ class VisionAdvisor:
         w = int(ctx.get("screen_w") or 1280)
         h = int(ctx.get("screen_h") or 720)
         action = str(obj.get("action", "")).strip().lower()
+        keys = set(self.cfg.allowed_keys) | _SAFE_KEYS_DEFAULT
+        if action not in self.cfg.allowed_actions and action in keys:
+            # 模型常把「action=key, key=w」简写成「action=w」：同一件事，按按键建议处理，
+            # 下面的按键白名单照常生效
+            named = str(obj.get("key") or "").strip().lower()
+            obj = {**obj, "action": "key", "key": named if named in keys else action}
+            action = "key"
         out: dict[str, Any] = {
             "action": action,
             "reason": str(obj.get("reason", ""))[:200],
@@ -267,7 +278,7 @@ class VisionAdvisor:
             out["valid"] = True
         elif action == "key":
             key = str(obj.get("key", "")).strip().lower()
-            allowed = set(self.cfg.allowed_keys) | _SAFE_KEYS_DEFAULT
+            allowed = keys
             if key not in allowed:
                 out["why"] = f"按键不在白名单: {key}"
                 return out

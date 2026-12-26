@@ -108,6 +108,21 @@ def test_sanitize_accepts_safe_key():
     assert out["valid"] is True and out["key"] == "space"
 
 
+def test_sanitize_accepts_bare_key_as_action():
+    """模型常把「action=key, key=w」简写成「action=w」：同一件事，不能当未知动作丢掉。"""
+    adv = _advisor()
+    out = adv.sanitize({"action": "w", "confidence": 0.9})
+    assert out["valid"] is True and out["action"] == "key" and out["key"] == "w"
+    out = adv.sanitize({"action": "w", "key": "d", "confidence": 0.9})
+    assert out["valid"] is True and out["key"] == "d"
+
+
+def test_sanitize_rejects_bare_key_outside_whitelist():
+    adv = _advisor()
+    out = adv.sanitize({"action": "f12", "confidence": 0.9})
+    assert out["valid"] is False and "白名单" in out["why"]
+
+
 # ---------------- 图像预处理 ----------------
 
 def test_encode_downscales_to_max_width():

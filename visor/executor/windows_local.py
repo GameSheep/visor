@@ -6,6 +6,16 @@ from pathlib import Path
 from .base import BaseExecutor, _InputCancelled
 
 
+class ProcessEntry(ctypes.Structure):
+    _fields_ = [
+        ("size", wt.DWORD), ("usage", wt.DWORD), ("pid", wt.DWORD),
+        ("heap", ctypes.c_size_t), ("module_id", wt.DWORD),
+        ("threads", wt.DWORD), ("parent_pid", wt.DWORD),
+        ("priority", wt.LONG), ("flags", wt.DWORD),
+        ("exe", wt.WCHAR * 260),
+    ]
+
+
 class MouseInput(ctypes.Structure):
     _fields_ = [("dx", wt.LONG), ("dy", wt.LONG), ("data", wt.DWORD),
                 ("flags", wt.DWORD), ("time", wt.DWORD), ("extra", ctypes.c_size_t)]
@@ -55,8 +65,14 @@ class Desktop:
         self.kernel.OpenProcess.restype = wt.HANDLE
         self.kernel.QueryFullProcessImageNameW.argtypes = [
             wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+        self.kernel.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
+        self.kernel.CreateToolhelp32Snapshot.restype = wt.HANDLE
+        self.kernel.Process32FirstW.argtypes = [wt.HANDLE, ctypes.POINTER(ProcessEntry)]
+        self.kernel.Process32NextW.argtypes = [wt.HANDLE, ctypes.POINTER(ProcessEntry)]
         self.kernel.CloseHandle.argtypes = [wt.HANDLE]
         self.user.SetThreadDpiAwarenessContext.argtypes = [wt.HANDLE]
+        self.user.MapVirtualKeyW.argtypes = [wt.UINT, wt.UINT]
+        self.user.MapVirtualKeyW.restype = wt.UINT
 
     def physical_pixels(self):
         if not self.user.SetThreadDpiAwarenessContext(-4):
@@ -78,6 +94,11 @@ class Desktop:
         self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         handle = self.kernel.OpenProcess(0x1000, False, pid.value)
         if not handle:
+            # Some games allow standard foreground input but deny image path queries.
+            if ctypes.get_last_error() == 5:
+                exe = self._listed_executable(pid.value)
+                if self.user.GetForegroundWindow() == hwnd:
+                    return exe
             return ""
         try:
             buf = ctypes.create_unicode_buffer(32768)
@@ -87,6 +108,22 @@ class Desktop:
         finally:
             self.kernel.CloseHandle(handle)
         return ""
+
+    def _listed_executable(self, pid):
+        snapshot = self.kernel.CreateToolhelp32Snapshot(0x00000002, 0)
+        if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+            return ""
+        try:
+            entry = ProcessEntry()
+            entry.size = ctypes.sizeof(entry)
+            found = self.kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+            while found:
+                if entry.pid == pid:
+                    return entry.exe
+                found = self.kernel.Process32NextW(snapshot, ctypes.byref(entry))
+            return ""
+        finally:
+            self.kernel.CloseHandle(snapshot)
 
     def browser(self):
         hwnd = self.user.GetForegroundWindow()
@@ -116,6 +153,7 @@ class Desktop:
         if kind == "key":
             event.kind = 1
             event.data.key.vk = code
+            event.data.key.scan = self.user.MapVirtualKeyW(code, 0) & 0xFF
             event.data.key.flags = (0 if down else 2) | (1 if code in range(33, 47) else 0)
         else:
             event.data.mouse.flags = (2 if down else 4) if code == "left" else (8 if down else 16)
@@ -151,7 +189,7 @@ def virtual_key(key):
         # ValueError，而调用方在动作循环里，一个按键不支持不该让整个任务停。
         return _SYMBOLS[name]
     keys = {"ESC": 27, "ESCAPE": 27, "SPACE": 32, "ENTER": 13, "TAB": 9,
-            "SHIFT": 16, "CTRL": 17, "ALT": 18, "BACKSPACE": 8,
+            "SHIFT": 0xA0, "CTRL": 17, "ALT": 18, "BACKSPACE": 8,
             "PAGEUP": 33, "PAGEDOWN": 34, "END": 35, "HOME": 36,
             "INSERT": 45, "DELETE": 46, "DEL": 46, "WIN": 91,
             "LEFT": 37, "UP": 38, "RIGHT": 39, "DOWN": 40}
@@ -174,14 +212,14 @@ class WindowExecutor(BaseExecutor):
         self.desktop.physical_pixels()
         if self.stopped.is_set() or self.desktop.region(self.hwnd) != self.region:
             self.stopped.set()
-            raise _InputCancelled
+            raise _InputCancelled("window_changed_or_stopped")
 
     def _move(self, x, y):
         self._check_window()
         left, top, w, h = self.region
         if not (0 <= x < w and 0 <= y < h and self.desktop.owns_point(self.hwnd, left+x, top+y)):
             self.stopped.set()
-            raise _InputCancelled
+            raise _InputCancelled("point_outside_window")
         self.desktop.move(left+x, top+y)
 
     def _press(self, item, expected=None):
@@ -193,7 +231,7 @@ class WindowExecutor(BaseExecutor):
                     or not (left <= x < left+w and top <= y < top+h)
                     or not self.desktop.owns_point(self.hwnd, x, y)):
                 self.stopped.set()
-                raise _InputCancelled
+                raise _InputCancelled("cursor_changed_or_obscured")
         self.desktop.press(*item, True)
         self.held.add(item)
 

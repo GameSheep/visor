@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "entries": {
+    "34528:49.0,86.0": {
+      "zone_hash": 34528,
+      "target_xy": [
+        49.01,
+        86.11
+      ],
+      "entry_pos": null,
+      "entry_bearing_deg": null,
+      "floor_hint": "2F_up",
+      "steps": [
+        "scan_interior",
+        "climb_stairs",
+        "climb_stairs",
+        "approach_npc"
+      ],
+      "note": "已沿雕花栏杆斜坡上到二楼，画面中央偏右长椅旁NPC头顶可见亮金黄色问号且无敌对血条，直接靠近交任务",
+      "wins": 1,
+      "updated_at": 3459893.1
+    }
+  }
+}

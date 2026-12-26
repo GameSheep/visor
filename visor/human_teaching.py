@@ -360,7 +360,7 @@ class HumanKnowledgeHub:
                 outcome="pitfall" if any(pw in t for pw in _PROHIBIT_WORDS) else "win",
                 reward=-0.6 if any(pw in t for pw in _PROHIBIT_WORDS) else 1.0,
                 lesson=f"[人工经验] 当「{w}」时 → {t}",
-                tags=["human_teaching", clean_kind, source],
+                tags=["human_teaching", clean_kind, source, f"note:{target_note.id}"],
             ))
             self.experience_store.consolidate_markdown(sc)
             propagated.append(f"game_memory/{sc}.md")
@@ -420,12 +420,48 @@ class HumanKnowledgeHub:
                 return {"ok": False, "error": f"未找到经验条目 {clean_id}"}
             notes = [n for n in notes if n.id != clean_id]
             self._save_notes(notes)
-            # Clean MEMORY.md entry if present
+            # 1) Clean MEMORY.md entry if present
             self.memory.replace(f"[人工经验:{clean_id}]", "")
+            # 2) Clean EpisodicMemory lessons (both normal note & taboo pitfall)
+            episodic_removed = self.episodic.delete_lessons_by_sig(
+                {f"human_note:{clean_id}", f"human_taboo:{clean_id}"}
+            )
+            # 3) Clean GameExperienceStore entries & re-consolidate Markdown
+            note_tag = f"note:{clean_id}"
+            expected_lesson = f"[人工经验] 当「{found.when}」时 → {found.todo}"
+            exp_removed = self.experience_store.delete_entries(
+                found.scope,
+                predicate=lambda e: (
+                    note_tag in (e.tags or [])
+                    or (e.scene == "human_teaching" and e.situation == found.when and e.lesson == expected_lesson)
+                ),
+            )
+            # 4) Clean StrategyEvolver champion inferred_rules & refresh EVOLUTION.md
+            champ_rule_removed = False
+            expected_rule = re.sub(r"\s+", " ", f"[人工经验] {found.when} → {found.todo}").strip()[:180]
+            champ_path = self.strategy_evolver.task_dir(found.scope) / "champion.json"
+            if champ_path.exists():
+                champ = self.strategy_evolver.load_champion(found.scope, domain="game")
+                before_rules = list(champ.inferred_rules or [])
+                kept_rules = [r for r in before_rules if r != expected_rule]
+                if len(kept_rules) != len(before_rules):
+                    champ.inferred_rules = kept_rules
+                    champ.updated_at = time.strftime("%Y-%m-%d %H:%M:%S")
+                    self.strategy_evolver._save_champion(found.scope, champ)
+                    self._refresh_champion_markdown(found.scope, champ)
+                    champ_rule_removed = True
+            # 5) Clean optional Tier-0 conditioned reflex
             reflex_removed = False
             if found.instinct_reflex_name:
                 reflex_removed, _ = self.instinct.remove_conditioned_reflex(found.instinct_reflex_name)
-        return {"ok": True, "deleted_id": clean_id, "reflex_removed": reflex_removed}
+        return {
+            "ok": True,
+            "deleted_id": clean_id,
+            "reflex_removed": reflex_removed,
+            "episodic_removed": episodic_removed,
+            "experience_removed": exp_removed,
+            "champion_rule_removed": champ_rule_removed,
+        }
 
     def delete_reflex(self, reflex_name: str) -> dict[str, Any]:
         clean = str(reflex_name or "").strip()
@@ -624,7 +660,8 @@ class HumanKnowledgeHub:
                     "name": name,
                     "domain": data.get("domain") or "game",
                     "best_score": data.get("best_score", 0.0),
-                    "rounds_completed": data.get("rounds_completed", 0),
+                    "rounds_completed": int(data.get("runs_total", data.get("rounds_completed", 0)) or 0),
+                    "runs_total": int(data.get("runs_total", data.get("rounds_completed", 0)) or 0),
                     "optimal_plan": str(data.get("optimal_plan") or "")[:240],
                     "inferred_rules": list(data.get("inferred_rules") or [])[-8:],
                     "updated_at": data.get("updated_at") or "",
@@ -649,7 +686,7 @@ class HumanKnowledgeHub:
                     continue
             for r in reversed(rows[-max(1, int(summary_limit)) :]):
                 recent_summaries.append({
-                    "ts": r.get("ts") or "",
+                    "ts": r.get("ts") or r.get("timestamp") or "",
                     "task_id": r.get("task_id") or "",
                     "goal": str(r.get("goal") or "")[:80],
                     "status": r.get("status") or "",

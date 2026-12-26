@@ -946,7 +946,14 @@ def _synthetic_labels(profile: Any) -> list[dict]:
     return out
 
 
-def _measure(frame: np.ndarray, det: Any, engine: Any, tick_hz: float) -> dict:
+def _measure(
+    frame: np.ndarray,
+    det: Any,
+    engine: Any,
+    tick_hz: float,
+    *,
+    ruleset: "RuleSet | None" = None,
+) -> dict:
     """跑两个决策节拍，取实测字段。口径与 tools/ref_check.py 完全一致。
 
     为什么两个节拍：光柱有 beam_persistence_frames=2 的时域确认，只跑一拍会因为
@@ -958,6 +965,17 @@ def _measure(frame: np.ndarray, det: Any, engine: Any, tick_hz: float) -> dict:
         st = det.process(frame, ts)
         engine.on_scene(st)
         ts += int(1000 / tick_hz)
+    rule_hit = None
+    if ruleset and st is not None:
+        probe_fn = getattr(engine, "_arb_probe", None)
+        probe = probe_fn(st) if callable(probe_fn) else {
+            "in_game": bool(st.in_game),
+            "pillars": len(st.pillars),
+            "aframe": st.aframe is not None,
+            "ground_labels": len(st.ground_labels),
+            "monsters": len(st.monsters),
+        }
+        rule_hit = ruleset.decide(probe, include_idle=True)
     return {
         "in_game": bool(st.in_game),
         "pillars": len(st.pillars),
@@ -965,6 +983,8 @@ def _measure(frame: np.ndarray, det: Any, engine: Any, tick_hz: float) -> dict:
         "ground_labels": len(st.ground_labels),
         "monsters": len(st.monsters),
         "commands": len(engine.exec.journal),
+        "rule_hit": rule_hit["rule_id"] if rule_hit else None,
+        "rule_action": rule_hit["action"] if rule_hit else None,
     }
 
 
@@ -1005,6 +1025,39 @@ def score_generation(profile: Any, gen: Generation | None = None,
     tdir = gen.resolved_templates(profile) if gen else Path(profile.templates_dir)
     tick_hz = 2.0
 
+    # 校验并加载本代 rules.yaml：坏规则绝不能靠忽略而混过回归晋升！
+    rules_path: Path | None = None
+    if gen is not None and gen.rules_path.exists():
+        rules_path = gen.rules_path
+    elif gen is None:
+        cfg_rp = str(getattr(getattr(cfg.decision, "arbiter", None), "rules_path", "") or "").strip()
+        if cfg_rp and Path(cfg_rp).exists():
+            rules_path = Path(cfg_rp)
+    rules_errors: list[str] = []
+    ruleset = RuleSet()
+    if rules_path is not None:
+        try:
+            raw_doc = yaml.safe_load(rules_path.read_text(encoding="utf-8")) or {}
+            _, errs = validate_rules(raw_doc)
+            if errs:
+                rules_errors = [str(e) for e in errs]
+            else:
+                ruleset = RuleSet.load(rules_path)
+        except Exception as exc:  # noqa: BLE001
+            rules_errors = [f"rules.yaml 解析失败: {exc}"]
+    if rules_errors:
+        return {
+            "strict_pass": 0,
+            "strict_total": sum(1 for it in items if it.get("strict")),
+            "ratio": 0.0,
+            "fail": [{"file": str(rules_path), "scene": "rules.yaml", "strict": True, "diffs": rules_errors}],
+            "gap": [],
+            "items": [],
+            "rules_loaded": 0,
+            "rules_errors": rules_errors,
+            "error": f"rules.yaml 校验未通过：{'; '.join(rules_errors[:3])}",
+        }
+
     def _resolve(rel: str) -> Path:
         p = Path(profile.root).parent.parent / rel
         if p.exists():
@@ -1032,9 +1085,20 @@ def score_generation(profile: Any, gen: Generation | None = None,
 
         det = Detector(cfg.vision, tdir if tdir and Path(tdir).is_dir() else None)
         ex = DryRunExecutor(ExecutorConfig(min_action_interval_ms=0, max_actions_per_sec=1000))
-        eng = DecisionEngine(DecisionConfig(tick_hz=tick_hz), ex)
+        dcfg = DecisionConfig(tick_hz=tick_hz)
+        if ruleset and rules_path is not None:
+            dcfg.arbiter.mode = "enforce"
+            dcfg.arbiter.rules_path = str(rules_path)
+            dcfg.arbiter.rule_idle_s = 0.0
+            dcfg.arbiter.idle_trigger_s = 1e9
+            dcfg.arbiter.unmatched_trigger_s = 1e9
+            dcfg.arbiter.miss_trigger = 999999
+            dcfg.arbiter.audit_path = ""
+        else:
+            dcfg.arbiter.mode = "off"
+        eng = DecisionEngine(dcfg, ex)
         eng.start()
-        got = _measure(frame, det, eng, tick_hz)
+        got = _measure(frame, det, eng, tick_hz, ruleset=ruleset if ruleset else None)
 
         diffs = []
         for key, want in (it.get("expect") or {}).items():
@@ -1059,7 +1123,8 @@ def score_generation(profile: Any, gen: Generation | None = None,
     ratio = (n_pass / n_total) if n_total else 0.0
     return {"strict_pass": n_pass, "strict_total": n_total,
             "ratio": round(ratio, 4), "fail": fails, "gap": gaps,
-            "items": detail}
+            "items": detail, "rules_loaded": len(ruleset.rules),
+            "rules_errors": rules_errors}
 
 
 # ---------------------------------------------------------------------------

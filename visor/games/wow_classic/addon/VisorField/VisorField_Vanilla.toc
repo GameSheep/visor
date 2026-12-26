@@ -1,0 +1,5 @@
+## Interface: 11402
+## Title: VisorField
+## Notes: Field observations and contextual actions for the local Visor launcher (Classic Era 1.14)
+Drops.lua
+VisorField.lua
