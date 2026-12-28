@@ -30,6 +30,8 @@ def _request_service(url):
     host = (urlsplit(url).hostname or "").lower()
     if host == "api.deepseek.com" or host.endswith(".deepseek.com"):
         return "DeepSeek"
+    if host == "opencode.ai" or host.endswith(".opencode.ai"):
+        return "OpenCode Go"
     if host in ("localhost",) or host.endswith(".local"):
         return "本机模型"
     try:

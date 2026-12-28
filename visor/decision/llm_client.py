@@ -13,6 +13,7 @@ import os
 import threading
 from typing import Any
 from .model_io import apost_json, post_json
+from .opencode_go import chat_completions_url, is_opencode_url, request_headers
 
 _POOL_LOCK = threading.Lock()
 _SYNC_CLIENTS: dict[tuple[bool, float], Any] = {}
@@ -132,7 +133,7 @@ def _build_chat_request(
             payload["format"] = "json"
         headers: dict[str, str] = {}
     else:
-        url = f"{base}/v1/chat/completions"
+        url = chat_completions_url(base)
         if use_image:
             user_content: Any = [
                 {"type": "text", "text": user},
@@ -148,11 +149,12 @@ def _build_chat_request(
         if json_mode:
             payload["response_format"] = {"type": "json_object"}
         want_no_think = _should_disable_thinking(model) if disable_thinking is None else bool(disable_thinking)
-        if want_no_think:
+        if want_no_think and not is_opencode_url(base):
             payload["thinking"] = {"type": "disabled"}
         key = getattr(cfg, "api_key", None) or os.environ.get(
             str(getattr(cfg, "api_key_env", "")), "")
         headers = {"Authorization": f"Bearer {key}"} if key else {}
+    headers.update(request_headers(url, session=model or provider))
     return provider, model, url, timeout, payload, headers
 
 

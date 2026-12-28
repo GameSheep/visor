@@ -24,30 +24,106 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlsplit
 
 import cv2
 import httpx
 import numpy as np
 
 from visor.decision.model_io import post_json
+from visor.decision.opencode_go import (
+    OPENCODE_GO_API_KEY_ENV,
+    OPENCODE_GO_CHAT_URL,
+    OPENCODE_GO_MODEL,
+    chat_completions_url,
+    is_deepseek_url,
+    is_opencode_url,
+    request_headers,
+)
 
-DEFAULT_VLM_URL = "https://api.deepseek.com/chat/completions"
-DEFAULT_VLM_MODEL = "deepseek-flash"
+# 默认端点：OpenCode Go（OpenAI 兼容，模型 deepseek-v4.1-flash）。
+# 只配了 DEEPSEEK_API_KEY、没配 OPENCODE_API_KEY 的老配置继续走 DeepSeek 官方接口。
+DEFAULT_VLM_URL = OPENCODE_GO_CHAT_URL
+DEFAULT_VLM_MODEL = OPENCODE_GO_MODEL
+DEEPSEEK_VLM_URL = "https://api.deepseek.com/chat/completions"
+DEEPSEEK_VLM_MODEL = "deepseek-flash"
 
 
-def is_deepseek_url(url: str | None) -> bool:
-    host = (urlsplit(url or "").hostname or "").lower()
-    return host == "deepseek.com" or host.endswith(".deepseek.com")
+def _config_vlm_section(cfg: Any = None):
+    if cfg is None:
+        try:
+            from visor import paths
+            from visor.config import load_config
+
+            cfg = load_config(paths.data("config.yaml"))
+        except Exception:  # noqa: BLE001
+            return None
+    for section in (cfg.decision.vlm, cfg.decision.arbiter.planner, cfg.assistant):
+        base = getattr(section, "base_url", None)
+        key = str(getattr(section, "api_key", None) or "").strip()
+        if key and (is_deepseek_url(base) or is_opencode_url(base)):
+            return section
+    return None
+
+
+def default_vlm_endpoint(cfg: Any = None) -> tuple[str, str]:
+    """返回当前凭据对应的 (chat/completions 完整地址, 模型)。
+
+    优先环境变量（OPENCODE_API_KEY 先于 DEEPSEEK_API_KEY），否则跟随
+    config.yaml 里保存了 key 且端点属于已知厂商的 section，避免把 DeepSeek
+    Key 发到 OpenCode Go（或反过来）。
+    """
+    explicit = (os.getenv("VISOR_VLM_BASE_URL") or "").strip()
+    if explicit:
+        url = chat_completions_url(explicit)
+        model = (os.getenv("VISOR_VLM_MODEL") or "").strip()
+        if is_opencode_url(explicit):
+            return url, model or OPENCODE_GO_MODEL
+        if is_deepseek_url(explicit):
+            return url, model or DEEPSEEK_VLM_MODEL
+        return url, model or DEFAULT_VLM_MODEL
+    if os.getenv(OPENCODE_GO_API_KEY_ENV):
+        return DEFAULT_VLM_URL, DEFAULT_VLM_MODEL
+    if os.getenv("DEEPSEEK_API_KEY"):
+        return DEEPSEEK_VLM_URL, DEEPSEEK_VLM_MODEL
+    section = _config_vlm_section(cfg)
+    if section is not None:
+        base = getattr(section, "base_url", None)
+        model = str(getattr(section, "model", None) or "").strip()
+        if is_opencode_url(base):
+            url = chat_completions_url(base) if base else OPENCODE_GO_CHAT_URL
+            return url, (model or OPENCODE_GO_MODEL)
+        if is_deepseek_url(base):
+            return DEEPSEEK_VLM_URL, (model or DEEPSEEK_VLM_MODEL)
+    return DEFAULT_VLM_URL, DEFAULT_VLM_MODEL
+
+
+def vlm_api_key_for(url: str | None = None, cfg: Any = None) -> str:
+    """按目标端点挑钥匙：显式指到 DeepSeek 官方时不把 OpenCode Key 发过去。"""
+    target = str(url or "").strip() or (os.getenv("WOW_VLM_URL") or "").strip()
+    visor_key = (os.getenv("VISOR_VLM_API_KEY") or "").strip()
+    if target and is_deepseek_url(target):
+        return (
+            visor_key
+            or (os.getenv("DEEPSEEK_API_KEY") or "").strip()
+            or (os.getenv("VISOR_ASSISTANT_KEY") or "").strip()
+            or configured_vlm_api_key(cfg)
+        )
+    return (
+        visor_key
+        or (os.getenv(OPENCODE_GO_API_KEY_ENV) or "").strip()
+        or (os.getenv("DEEPSEEK_API_KEY") or "").strip()
+        or (os.getenv("VISOR_ASSISTANT_KEY") or "").strip()
+        or configured_vlm_api_key(cfg)
+    )
 
 
 def configured_vlm_api_key(cfg: Any = None) -> str:
-    """DeepSeek key already saved in config (VLM / planner / assistant section).
+    """Key already saved in config (VLM / planner / assistant section).
 
     Used when no `*_API_KEY` environment variable is set, so a key written to
-    config.yaml / config.runtime.yaml is enough. Vision requests go to DeepSeek, so
-    only sections whose own `base_url` is DeepSeek are trusted: a key issued by
-    another provider must never be forwarded to DeepSeek.
+    config.yaml / config.runtime.yaml is enough. Only sections whose own
+    `base_url` points at a known vision provider (DeepSeek / OpenCode Go) are
+    trusted: a key issued by another provider must never be forwarded there.
     """
     if cfg is None:
         from visor import paths
@@ -57,7 +133,8 @@ def configured_vlm_api_key(cfg: Any = None) -> str:
         # lives in the data root (same place runtime_overlay_path() looks).
         cfg = load_config(paths.data("config.yaml"))
     for section in (cfg.decision.vlm, cfg.decision.arbiter.planner, cfg.assistant):
-        if is_deepseek_url(getattr(section, "base_url", None)):
+        base = getattr(section, "base_url", None)
+        if is_deepseek_url(base) or is_opencode_url(base):
             key = str(getattr(section, "api_key", None) or "").strip()
             if key:
                 return key
@@ -421,18 +498,25 @@ def compile_ui_from_frame(
     post_fn: Callable[..., Any] = httpx.post,
     timeout: float = 30.0,
 ) -> CompiledUILayout:
-    """Call Vision LLM (default: DeepSeek `deepseek-flash`) once to compile current UI layout."""
+    """Call Vision LLM (default: OpenCode Go `deepseek-v4.1-flash`) once to compile current UI layout."""
     if not api_key:
-        raise ValueError("自动界面编译需要视觉模型 API Key（DEEPSEEK_API_KEY / VISOR_VLM_API_KEY）")
+        raise ValueError("自动界面编译需要视觉模型 API Key（OPENCODE_API_KEY / DEEPSEEK_API_KEY / VISOR_VLM_API_KEY）")
     h, w = frame_bgr.shape[:2]
     target_size = ref_size or (800, max(1, round(800 * h / max(1, w))))
+    default_url, default_model = default_vlm_endpoint()
+    use_url = api_url or os.getenv("WOW_VLM_URL") or default_url
+    if is_deepseek_url(use_url):
+        url_default_model = DEEPSEEK_VLM_MODEL
+    elif is_opencode_url(use_url):
+        url_default_model = OPENCODE_GO_MODEL
+    else:
+        url_default_model = default_model
     use_model = (
         model
         or os.getenv("WOW_VLM_MODEL")
         or os.getenv("WOW_DEEPSEEK_MODEL")
-        or DEFAULT_VLM_MODEL
+        or url_default_model
     )
-    use_url = api_url or os.getenv("WOW_VLM_URL") or DEFAULT_VLM_URL
     img_b64 = encode_frame_jpeg_b64(frame_bgr)
     payload: dict[str, Any] = {
         "model": use_model,
@@ -451,15 +535,17 @@ def compile_ui_from_frame(
         "temperature": 0.1,
         "stream": False,
     }
-    if "deepseek" in use_url.casefold():
+    if is_deepseek_url(use_url):
         payload["thinking"] = {"type": "disabled"}
+    headers = {"Authorization": "Bearer " + api_key}
+    headers.update(request_headers(use_url, session=use_model))
 
     result = post_json(
         post_fn,
         use_url,
         provider="openai",
         model=use_model,
-        headers={"Authorization": "Bearer " + api_key},
+        headers=headers,
         payload=payload,
         timeout=timeout,
     )

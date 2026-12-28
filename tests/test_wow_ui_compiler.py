@@ -31,7 +31,8 @@ def _section(base_url, api_key=None):
 
 def test_configured_vlm_api_key_only_trusts_deepseek_endpoints():
     """A key saved in config is lent to vision only when its own section already points at
-    DeepSeek; another provider's key must never be forwarded to DeepSeek."""
+    a known vision provider (DeepSeek / OpenCode Go); another provider's key must never
+    be forwarded there."""
     cfg = SimpleNamespace(
         decision=SimpleNamespace(
             vlm=_section("http://127.0.0.1:11434"),
@@ -45,6 +46,10 @@ def test_configured_vlm_api_key_only_trusts_deepseek_endpoints():
     assert configured_vlm_api_key(cfg) == ""
     cfg.decision.arbiter.planner.base_url = "https://api.deepseek.com.example.org/v1"
     assert configured_vlm_api_key(cfg) == ""
+    cfg.decision.arbiter.planner.base_url = "https://opencode.ai/inference/go/openai/v1"
+    cfg.decision.arbiter.planner.api_key = "sk-opencode"
+    assert configured_vlm_api_key(cfg) == "sk-opencode"
+    cfg.decision.arbiter.planner.base_url = "https://api.openai.com/v1"
     cfg.assistant.api_key = "sk-assistant"
     assert configured_vlm_api_key(cfg) == "sk-assistant"
     cfg.decision.vlm.base_url, cfg.decision.vlm.api_key = "https://api.deepseek.com", "sk-vlm"
@@ -127,7 +132,9 @@ def test_compile_ui_from_elvui_frame_and_run_purely_locally(tmp_path):
         post_fn=post_fn,
     )
     assert len(calls) == 1
-    assert calls[0]["json"]["model"] == "deepseek-flash"
+    assert calls[0]["url"] == "https://opencode.ai/inference/go/openai/v1/chat/completions"
+    assert calls[0]["json"]["model"] == "deepseek-v4.1-flash"
+    assert calls[0]["headers"]["x-opencode-session"].startswith("visor-bot-")
     assert calls[0]["json"]["messages"][0]["content"][1]["type"] == "image_url"
     assert compiled.ui_style == "elvui"
     assert "player_hp" in compiled.bar_styles

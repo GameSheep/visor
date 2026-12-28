@@ -33,6 +33,12 @@ import numpy as np
 
 from ..decision.llm_client import chat as llm_chat
 from ..decision.llm_client import extract_json, select_action
+from ..decision.opencode_go import (
+    OPENCODE_GO_BASE_URL,
+    OPENCODE_GO_MODEL,
+    is_deepseek_url,
+    is_opencode_url,
+)
 from .actuator import normalize_hid_key
 from .contracts import (
     ActionEpisode,
@@ -868,20 +874,38 @@ class Tier2VisionBrain:
         def _get(key: str) -> str:
             return (os.environ.get(key) or fenv.get(key) or "").strip()
 
-        api_key = cfg.vlm_api_key or _get("VISOR_VLM_API_KEY") or _get("DEEPSEEK_API_KEY") or _get("DASHSCOPE_API_KEY")
-        base_url = cfg.vlm_base_url or _get("VISOR_VLM_BASE_URL")
+        base_url = (cfg.vlm_base_url or _get("VISOR_VLM_BASE_URL")).rstrip("/")
+        opencode_key = _get("OPENCODE_API_KEY")
+        deepseek_key = _get("DEEPSEEK_API_KEY")
+        # 显式指定的端点决定用哪家的 Key：不能把 OpenCode Key 发给 api.deepseek.com，反之亦然。
+        if base_url and is_deepseek_url(base_url):
+            opencode_key = ""
+        elif base_url and is_opencode_url(base_url):
+            deepseek_key = ""
+        api_key = (
+            cfg.vlm_api_key
+            or _get("VISOR_VLM_API_KEY")
+            or opencode_key
+            or deepseek_key
+            or _get("DASHSCOPE_API_KEY")
+        )
         if not base_url:
-            if _get("DEEPSEEK_API_KEY"):
+            if opencode_key:
+                base_url = OPENCODE_GO_BASE_URL
+            elif deepseek_key:
                 base_url = "https://api.deepseek.com"
             elif _get("DASHSCOPE_API_KEY"):
                 base_url = "https://dashscope.aliyuncs.com/compatible-mode"
-        # `visor.decision.llm_client.chat` appends `/v1/chat/completions`, so strip trailing `/v1`
+        # `visor.decision.llm_client.chat` 负责把基地址补成 /chat/completions
+        # （已带 /v1 或已是完整路径都不会重复拼接），这里保留原样。
         base_url = base_url.rstrip("/")
-        if base_url.endswith("/v1"):
-            base_url = base_url[:-3]
-        model = cfg.vlm_model or _get("VISOR_VLM_MODEL") or (
-            "deepseek-flash" if _get("DEEPSEEK_API_KEY") else "qwen-vl-plus"
-        )
+        if is_opencode_url(base_url):
+            default_model = OPENCODE_GO_MODEL
+        elif is_deepseek_url(base_url):
+            default_model = "deepseek-flash"
+        else:
+            default_model = "qwen-vl-plus"
+        model = cfg.vlm_model or _get("VISOR_VLM_MODEL") or default_model
         return base_url, api_key, model
 
     @property

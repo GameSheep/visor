@@ -7,6 +7,8 @@ from tools.fast_decider import ACTION_IDS, FastDecider, _parse_user, choose
 
 @pytest.fixture(scope="module")
 def d() -> FastDecider:
+    # 模型兜底可选依赖 scikit-learn；没装时跳过依赖它的用例，纯规则用例照常跑。
+    pytest.importorskip("sklearn")
     return FastDecider()
 
 

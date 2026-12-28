@@ -33,6 +33,14 @@ import urllib.request
 import cv2
 import numpy as np
 
+from visor.decision.opencode_go import (
+    OPENCODE_GO_API_KEY_ENV,
+    OPENCODE_GO_BASE_URL,
+    OPENCODE_GO_MODEL,
+    is_deepseek_url,
+    is_opencode_url,
+    request_headers,
+)
 from .tirisfal_route import TIRISFAL_YARDS_PER_UNIT, dist_yards
 from .failure_memory import FailureMemory, action_key
 from .ui_recovery import UIModalMemory
@@ -1621,9 +1629,12 @@ class WoWLLMCoach:
         def _get_cfg(name: str) -> str:
             return (os.environ.get(name) or file_env.get(name) or "").strip()
 
+        opencode_key = _get_cfg(OPENCODE_GO_API_KEY_ENV)
+        explicit_url = _get_cfg("VISOR_VLM_BASE_URL")
         env_key = (
             _get_cfg("VISOR_VLM_API_KEY")
             or _get_cfg("VISOR_VLM_KEY")
+            or (opencode_key if not explicit_url or is_opencode_url(explicit_url) else "")
             or _get_cfg("VISOR_ARBITER_KEY")
             or _get_cfg("DEEPSEEK_API_KEY")
             or _get_cfg("OPENAI_API_KEY")
@@ -1631,18 +1642,21 @@ class WoWLLMCoach:
             or ""
         )
         default_url = (
-            _get_cfg("VISOR_VLM_BASE_URL")
+            explicit_url
+            or (OPENCODE_GO_BASE_URL if opencode_key else "")
             or ("https://api.deepseek.com/v1" if (_get_cfg("DEEPSEEK_API_KEY") or _get_cfg("VISOR_ARBITER_KEY")) else "")
             or ("https://dashscope.aliyuncs.com/compatible-mode/v1" if _get_cfg("DASHSCOPE_API_KEY") else "")
             or ("https://api.openai.com/v1" if _get_cfg("OPENAI_API_KEY") else "")
         )
+        resolved_url = (base_url if base_url is not None else default_url).rstrip("/")
         default_model = (
             _get_cfg("VISOR_VLM_MODEL")
+            or (OPENCODE_GO_MODEL if is_opencode_url(resolved_url) else "")
             or ("qwen-vl-plus" if _get_cfg("DASHSCOPE_API_KEY") and not _get_cfg("DEEPSEEK_API_KEY") else "")
             or ("gpt-4o-mini" if _get_cfg("OPENAI_API_KEY") and not _get_cfg("DEEPSEEK_API_KEY") else "")
             or "deepseek-flash"
         )
-        self.base_url = (base_url if base_url is not None else default_url).rstrip("/")
+        self.base_url = resolved_url
         self.api_key = api_key if api_key is not None else env_key
         self.model = model or default_model
         self.backlog_path = Path(backlog_path) if backlog_path is not None else None
@@ -1680,8 +1694,21 @@ class WoWLLMCoach:
         )
 
     def _is_deepseek_thinking_model(self) -> bool:
+        # `thinking` 是 DeepSeek 官方接口的专有字段；OpenCode Go 网关不保证接受，
+        # 只在真正的 api.deepseek.com 端点才下发。
+        if not is_deepseek_url(self.base_url):
+            return False
         m = self.model.lower()
         return "deepseek-flash" in m or "deepseek-v4" in m or "deepseek-reasoner" in m
+
+    def _request_headers(self, session: str) -> dict[str, str]:
+        url = f"{self.base_url}/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
+        headers.update(request_headers(url, session=session))
+        return headers
 
     def _parse_json_reply(self, data: dict[str, Any]) -> dict[str, Any] | None:
         msg = data["choices"][0]["message"]
@@ -1932,10 +1959,7 @@ class WoWLLMCoach:
         req = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
+            headers=self._request_headers("wow-coach"),
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=12.0) as resp:
@@ -2044,10 +2068,7 @@ class WoWLLMCoach:
         req = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
+            headers=self._request_headers("wow-coach"),
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=12.0) as resp:

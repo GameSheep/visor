@@ -42,7 +42,12 @@ from .tracker import (
     read_field_rows,
     tracker_entries,
 )
-from .ui_compiler import AsyncUICompiler, compile_ui_from_frame, configured_vlm_api_key
+from .ui_compiler import (
+    AsyncUICompiler,
+    compile_ui_from_frame,
+    configured_vlm_api_key,
+    vlm_api_key_for,
+)
 
 _CLICK_DIFF_THRESHOLD = 4.0
 _KEY_DIFF_THRESHOLD = 10.0
@@ -452,9 +457,9 @@ def run(args: argparse.Namespace) -> None:
     )
     saved_key = configured_vlm_api_key()
     api_key = os.getenv("DEEPSEEK_API_KEY") or os.getenv("VISOR_ASSISTANT_KEY") or saved_key
-    vlm_key = os.getenv("VISOR_VLM_API_KEY") or api_key
+    vlm_key = vlm_api_key_for(getattr(args, "vlm_url", None))
     if auto_ui and not vlm_key:
-        raise ValueError("自动界面编译需要 DEEPSEEK_API_KEY 或 VISOR_VLM_API_KEY")
+        raise ValueError("自动界面编译需要 OPENCODE_API_KEY、VISOR_VLM_API_KEY 或 DEEPSEEK_API_KEY")
     ocr = None
     if profile.regions:
         ocr = TesseractOCR(getattr(args, "lang", "chi_sim+eng"))
@@ -815,14 +820,9 @@ def main(argv: list[str] | None = None) -> int:
         if (args.cue or args.region) and not args.calibrate:
             p.error("命名图案或区域需要 --calibrate 截图")
         if args.compile_screenshot:
-            vlm_key = (
-                os.getenv("VISOR_VLM_API_KEY")
-                or os.getenv("DEEPSEEK_API_KEY")
-                or os.getenv("VISOR_ASSISTANT_KEY")
-                or configured_vlm_api_key()
-            )
+            vlm_key = vlm_api_key_for(args.vlm_url)
             if not vlm_key:
-                raise ValueError("编译截图需要 DEEPSEEK_API_KEY 或 VISOR_VLM_API_KEY")
+                raise ValueError("编译截图需要 OPENCODE_API_KEY、VISOR_VLM_API_KEY 或 DEEPSEEK_API_KEY")
             raw = cv2.imdecode(
                 np.fromfile(args.compile_screenshot, dtype=np.uint8), cv2.IMREAD_COLOR
             )

@@ -14,6 +14,7 @@
 协议：
   ollama:  POST {base}/api/chat   {model, messages:[{role:user, content, images:[b64]}], stream:false}
   openai:  POST {base}/v1/chat/completions  {model, messages:[{role:user, content:[{type:text},{type:image_url}]}]}
+           （base 已带 /v1 或已是完整 /chat/completions 时不会重复拼接；OpenCode Go 自动补请求头）
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import cv2
 import numpy as np
 
 from ..config import VLMConfig
+from .opencode_go import chat_completions_url, request_headers
 
 log = logging.getLogger(__name__)
 
@@ -190,7 +192,7 @@ class VisionAdvisor:
             }
             headers = {}
         else:
-            url = f"{base}/v1/chat/completions"
+            url = chat_completions_url(base)
             payload = {
                 "model": self.cfg.model,
                 "messages": [{
@@ -209,6 +211,7 @@ class VisionAdvisor:
                                max_tokens=256)
             key = self.cfg.api_key or _env(self.cfg.api_key_env)
             headers = {"Authorization": f"Bearer {key}"} if key else {}
+        headers.update(request_headers(url, session=self.cfg.model or "vlm"))
 
         from .model_io import post_json
         data = post_json(httpx.post, url, provider=self.cfg.provider, model=self.cfg.model,

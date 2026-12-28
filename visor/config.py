@@ -16,6 +16,11 @@ import yaml
 from pydantic import BaseModel, Field, field_validator
 
 from .atomic import atomic_write_text
+from .decision.opencode_go import (
+    OPENCODE_GO_API_KEY_ENV,
+    OPENCODE_GO_BASE_URL,
+    OPENCODE_GO_MODEL,
+)
 from .input import InputScheme, InputSchemeError
 
 
@@ -584,10 +589,10 @@ class ArbiterConfig(BaseModel):
     @classmethod
     def _selector_config(cls, value):
         return value.model_dump() if isinstance(value, ArbiterModelConfig) else value
-    # 慢规划器：自由推理，给更大模型、给更长时间
+    # 慢规划器：自由推理，给更大模型、给更长时间（默认走 OpenCode Go 的 DeepSeek V4.1 Flash）
     planner: ArbiterModelConfig = Field(default_factory=lambda: ArbiterModelConfig(
-        provider="openai", base_url="https://api.deepseek.com",
-        model="deepseek-chat", timeout_s=30.0))
+        provider="openai", base_url=OPENCODE_GO_BASE_URL,
+        model=OPENCODE_GO_MODEL, timeout_s=30.0, api_key_env=OPENCODE_GO_API_KEY_ENV))
 
     # 经验库位置：空 → profiles/<当前 profile>/knowledge（和人写的 game.md 同目录）
     knowledge_dir: str = ""
@@ -1235,11 +1240,11 @@ class AssistantConfig(BaseModel):
 
     enabled: bool = Field(True, description="对话入口总开关（关掉后不影响本地停止命令）")
     provider: Literal["ollama", "openai"] = Field(
-        "openai", description="ollama=内网；openai=任意 OpenAI 兼容接口（DeepSeek 走这个）")
-    base_url: str = Field("https://api.deepseek.com")
-    model: str = Field("deepseek-chat")
+        "openai", description="ollama=内网；openai=任意 OpenAI 兼容接口（默认 OpenCode Go）")
+    base_url: str = Field(OPENCODE_GO_BASE_URL)
+    model: str = Field(OPENCODE_GO_MODEL)
     api_key: Optional[str] = Field(None, description="留空则读环境变量")
-    api_key_env: str = Field("VISOR_ASSISTANT_KEY")
+    api_key_env: str = Field(OPENCODE_GO_API_KEY_ENV)
     timeout_s: float = Field(30.0, ge=3.0, le=180.0)
     #: 送给模型的事件条数与时间窗
     window_s: float = Field(60.0, ge=10.0, le=600.0)

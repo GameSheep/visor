@@ -242,12 +242,14 @@ decision:
       model: qwen2.5:3b
       timeout_s: 8.0
     # 慢规划器：自由推理"这局面该怎么办"，使用支持视觉理解的快速多模态模型
+    # 走 OpenCode Go（https://opencode.ai/inference/go/openai/v1），模型 ID 用 HTTP 侧
+    # 的 deepseek-v4.1-flash（不带 opencode-go/ 前缀）；Key 从 OPENCODE_API_KEY 读。
     planner:
       provider: openai
-      base_url: https://api.deepseek.com
-      model: deepseek-flash
+      base_url: https://opencode.ai/inference/go/openai/v1
+      model: deepseek-v4.1-flash
       timeout_s: 30.0
-      api_key_env: VISOR_ARBITER_KEY
+      api_key_env: OPENCODE_API_KEY
     # 经验库：留空 = profiles/<当前profile>/knowledge（和人工整理的 game.md 同目录）
     knowledge_dir: ""
     # 什么时候才允许打扰模型（都不满足就一声不吭让规则自己跑）

@@ -1679,7 +1679,7 @@ def main(argv: list[str] | None = None) -> int:
         backlog_path=REPO_ROOT / "logs/wow-evolution-backlog.jsonl",
     )
     if coach.has_llm:
-        vis_tag = "含实时视觉领航(VLM)" if coach.has_vision else "纯文本诊断(配置 deepseek-flash / qwen-vl-plus 可开启主动看图领航)"
+        vis_tag = "含实时视觉领航(VLM)" if coach.has_vision else "纯文本诊断(配置 OPENCODE_API_KEY / deepseek-flash / qwen-vl-plus 可开启主动看图领航)"
         print(f"[大模型教练] 已接入 {coach.model} ({coach.base_url}) [{vis_tag}]", flush=True)
     else:
         print(

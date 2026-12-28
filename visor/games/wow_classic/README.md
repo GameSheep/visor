@@ -88,7 +88,7 @@ start_wow.cmd --profile profiles/wow-bigfoot --compile-screenshot bigfoot.png
 start_wow.cmd --profile profiles/wow-bigfoot --auto-ui --record-commands proposed.jsonl
 ```
 
-默认调用 `https://api.deepseek.com/chat/completions` 与 `deepseek-flash`（读取 `DEEPSEEK_API_KEY` 或 `VISOR_VLM_API_KEY`），也可通过 `--vlm-model` / `--vlm-url` 切换任意 OpenAI 兼容视觉模型。
+默认调用 OpenCode Go 的 `https://opencode.ai/inference/go/openai/v1/chat/completions` 与 `deepseek-v4.1-flash`（读取 `OPENCODE_API_KEY`；未配置时回退到 DeepSeek 官方 `https://api.deepseek.com/chat/completions` + `deepseek-flash`，读取 `DEEPSEEK_API_KEY` 或 `VISOR_VLM_API_KEY`），也可通过 `--vlm-model` / `--vlm-url` 切换任意 OpenAI 兼容视觉模型。
 
 百项能力的编号索引、启动作业格式、会话参数与实机验收点见[魔兽世界百项能力验收](../../../docs/魔兽世界百项能力验收.md)。
 

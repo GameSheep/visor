@@ -537,27 +537,35 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _navigation_advisor():
     from visor.config import load_config
+    from visor.decision.opencode_go import OPENCODE_GO_API_KEY_ENV
     from visor.decision.vlm import VisionAdvisor
     from visor.games.wow_classic.ui_compiler import (
-        DEFAULT_VLM_MODEL,
-        DEFAULT_VLM_URL,
         configured_vlm_api_key,
+        default_vlm_endpoint,
     )
 
+    from visor.decision.opencode_go import is_deepseek_url
+
     defaults = load_config().decision.vlm
+    explicit_url = (os.getenv("VISOR_VLM_BASE_URL") or "").strip()
+    opencode_key = os.getenv(OPENCODE_GO_API_KEY_ENV)
+    if explicit_url and is_deepseek_url(explicit_url):
+        opencode_key = None  # 显式指向 DeepSeek 官方时不能把 OpenCode Key 发过去
     key = (
-        os.getenv("DEEPSEEK_API_KEY")
-        or os.getenv("VISOR_VLM_API_KEY")
+        os.getenv("VISOR_VLM_API_KEY")
+        or opencode_key
+        or os.getenv("DEEPSEEK_API_KEY")
         or os.getenv("VISOR_ASSISTANT_KEY")
         or configured_vlm_api_key()
     )
+    vlm_url, vlm_model = default_vlm_endpoint()
     cfg = defaults.model_copy(update={
         "provider": "openai",
-        "base_url": DEFAULT_VLM_URL.removesuffix("/chat/completions"),
-        "model": DEFAULT_VLM_MODEL,
+        "base_url": vlm_url.removesuffix("/chat/completions"),
+        "model": vlm_model,
         "enabled": bool(key),
         "api_key": key,
-        "api_key_env": "DEEPSEEK_API_KEY",
+        "api_key_env": OPENCODE_GO_API_KEY_ENV if opencode_key else "DEEPSEEK_API_KEY",
         "min_confidence": max(.7, defaults.min_confidence),
     })
     return VisionAdvisor(cfg)
@@ -580,15 +588,16 @@ def main(argv: list[str] | None = None) -> int:
     if advisor:
         if advisor.cfg.enabled:
             source = "环境变量" if (
-                os.getenv("DEEPSEEK_API_KEY")
+                os.getenv("OPENCODE_API_KEY")
+                or os.getenv("DEEPSEEK_API_KEY")
                 or os.getenv("VISOR_VLM_API_KEY")
                 or os.getenv("VISOR_ASSISTANT_KEY")
             ) else "配置文件"
             print(f"[导航] 视觉模型 {advisor.cfg.model} 已启用（密钥来源：{source}）。", flush=True)
         else:
             print(
-                "[导航] deepseek-flash 缺少 API 密钥，识图未启用；可用通路交给内网决断选择，需要看图时停步。\n"
-                "       设置环境变量 DEEPSEEK_API_KEY，或在 config.yaml 的 decision.arbiter.planner.api_key 填入 DeepSeek API Key。",
+                f"[导航] {advisor.cfg.model} 缺少 API 密钥，识图未启用；可用通路交给内网决断选择，需要看图时停步。\n"
+                "       设置环境变量 OPENCODE_API_KEY（OpenCode Go），或在 config.yaml 的 decision.arbiter.planner.api_key 填入 Key。",
                 flush=True,
             )
 
