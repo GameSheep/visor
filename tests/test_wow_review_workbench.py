@@ -4,23 +4,44 @@ from __future__ import annotations
 
 from http.server import ThreadingHTTPServer
 import json
-from pathlib import Path
 import threading
 from urllib.request import Request, urlopen
 
 import cv2
 import numpy as np
+import pytest
 
-from tools.wow_review_workbench import (
-    REPO_ROOT,
-    build_dataset,
-    make_handler,
-)
+from tests.test_wow_leveler import _make_v2_frame
+from tests.test_wow_visual_generalization import _render_corridor_scene
+from tools.wow_review_workbench import build_dataset, make_handler
 
 
-def test_review_workbench_pagination_lazy_images_and_atomic_feedback(tmp_path):
+@pytest.fixture
+def review_root(tmp_path):
+    """Isolate review data from local session logs and existing user feedback."""
+    logs = tmp_path / "logs"
+    frames = logs / "real_videos" / "games" / "wow_classic" / "frames"
+    frames.mkdir(parents=True)
+    pair = _render_corridor_scene("elwynn_forest", "open_road")
+    for suffix in ("after", "before"):
+        assert cv2.imwrite(str(logs / f"wow-awakening-complete-{suffix}.png"), pair)
+        pair[10:20, 10:20] = 0
+    wall = _render_corridor_scene("barrens_desert", "dead_end")
+    assert cv2.imwrite(str(logs / "wow-chapel-wall.png"), wall)
+    for i, layout in enumerate(("wall_left_gap_right", "open_road")):
+        frame = _render_corridor_scene("dun_morogh_snow", layout)
+        assert cv2.imwrite(str(frames / f"{i}.jpg"), frame)
+    turnin = logs / "wow-turnin-shots" / "session"
+    turnin.mkdir(parents=True)
+    shot = _render_corridor_scene("elwynn_forest", "wall_right_gap_left", h=960)
+    shot[:40] = _make_v2_frame(x=30.2, y=67.2)[:40]
+    assert cv2.imwrite(str(turnin / "road-01-30.20-67.20.png"), shot)
+    return tmp_path
+
+
+def test_review_workbench_pagination_lazy_images_and_atomic_feedback(tmp_path, review_root):
     fb_path = tmp_path / "wow-review-feedback.json"
-    ds = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=8)
+    ds = build_dataset(review_root, feedback_path=fb_path, max_raw=8)
     assert len(ds.items) >= 1
 
     # 1. Paginated list returns lightweight metadata only (no base64/binary image data)
@@ -66,13 +87,13 @@ def test_review_workbench_pagination_lazy_images_and_atomic_feedback(tmp_path):
     assert first_id in md and "这里不应避障" in md and "RIGHT 30deg" in md
 
     # Reload into fresh dataset preserves saved feedback
-    ds2 = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=8)
+    ds2 = build_dataset(review_root, feedback_path=fb_path, max_raw=8)
     assert ds2.get_item(first_id)["review"]["status"] == "fix"
 
 
-def test_review_workbench_http_endpoints(tmp_path):
+def test_review_workbench_http_endpoints(tmp_path, review_root):
     fb_path = tmp_path / "feedback.json"
-    ds = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=4)
+    ds = build_dataset(review_root, feedback_path=fb_path, max_raw=4)
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(ds))
     port = server.server_address[1]
     t = threading.Thread(target=server.serve_forever, daemon=True)
@@ -117,9 +138,9 @@ def test_review_workbench_http_endpoints(tmp_path):
         server.server_close()
 
 
-def test_review_workbench_ingests_historical_logs_and_biomes_lazily(tmp_path):
+def test_review_workbench_ingests_historical_logs_and_biomes_lazily(tmp_path, review_root):
     fb_path = tmp_path / "feedback_multi.json"
-    ds = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=6)
+    ds = build_dataset(review_root, feedback_path=fb_path, max_raw=6)
     cats = ds.summary_counts()["categories"]
     assert cats["logs_history"] >= 2
     assert cats["video_biomes"] >= 2
@@ -157,17 +178,17 @@ def test_review_workbench_ingests_historical_logs_and_biomes_lazily(tmp_path):
     assert vov is not None and vov[:2] == b"\xff\xd8"
 
 
-def test_review_workbench_perceptual_dedup_folds_pairs_and_protects_reviewed(tmp_path):
+def test_review_workbench_perceptual_dedup_folds_pairs_and_protects_reviewed(tmp_path, review_root):
     fb_path = tmp_path / "feedback_dedup.json"
     cache_path = tmp_path / "sig_cache.npz"
 
     # Without dedup, awakening-complete-after (lh_001) & -before (lh_002) both appear
-    ds_raw = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=6, dedup=False)
+    ds_raw = build_dataset(review_root, feedback_path=fb_path, max_raw=6, dedup=False)
     raw_hist_ids = [x["id"] for x in ds_raw.items if x["source"] == "logs_history"]
     assert "lh_001" in raw_hist_ids and "lh_002" in raw_hist_ids
 
     # With dedup enabled, near-identical -before/-after pairs are folded cleanly
-    ds_dedup = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=6, dedup=True, sig_cache_path=cache_path)
+    ds_dedup = build_dataset(review_root, feedback_path=fb_path, max_raw=6, dedup=True, sig_cache_path=cache_path)
     assert ds_dedup.dedup_stats is not None
     assert ds_dedup.dedup_stats["dropped_total"] >= 1
     assert len(ds_dedup.items) < len(ds_raw.items)
@@ -176,7 +197,7 @@ def test_review_workbench_perceptual_dedup_folds_pairs_and_protects_reviewed(tmp
 
     # If user already reviewed lh_002, dedup MUST preserve lh_002 and keep its exact ID
     ds_raw.save_feedback("lh_002", {"status": "fix", "comment": "保留已审核记录"})
-    ds_prot = build_dataset(REPO_ROOT, feedback_path=fb_path, max_raw=6, dedup=True, sig_cache_path=cache_path)
+    ds_prot = build_dataset(review_root, feedback_path=fb_path, max_raw=6, dedup=True, sig_cache_path=cache_path)
     assert "lh_002" in ds_prot.by_id
     assert ds_prot.get_item("lh_002")["review"]["comment"] == "保留已审核记录"
 

@@ -1,0 +1,31 @@
+seed,case,previous,current
+818,diversion,deferred,returned
+818,blocked,deferred,deferred
+818,restart,replanned,retained
+818,changed,replanned,replanned
+818,transfer,W LEFT W,LEFT W
+818,hazard,W RIGHT,W RIGHT
+1523,diversion,deferred,returned
+1523,blocked,deferred,deferred
+1523,restart,replanned,retained
+1523,changed,replanned,replanned
+1523,transfer,W LEFT W,LEFT W
+1523,hazard,W RIGHT,W RIGHT
+3407,diversion,deferred,returned
+3407,blocked,deferred,deferred
+3407,restart,replanned,retained
+3407,changed,replanned,replanned
+3407,transfer,W LEFT W,LEFT W
+3407,hazard,W RIGHT,W RIGHT
+4507,diversion,deferred,returned
+4507,blocked,deferred,deferred
+4507,restart,replanned,retained
+4507,changed,replanned,replanned
+4507,transfer,W LEFT W,LEFT W
+4507,hazard,W RIGHT,W RIGHT
+9829,diversion,deferred,returned
+9829,blocked,deferred,deferred
+9829,restart,replanned,retained
+9829,changed,replanned,replanned
+9829,transfer,W LEFT W,LEFT W
+9829,hazard,W RIGHT,W RIGHT

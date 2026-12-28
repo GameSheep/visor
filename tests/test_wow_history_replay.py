@@ -19,6 +19,9 @@ from tests.test_wow_clean_bot import (
     _sample_chapel_graph,
 )
 from tests.test_wow_leveler import _make_v2_frame
+from tests.test_wow_visual_generalization import (
+    BIOME_SKINS, _render_corridor_scene, _render_doorway_scene,
+)
 from visor.games.wow_classic.clean_bot import CleanBot
 from visor.games.wow_classic.lamp_state import (
     CommandCell,
@@ -1996,11 +1999,14 @@ def test_h45_realtime_opencv_corridor_scanner_on_real_screenshots():
 
     tested_blocked = 0
     steady_ms: list[float] = []
-    for rel, exp_side in blocked_cases:
+    # Private logs are not tracked. Exercise the same geometry and steering
+    # assertions with deterministic scenes for any missing captures.
+    skins = list(BIOME_SKINS)
+    layouts = {-1: "wall_right_gap_left", 0: "dead_end", 1: "wall_left_gap_right"}
+    for i, (rel, exp_side) in enumerate(blocked_cases):
         p = REPO_ROOT / rel
-        if not p.is_file():
-            continue
-        img = cv2.imread(str(p))
+        img = (cv2.imread(str(p)) if p.is_file() else
+               _render_corridor_scene(skins[i % len(skins)], layouts[exp_side]))
         assert img is not None
         if tested_blocked == 0:
             scan_forward_corridor(img)  # warm up OpenCV IPP/thread-pool once
@@ -2015,11 +2021,10 @@ def test_h45_realtime_opencv_corridor_scanner_on_real_screenshots():
     assert steady_ms and float(np.median(steady_ms)) < 15.0, f"Median scan too slow: {steady_ms}"
 
     tested_clear = 0
-    for rel in clear_cases:
+    for i, rel in enumerate(clear_cases):
         p = REPO_ROOT / rel
-        if not p.is_file():
-            continue
-        img = cv2.imread(str(p))
+        img = (cv2.imread(str(p)) if p.is_file() else
+               _render_corridor_scene(skins[i % len(skins)], "open_road"))
         assert img is not None
         scan = scan_forward_corridor(img)
         tested_clear += 1
@@ -2199,10 +2204,17 @@ def test_h46_opencv_loot_popup_detection_and_real_item_clicking():
     p_once = REPO_ROOT / "logs/wow-loot-once-0.png"
     p_after = REPO_ROOT / "logs/wow-loot-copper-after.png"
     p_road = REPO_ROOT / "logs/wow-chapel-door-0.png"
-    assert p_before.is_file() and p_after.is_file()
-
-    img_before = cv2.imread(str(p_before))
-    img_after = cv2.imread(str(p_after))
+    img_after = (cv2.imread(str(p_after)) if p_after.is_file() else
+                 _render_corridor_scene("elwynn_forest", "open_road", h=960))
+    if p_before.is_file():
+        img_before = cv2.imread(str(p_before))
+    else:
+        # One copper coin, an outlined panel and a red close button.
+        img_before = img_after.copy()
+        cv2.rectangle(img_before, (677, 550), (891, 847), (12, 12, 12), -1)
+        cv2.rectangle(img_before, (677, 550), (891, 847), (135, 135, 135), 3)
+        cv2.rectangle(img_before, (870, 558), (886, 574), (0, 0, 185), -1)
+        cv2.circle(img_before, (712, 658), 14, (40, 121, 206), -1)
     slots_before = detect_loot_popup_slots(img_before)
     assert len(slots_before) == 1, f"Expected 1 filled copper slot, got {slots_before}"
     sx, sy = slots_before[0]
@@ -2354,13 +2366,37 @@ def test_h48_opencv_doorway_recognition_and_indoor_exit_steering():
     p_room = REPO_ROOT / "logs/wow-chapel-room-before.png"
     p_corr = REPO_ROOT / "logs/wow-chapel-npc-01-before.png"
     p_road = REPO_ROOT / "logs/wow-chapel-door-0.png"
-    assert p_exit.is_file() and p_back.is_file() and p_room.is_file()
+    def chapel(path, *, offset=0, back=False, covered=False):
+        if path.is_file():
+            return cv2.imread(str(path))
+        frame = _render_doorway_scene("elwynn_forest", h=960)
+        if back:
+            frame[:, 500:780] = frame[:, :280]
+        if offset:
+            frame = np.roll(frame, offset, axis=1)
+        frame[48:188, 1105:1245] = 0
+        if covered:
+            cv2.rectangle(frame, (1110, 100), (1230, 135), (60, 25, 20), -1)
+            cv2.rectangle(frame, (1110, 100), (1230, 135), (150, 150, 150), 2)
+        else:
+            if path == p_corr:
+                # A large chamber to the west with a narrow east-facing threshold.
+                frame[74:158, 1115:1158] = 95
+                frame[110:124, 1158:1184] = 95
+                arrow = np.zeros_like(frame)
+                _draw_minimap_arrow(arrow, 285)
+                frame[109:127, 1164:1185] = arrow[109:127, 1164:1185]
+            else:
+                _draw_minimap_arrow(frame, 285)
+                frame[110:126, 1198:1233] = 95
+        return frame
 
-    img_exit = cv2.imread(str(p_exit))
-    img_back = cv2.imread(str(p_back))
-    img_room = cv2.imread(str(p_room))
-    img_corr = cv2.imread(str(p_corr))
-    img_road = cv2.imread(str(p_road))
+    img_exit = chapel(p_exit, covered=True)
+    img_back = chapel(p_back, back=True)
+    img_room = chapel(p_room, offset=-245)
+    img_corr = chapel(p_corr)
+    img_road = (cv2.imread(str(p_road)) if p_road.is_file() else
+                _render_corridor_scene("elwynn_forest", "open_road", h=960))
 
     # 1. Tight-center arrow reading on real indoor minimaps (no 180-deg flip!)
     hdg_back = read_minimap_facing(img_back)
@@ -2553,8 +2589,11 @@ def test_h50_blue_contaminated_minimap_arrow_and_gps_heading_failsafe():
 
     # 1. Real WoW 1.12 indoor arrow rotated across all 360 deg on a solid bright blue floor!
     p_in = REPO_ROOT / "logs/wow-awakening-dialog-before.png"
-    assert p_in.is_file()
-    img = cv2.imread(str(p_in))
+    if p_in.is_file():
+        img = cv2.imread(str(p_in))
+    else:
+        img = _make_v2_frame(x=30.89, y=66.2)
+        cv2.fillConvexPoly(img, np.array([[1165, 118], [1179, 112], [1179, 124]]), (225, 225, 225))
     cx, cy = 1280 - 105, 118
     patch = img[cy - 24 : cy + 24, cx - 24 : cx + 24].copy()
     for rot_cw in range(0, 360, 30):

@@ -24,7 +24,7 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
@@ -1328,12 +1328,18 @@ class Tier2VisionBrain:
             )
 
         # Guard 3: Anti-Ping-Pong Veto — stop repeated left<->right oscillation without movement
-        if self._cfg.control_mode == "3d" and turn_reversals >= 2:
+        action = res.action
+        if self._cfg.control_mode == "3d" and turn_reversals >= 1:
             reversing = (
                 (last_turn_kind == "turn_left" and res.action.kind == "turn_right")
                 or (last_turn_kind == "turn_right" and res.action.kind == "turn_left")
             )
-            if reversing:
+            # A second reversal can mean we overshot a narrow opening.
+            # Sample the midpoint before resorting to the full escape sweep.
+            # Stay within the same short-turn blacklist bucket (<60 degrees).
+            if reversing and turn_reversals == 1 and 30 <= action.angle_deg < 60:
+                action = replace(action, angle_deg=action.angle_deg / 2)
+            elif reversing and turn_reversals >= 2:
                 self.vetoes += 1
                 return TierDecision(
                     tier=2,
@@ -1346,7 +1352,7 @@ class Tier2VisionBrain:
 
         return TierDecision(
             tier=2,
-            action=res.action,
+            action=action,
             escalate=False,
             reason=f"Tier2(VLM {res.latency_ms:.0f}ms): {res.action.reason}",
             latency_ms=res.latency_ms,

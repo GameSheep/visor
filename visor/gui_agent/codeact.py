@@ -287,7 +287,7 @@ class CodeActRunner:
         py_path = Path(self.python_exe).resolve()
         py_dir = str(py_path.parent)
         cur_path = env.get("PATH", "")
-        if py_dir and not cur_path.casefold().startswith(py_dir.casefold()):
+        if py_dir and cur_path.partition(os.pathsep)[0].casefold() != py_dir.casefold():
             env["PATH"] = f"{py_dir}{os.pathsep}{cur_path}" if cur_path else py_dir
         env["VISOR_PYTHON"] = str(py_path)
         if py_path.parent.name.casefold() in ("scripts", "bin") and (py_path.parent.parent / "pyvenv.cfg").exists():

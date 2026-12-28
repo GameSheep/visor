@@ -1,0 +1,15 @@
+﻿anomaly_kind,plan_type,entries,wins,fails,loss_only_entries
+IDLE_STARING,clear_and_unstuck,1,0,1,1
+NO_XP_PROGRESS,clear_and_unstuck,38,0,38,38
+NO_XP_PROGRESS,detour_xy,2,0,2,2
+NO_XP_PROGRESS,macro_keys,6,0,6,6
+NO_XP_PROGRESS,set_objective,21,0,21,21
+NO_XP_PROGRESS,switch_band,1,0,1,1
+NO_XP_PROGRESS,use_hearthstone,3,0,3,3
+REPEATED_DEATH,switch_band,1,0,1,1
+SMALL_AREA_STUCK,clear_and_unstuck,10,7,6,4
+SMALL_AREA_STUCK,detour_xy,2,3,1,0
+SMALL_AREA_STUCK,macro_keys,1,0,1,1
+SMALL_AREA_STUCK,set_objective,22,18,22,13
+SMALL_AREA_STUCK,switch_band,4,4,1,1
+SMALL_AREA_STUCK,use_hearthstone,3,3,1,1

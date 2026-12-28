@@ -82,28 +82,49 @@ class StallSignals:
         }
 
 
+def _closer(distance: float | None, baseline: float | None) -> bool:
+    return distance is not None and baseline is not None and distance < baseline - 15
+
+
+@dataclass
+class RecoveryEvidence:
+    """与进入恢复时比较，弱证据要连续两帧出现，避免单帧误检。"""
+
+    picks: int
+    targets: int
+    nearest: float | None
+    pending: str = ""
+
+    def observe(self, signals: StallSignals, picks: int, has_prompt: bool) -> str:
+        if picks > self.picks:
+            return "pick"
+        if has_prompt:
+            return "aframe"
+        candidate = ""
+        if signals.targets > self.targets:
+            candidate = "new_target"
+        elif _closer(signals.nearest, self.nearest):
+            candidate = "closer"
+        confirmed = candidate == self.pending
+        self.pending = candidate
+        return candidate if confirmed else ""
+
+
 class ProgressMonitor:
     """进度看门狗（纯逻辑，帧时间戳驱动，可确定性测试）。"""
 
     def __init__(self, cfg: AutonomyConfig) -> None:
         self.cfg = cfg
-        self._last_motion = 0.0
-        self._last_target = 0.0
-        self._last_progress = 0.0
-        self._last_action = 0.0
-        self._gated_since: float | None = None
-        self._nearest: float | None = None
-        self._picks = 0
-        self._interactions = 0
-        self.last = StallSignals()
+        self.reset(0.0)
 
     def reset(self, now: float) -> None:
         self._last_motion = now
         self._last_target = now
         self._last_progress = now
-        self._last_action = 0.0
-        self._gated_since = None
-        self._nearest = None
+        self._last_action: float | None = None
+        self._gated_since: float | None = None
+        self._distance_anchor: float | None = None
+        self._picks: int | None = None
         self.last = StallSignals()
 
     def note_action(self, now: float) -> None:
@@ -113,30 +134,18 @@ class ProgressMonitor:
     def note_progress(self, now: float, kind: str = "") -> None:
         """外部确认的"有效进展"（拾取/点击列表/再次挑战/攻击命中…）。"""
         self._last_progress = now
-        self._interactions += 1
+        self._distance_anchor = None
         if kind:
             log.debug("progress(%s) @%.1fs", kind, now)
 
     def update(self, scene: SceneState, now: float, picks: int) -> StallSignals:
         cfg = self.cfg
+        distances = [p.distance for p in scene.pillars if p.whitelisted]
         targets = (
-            len(scene.pillars) + len(scene.item_list) + len(scene.ground_labels)
+            len(distances) + len(scene.item_list) + len(scene.ground_labels)
             + len(scene.monsters) + (1 if scene.rechallenge else 0)
         )
-        if targets > 0:
-            self._last_target = now
-
-        # 拾取数增加 = 最硬的进展证据
-        if picks > self._picks:
-            self._picks = picks
-            self._last_progress = now
-
-        # 最近目标距离明显缩短 = 走位有效（避免"在走但走不到"被判成进展）
-        nearest = min((p.distance for p in scene.pillars), default=None)
-        if nearest is not None and self._nearest is not None and nearest < self._nearest - 15:
-            self._last_progress = now
-        self._nearest = nearest
-
+        nearest = min(distances, default=None)
         if scene.loading:
             self._gated_since = None
             self.last = StallSignals(verdict="loading", targets=targets, nearest=nearest)
@@ -150,7 +159,20 @@ class ProgressMonitor:
             self.last = StallSignals(verdict=verdict, gate_for=gate_for,
                                      targets=targets, nearest=nearest)
             return self.last
-        self._gated_since = None
+        # 加载和菜单期间无法推进任务，返回时从当前帧重新观察。
+        if self.last.verdict in ("loading", "gate_wait", "gated"):
+            self.reset(now)
+        if targets:
+            self._last_target = now
+        if self._picks is not None and picks > self._picks:
+            self.note_progress(now, "pick")
+        self._picks = picks
+
+        # 相对上次确认进展的距离累计，退后再走回原处不能反复刷新计时。
+        if _closer(nearest, self._distance_anchor):
+            self.note_progress(now, "approach")
+        if self._distance_anchor is None or nearest is None:
+            self._distance_anchor = nearest
 
         if scene.frame_delta >= cfg.motion_delta_thresh:
             self._last_motion = now
@@ -161,7 +183,7 @@ class ProgressMonitor:
 
         # frozen 的前提是"我们确实动过手却没反应"：
         # 只是站着没事干（空闲）不该算卡死，否则空闲探索会被误判成卡壳。
-        acted_since_motion = self._last_action >= self._last_motion
+        acted_since_motion = self._last_action is not None and self._last_action >= self._last_motion
         if stall_for >= cfg.stall_window_s:
             verdict = "stalled"
         elif frozen_for >= cfg.frozen_window_s and acted_since_motion:
@@ -200,26 +222,14 @@ class RecoveryLadder:
         self.vlm = vlm
         self.advisor = advisor
         self.forbidden = {k.lower() for k in (forbidden_keys or set())}
-        self.level = 0
-        self.cycle = 0
-        self.steps_done = 0
-        self._level_started: float | None = None
-        self._last_action = 0.0
-        self._probe_i = 0
-        self._spin_i = 0
-        self._vlm_requested = False
-        self._llm_requested = False
-        self._escape_taps = 0
-        self.last_step = ""
-
-    # ------------- 生命周期 -------------
+        self.reset()
 
     def reset(self) -> None:
         self.level = 0
         self.cycle = 0
         self.steps_done = 0
-        self._level_started = None
-        self._last_action = 0.0
+        self._level_started: float | None = None
+        self._last_action: float | None = None
         self._probe_i = 0
         self._spin_i = 0
         self._vlm_requested = False
@@ -228,14 +238,8 @@ class RecoveryLadder:
         self.last_step = ""
 
     def begin(self, now: float) -> None:
-        self.level = 0
+        self.reset()
         self._level_started = now
-        self._last_action = 0.0
-        self._vlm_requested = False
-        self._llm_requested = False
-        self._probe_i = 0
-        self._spin_i = 0
-        self._escape_taps = 0
 
     def step_name(self) -> str:
         return self.STEPS[min(self.level, len(self.STEPS) - 1)]
@@ -250,7 +254,10 @@ class RecoveryLadder:
         # 升级：每 level_interval_s 换更重的手段；走完一轮 → 新循环
         cycle_done = False
         new_level = False
-        if now - (self._level_started or now) >= self.cfg.level_interval_s:
+        # 首帧可能延迟到达，先执行一次当前步骤再允许升级。
+        if not self.steps_done:
+            self._level_started = now
+        elif now - self._level_started >= self.cfg.level_interval_s:
             self._level_started = now
             self.level += 1
             new_level = True
@@ -264,7 +271,7 @@ class RecoveryLadder:
 
         name = self.step_name()
         # 同一步骤内节流：避免一秒内连发同一条恢复动作
-        if not new_level and self._last_action and now - self._last_action < self.cfg.step_interval_s:
+        if not new_level and self._last_action is not None and now - self._last_action < self.cfg.step_interval_s:
             return RecoveryResult(step=name, level=self.level, cycle=self.cycle,
                                   cycle_done=cycle_done, new_level=new_level)
 

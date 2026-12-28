@@ -41,10 +41,12 @@ class OrderBook:
         if now < self.next_check:
             return
         self.next_check = now + 2
-        stamp = self.source.stat().st_mtime_ns
+        # Fast edits can share a timestamp, including equal-length replacements.
+        content = self.source.read_bytes()
+        stamp = hashlib.sha256(content).digest()
         if stamp == self.stamp:
             return
-        orders = json.loads(self.source.read_text(encoding="utf-8-sig"))
+        orders = json.loads(content.decode("utf-8-sig"))
         if not isinstance(orders, list) or not all(isinstance(o, dict) for o in orders):
             raise ValueError("作业文件应包含 JSON 对象数组")
         candidate = FieldAssignments(orders, self.protected)

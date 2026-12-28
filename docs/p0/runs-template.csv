@@ -1,0 +1,1 @@
+﻿pair_id,run_id,track,baseline_or_candidate,scenario,source,build,config_sha256,game_build,character_alias,class,level,zone,start_xy,quest_title,start_count,objective,route,time_limit_s,screen_px,ui_scale,bindings_ref,addon_hash,backend,memory_mode,memory_before_hash,depth_mode,model_config,network_evidence,recorder,tool_versions,clock_ref,power_mode,run_folder

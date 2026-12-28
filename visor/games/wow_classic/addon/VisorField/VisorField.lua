@@ -1660,24 +1660,57 @@ local function countBagFood()
     return food,water
 end
 
-local function restock()
+local function restock(reserved)
     if not BuyMerchantItem or not GetMerchantNumItems or not GetMoney then return end
-    local money=GetMoney()
-    local budget=math.min(2500,math.floor(money/4),money-100)
+    -- Repair and sale receipts can arrive after this click. Do not rely on
+    -- unconfirmed sales or spend the same coins on repair and provisions.
+    local money=math.max(0,GetMoney()-reserved)
+    local budget=math.min(2500,math.floor(money/4),money-200)
+    if budget<=0 then return end
     local food,water=countBagFood()
+    local offers={}
     for cell=27,28 do
-        if (cell==27 and food<5) or (cell==28 and UnitPowerType("player")==0 and water<5) then
-            local index,cost
+        local count=cell==27 and food or water
+        if count<5 and (cell==27 or UnitPowerType("player")==0) then
+            local index,cost,pack,unlimited
             for i=1,GetMerchantNumItems() do
-                local name,_,price,_,available,usable=GetMerchantItemInfo(i)
+                local name,_,price,quantity,available,usable=GetMerchantItemInfo(i)
                 if provisions[name]==cell and usable and usable~=0 and price and price>0
                     and price<=budget and (available==-1 or (available or 0)>0)
-                    and (not cost or price<cost) then index,cost=i,price end
+                    and (not cost or price<cost) then
+                    index,cost,pack,unlimited=i,price,quantity,available==-1
+                end
             end
             if index then
-                BuyMerchantItem(index,1)
-                budget=budget-cost
-                VF.stockAt=0
+                table.insert(offers,{index=index,cost=cost,count=count,pack=pack,unlimited=unlimited})
+            end
+        end
+    end
+    -- Resolve contention with real prices, even when the planner only saw
+    -- whole silver. Never buy for a non-mana class or exceed the shared cap.
+    table.sort(offers,function(a,b)
+        if a.count~=b.count then return a.count<b.count end
+        return a.cost<b.cost
+    end)
+    local missing=(food<5 and 1 or 0)+(UnitPowerType("player")==0 and water<5 and 1 or 0)
+    for i=1,VF.tlen(offers) do
+        local offer=offers[i]
+        if offer.cost<=budget then
+            BuyMerchantItem(offer.index,1)
+            budget=budget-offer.cost
+            VF.stockAt=0
+            missing=missing-1
+        end
+    end
+    -- Batch a second pack only after covering every shortage, on unlimited
+    -- stock with a known pack size. Both passes share the original ceiling.
+    if money>=800 and missing==0 then
+        for i=1,VF.tlen(offers) do
+            local offer=offers[i]
+            if offer.count<=1 and offer.unlimited and offer.pack and offer.pack>0
+                and offer.count+2*offer.pack<=11 and offer.cost<=budget then
+                BuyMerchantItem(offer.index,1)
+                budget=budget-offer.cost
             end
         end
     end
@@ -1711,11 +1744,8 @@ local function repairState()
     return 2
 end
 
-local function sellGreyTrash()
-    if not shown(MerchantFrame) then return false end
-    if CanMerchantRepair and CanMerchantRepair() then
-        RepairAllItems()
-    end
+function VF.sellGreyItems()
+    if not shown(MerchantFrame) then return 0 end
     local sold = 0
     for bag=0,4 do
         local slots = VF.bagSlots(bag)
@@ -1729,7 +1759,24 @@ local function sellGreyTrash()
         end
         if sold >= 12 then break end
     end
-    restock()
+    return sold
+end
+
+local function sellGreyTrash()
+    if not shown(MerchantFrame) then return false end
+    local money=GetMoney()
+    local reserved=0
+    if repairState()==2 then
+        local cost=GetRepairAllCost()
+        -- Emergency maintenance has a separate command. Routine repairs
+        -- must leave a buffer for the two basic supplies and the next bill.
+        if cost and cost>0 and cost<=money/4 and money-cost>=400 then
+            RepairAllItems()
+            reserved=math.max(0,cost-(money-GetMoney()))
+        end
+    end
+    local sold=VF.sellGreyItems()
+    restock(reserved)
     if CloseMerchant then CloseMerchant() end
     return sold > 0
 end
@@ -1740,7 +1787,8 @@ local function trainOne()
        or not BuyTrainerService or UnitAffectingCombat("player") or UnitIsDeadOrGhost("player")
        or GetTime()<(VF.trainAfter or 0) then return end
     local money=GetMoney()
-    local budget=math.min(money-100,math.floor(money/3))
+    local buffer=UnitPowerType("player")==0 and 400 or 300
+    local budget=math.min(money-buffer,math.floor(money/3))
     for i=1,GetNumTrainerServices() do
         local name,rank,status=GetTrainerServiceInfo(i)
         if status=="available" and (_heroicSpells[name] or _rendSpells[name] or _chargeSpells[name]
@@ -2056,7 +2104,9 @@ f:SetScript("OnClick",function()
             smartCombatStrike(true)
         end
     elseif cell==23 then
-        if repairState()==2 and RepairAllItems then RepairAllItems() end
+        local state=repairState()
+        if state==2 and RepairAllItems then RepairAllItems()
+        elseif state==3 then VF.sellGreyItems() end
     elseif cell==22 then
         autoEquipUpgrade()
     elseif cell==19 and not VF.isModern and IsAttackAction(1) and IsCurrentAction(1) then

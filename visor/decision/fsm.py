@@ -33,7 +33,7 @@ from ..decision.actions import ActionRegistry
 from ..decision.arbiter import Arbiter
 from ..decision.knowledge import KnowledgeBase
 from ..decision.llm_advisor import LLMAdvisor
-from ..decision.recovery import ProgressMonitor, RecoveryLadder, StallSignals
+from ..decision.recovery import ProgressMonitor, RecoveryEvidence, RecoveryLadder, StallSignals
 from ..decision.supervisor import Supervisor, Verdict
 from ..decision.vlm import VisionAdvisor
 from ..executor import BaseExecutor
@@ -157,9 +157,7 @@ class DecisionEngine:
             forbidden_keys={cfg.pickup_key, cfg.interact_key},
         )
         self._recovery_reason = ""
-        self._recovery_picks = 0
-        self._recovery_targets0 = 0
-        self._recovery_ok_ticks = 0
+        self._recovery_evidence = RecoveryEvidence(0, 0, None)
         # 进入恢复的时刻（只留最近一两分钟）。规则要用的 `recoveries` 事实是
         # "最近 60 秒进了几次恢复"，而 stats 里的 recoveries 是**累计值**——
         # 累计值当条件用毫无意义（跑一小时之后它必然大于任何阈值）。
@@ -364,6 +362,7 @@ class DecisionEngine:
         # ---- 拟人化：状态推进 + 疲劳休息（累了就停手，真人不连轴转） ----
         self.human.tick(now)
         if self.human.paused(now):
+            self._interrupt_recovery("human_break")
             if not self._break_emitted:
                 self._break_emitted = True
                 self.stats["human_breaks"] += 1
@@ -377,17 +376,21 @@ class DecisionEngine:
             self._break_emitted = False
             # 休息后重新计时，否则刚睁眼就被"停滞"判据抓回去
             self.monitor.reset(now)
+            signals = self.monitor.update(scene, now, self.stats["picks"])
             self._emit_event("human_resume", fatigue=round(self.human.fatigue.level, 3))
             self._intent("休息结束，恢复作业")
 
         # 加载/黑屏过场：保持不动（等加载完成），不产生任何命令
         if scene.loading:
+            self._interrupt_recovery("loading")
             if not self._loading_hold_emitted:
                 self._emit_event("loading_hold")
                 self._loading_hold_emitted = True
             self._drop_target("loading")
             return
         self._loading_hold_emitted = False
+        if not scene.in_game:
+            self._recovery_evidence.pending = ""
 
         # ---- 三级裁决：只在快通道答不上来时介入（闲置/未标定/连续落空） ----
         # 认得就自己做（上面那些规则），认不得才问。它返回的是一条高层动作，
@@ -408,8 +411,10 @@ class DecisionEngine:
         # ---- 卡壳看门狗：卡住就进恢复，恢复中优先恢复 ----
         if self.cfg.autonomy.enabled:
             if self.state == State.RECOVERING:
-                if self._recovery_can_exit(scene, signals):
-                    self._exit_recovery(now)
+                evidence = self._recovery_evidence.observe(
+                    signals, self.stats["picks"], scene.aframe is not None)
+                if evidence:
+                    self._exit_recovery(now, evidence)
                     if scene.aframe is not None and not scene.pillars and self.cfg.stop_before_pick:
                         # 提示先于光柱的连续帧确认出现。停掉旧探路航点，留在原处等下一帧。
                         self._request_stop(scene)
@@ -737,9 +742,8 @@ class DecisionEngine:
     def _enter_recovery(self, scene: SceneState, now: float, signals: StallSignals) -> None:
         self.state = State.RECOVERING
         self._recovery_reason = signals.verdict
-        self._recovery_picks = self.stats["picks"]
-        self._recovery_targets0 = signals.targets
-        self._recovery_ok_ticks = 0
+        self._recovery_evidence = RecoveryEvidence(
+            self.stats["picks"], signals.targets, signals.nearest)
         self._recovery_pause_until = 0.0
         self._recovery_started = now
         self.recovery.begin(now)
@@ -750,34 +754,23 @@ class DecisionEngine:
         self._intent(f"自主恢复启动（{signals.verdict}）")
         self._tick_recovery(scene, now, signals)
 
-    def _recovery_can_exit(self, scene: SceneState, signals: StallSignals) -> bool:
-        """恢复成功判据（任一即可）：
+    def _interrupt_recovery(self, reason: str) -> None:
+        """过场或休息后重新扫描，不沿用旧场景的动作，也不计为恢复成功。"""
+        if self.state != State.RECOVERING:
+            return
+        self._emit_event("recovery_interrupted", reason=reason, level=self.recovery.level)
+        self.state = State.SCANNING
+        self.recovery.reset()
+        self._last_recovery_step = ""
+        self._recovery_pause_until = 0.0
 
-          1. 拿到新拾取（最硬的证据）；
-          2. 出现 A框 —— 说明"现在就能交互"，立刻回到正常拾取流程；
-          3. **新增**了可交互目标（卡壳前没有的东西）。
-
-        注意不能只看"有目标"：贴着墙角卡在光柱旁边时目标一直存在，
-        若按"有目标=恢复成功"就会在恢复与正常之间来回抖动。
-        """
-        if self.stats["picks"] > self._recovery_picks:
-            return True
-        if scene.aframe is not None:
-            return True
-        if signals.targets > self._recovery_targets0:
-            self._recovery_ok_ticks += 1
-            return self._recovery_ok_ticks >= 2
-        self._recovery_ok_ticks = 0
-        return False
-
-    def _exit_recovery(self, now: float) -> None:
+    def _exit_recovery(self, now: float, evidence: str) -> None:
         self.state = State.SCANNING
         # 重新计时：刚恢复成功应给一个完整观察窗口，否则会立刻被"停滞"判据再抓回去
         self.monitor.reset(now)
         self.monitor.note_progress(now, "recovery_done")
-        self._recovery_ok_ticks = 0
         self._last_recovery_step = ""
-        self._emit_event("recovery_done", reason=self._recovery_reason,
+        self._emit_event("recovery_done", reason=self._recovery_reason, evidence=evidence,
                          level=self.recovery.level, cycle=self.recovery.cycle,
                          steps=self.recovery.steps_done)
         self._intent("自主恢复成功，回到扫描")
@@ -860,11 +853,13 @@ class DecisionEngine:
             # 每轮失败后降速：轮数越多等越久（上限 60s），但不停止尝试
             backoff = min(60.0, self.cfg.autonomy.cycle_backoff_s * (1 + res.cycle))
             self._recovery_pause_until = now + backoff
-            if res.cycle >= 2:
+            auto = self.cfg.autonomy
+            exhausted = (0 < auto.pause_after_cycles <= res.cycle
+                         or 0 < auto.max_cycles <= res.cycle)
+            if res.cycle >= 2 or exhausted:
                 self.stats["stuck_alarms"] += 1
                 self._emit_event("stuck_alarm", cycle=res.cycle, reason=self._recovery_reason)
-                limit = self.cfg.autonomy.pause_after_cycles
-                if limit and res.cycle >= limit:
+                if exhausted:
                     log.error("连续 %d 轮自主恢复失败，按配置暂停并等待人工介入", res.cycle)
                     self.stop()
 

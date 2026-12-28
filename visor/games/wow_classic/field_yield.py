@@ -22,6 +22,11 @@ class Sample:
     duration: float = 0
     deaths: float = 0
 
+    @property
+    def work_rate(self):
+        # One observed objective step is a proxy, not a fabricated XP reward.
+        return (2 + self.xp + 2*self.progress) / (60 + self.seconds + self.deaths*80)
+
     def decay(self):
         for name in vars(self):
             setattr(self, name, getattr(self, name) * .75)
@@ -268,10 +273,7 @@ class FieldYield:
         risk = self.risk(snap.zone_hash,pos,now,snap.level)
         travel = dist_yards(snap.x,snap.y,*pos)/7
         recent = sum(now-self.coverage.get((key,i),-1e9)<self.returns.get(key,30) for i in range(8))
-        # One observed objective step is a proxy, not a fabricated XP reward.
-        value = 2 + stats.xp + 2*stats.progress
-        cost = 60 + stats.seconds + stats.deaths*80
-        return value/cost/(1+travel/30+2*risk+recent*.25)
+        return stats.work_rate/(1+travel/30+2*risk+recent*.25)
 
     def choose(self,snap,field,spots,candidates,now):
         return max(candidates,key=lambda i:self.score(snap,field,i,spots[i],now),default=None)

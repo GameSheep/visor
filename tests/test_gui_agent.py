@@ -580,6 +580,7 @@ def test_grab_desktop_bgr_works_and_records_diagnostics(monkeypatch):
 
     monkeypatch.setattr(wd.mss, "MSS", _FailSct)
     monkeypatch.setattr(wd, "_grab_gdi_srccopy", lambda _mon: None)
+    monkeypatch.setattr(wd, "print_window_bgr", lambda _hwnd: None)
     assert wd.grab_desktop_bgr() is None
     assert "BitBlt test error" in wd.last_grab_error() and "session=" in wd.last_grab_error()
 

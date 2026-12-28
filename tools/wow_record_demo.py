@@ -594,6 +594,7 @@ def _lamp_to_dict(frame: np.ndarray) -> dict[str, Any] | None:
             "dialog_open": bool(snap.dialog_open),
             "service_panel": bool(snap.service_panel),
             "inventory_panel": bool(snap.inventory_panel),
+            "reward_seq": snap.reward_seq,
             "beat": bool(snap.beat),
         }
     )
@@ -655,7 +656,8 @@ def _sha256_file(path: Path) -> str:
 def write_raw_archive_manifest(out_dir: Path, meta: dict[str, Any]) -> Path:
     """Write an immutable SHA-256 integrity manifest + schema guide for all raw recording artifacts."""
     files_to_hash: list[Path] = []
-    for name in ("video.mp4", "frames.jsonl", "events.jsonl", "keyframes.jsonl", "meta.json"):
+    for name in ("video.mp4", "frames.jsonl", "events.jsonl", "keyframes.jsonl", "meta.json",
+                 "performance.jsonl", "environment.json"):
         p = out_dir / name
         if p.is_file():
             files_to_hash.append(p)
@@ -692,7 +694,7 @@ def _fit_frame(frame: np.ndarray, target_wh: tuple[int, int]) -> np.ndarray:
 # Live Windows Recording Loop
 # ---------------------------------------------------------------------------
 
-def run_recorder(args: argparse.Namespace) -> int:
+def run_recorder(args: argparse.Namespace, *, monitor=None) -> int:
     from visor.agent.capture import MsseCapture
     from visor.executor.windows_local import Desktop
 
@@ -744,6 +746,7 @@ def run_recorder(args: argparse.Namespace) -> int:
     tracker = InputTracker()
     prev_hotkeys = {VK_F8: False, VK_F9: False, VK_F12: False}
     manual_paused = bool(args.start_paused)
+    resume_reason = "wow_focus"
     if manual_paused:
         print("[等待] 已启用 --start-paused，请按 F9 开始录制...", flush=True)
     else:
@@ -768,6 +771,7 @@ def run_recorder(args: argparse.Namespace) -> int:
         return None
 
     t0 = time.perf_counter()
+    stop_reason = "F12"
     started_at_iso = datetime.now().isoformat(timespec="seconds")
     next_frame_t = t0
     last_status_t = t0
@@ -813,17 +817,26 @@ def run_recorder(args: argparse.Namespace) -> int:
                     print("\n[停止] 检测到 F12，正在封盘保存...", flush=True)
                     break
 
+                if monitor is not None:
+                    reason = monitor.poll(t_ms, was_recording)
+                    if reason:
+                        stop_reason = reason
+                        print(f"[停止] {reason}", flush=True)
+                        break
+
                 if _edge(VK_F9):
                     manual_paused = not manual_paused
                     if manual_paused:
+                        was_recording = False
+                        last_active_tick = None
                         _write_events(tracker.release_all(t_ms, reason="manual_pause"))
                         _write_events([{"t_ms": t_ms, "type": "session_pause", "reason": "manual"}])
                         _beep(520, 110, enabled=not args.no_beep)
                         print(f"[{t_ms / 1000:6.1f}s] 已手动暂停 (按 F9 恢复 / F12 结束)", flush=True)
                     else:
-                        _write_events([{"t_ms": t_ms, "type": "session_resume", "reason": "manual"}])
-                        _beep(880, 110, enabled=not args.no_beep)
-                        print(f"[{t_ms / 1000:6.1f}s] 已恢复录制", flush=True)
+                        # The next valid foreground frame owns the single resume event.
+                        resume_reason = "manual"
+                        print(f"[{t_ms / 1000:6.1f}s] 已解除暂停，等待游戏窗口", flush=True)
 
                 if _edge(VK_F8):
                     bookmark_count += 1
@@ -833,11 +846,14 @@ def run_recorder(args: argparse.Namespace) -> int:
                     print(f"[{t_ms / 1000:6.1f}s] ★ 已打重点标记 #{bookmark_count} (帧 #{frame_idx})", flush=True)
 
                 if max_duration_s > 0 and (active_ms / 1000.0) >= max_duration_s:
+                    stop_reason = "time_limit"
                     print(f"\n[停止] 已达到最大录制时长 {args.max_minutes:.1f} 分钟，正在保存...", flush=True)
                     break
 
+                hwnd = user32.GetForegroundWindow()
                 exe_now = desktop.foreground_exe().casefold()
-                in_wow = (not manual_paused) and (exe_now in target_exes)
+                region = desktop.region(hwnd) if not manual_paused and exe_now in target_exes else None
+                in_wow = bool(region and region[2] >= 320 and region[3] >= 240)
 
                 if not in_wow:
                     raw_mouse.drain()  # discard desktop mouse movement outside WoW
@@ -851,20 +867,18 @@ def run_recorder(args: argparse.Namespace) -> int:
                     time.sleep(0.05)
                     continue
 
-                hwnd = user32.GetForegroundWindow()
-                region = desktop.region(hwnd)
-                if not region or region[2] < 320 or region[3] < 240:
-                    raw_mouse.drain()
-                    time.sleep(0.05)
-                    continue
-
                 if not was_recording:
+                    if monitor is not None:
+                        pid = wt.DWORD()
+                        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                        monitor.attach(pid.value, t_ms)
                     matched_exe = exe_now
                     raw_mouse.drain()
                     was_recording = True
                     last_active_tick = now
                     next_frame_t = now
-                    _write_events([{"t_ms": t_ms, "type": "session_resume", "reason": "wow_focus"}])
+                    _write_events([{"t_ms": t_ms, "type": "session_resume", "reason": resume_reason}])
+                    resume_reason = "wow_focus"
                     _beep(780, 90, enabled=not args.no_beep)
                     print(
                         f"[{t_ms / 1000:6.1f}s] ● 录制中 [{exe_now}] 窗口 {region[2]}x{region[3]} (F8标记 / F9暂停 / F12结束)",
@@ -880,6 +894,8 @@ def run_recorder(args: argparse.Namespace) -> int:
                 mouse_now = {name for name, vk in MOUSE_BUTTON_VKS.items() if user32.GetAsyncKeyState(vk) & 0x8000}
                 cursor_xy = _read_cursor_client(hwnd, region)
                 rdx, rdy, rwh = raw_mouse.drain()
+                if user32.GetForegroundWindow() != hwnd:
+                    continue
                 evs = tracker.update(
                     t_ms,
                     keys_now=keys_now,
@@ -902,7 +918,11 @@ def run_recorder(args: argparse.Namespace) -> int:
                             cap.close()
                         cap = MsseCapture(region)
                         cap_region = region
+                    grab_at = time.perf_counter()
                     frame = cap.grab()
+                    grab_ms = round((time.perf_counter() - grab_at) * 1000, 3)
+                    if desktop.region(hwnd) != region:
+                        continue
                     if frame is not None and frame.size > 0:
                         fh, fw = frame.shape[:2]
                         if writer is None:
@@ -940,7 +960,8 @@ def run_recorder(args: argparse.Namespace) -> int:
                             )
                             if kf_reason is not None:
                                 kf_name = f"kf_{frame_idx:06d}_{t_ms}ms_{kf_reason}.png"
-                                cv2.imwrite(str(keyframes_dir / kf_name), frame)
+                                if not cv2.imwrite(str(keyframes_dir / kf_name), frame):
+                                    raise OSError("写入关键帧失败，请检查磁盘空间")
                                 kf_rel = f"raw_keyframes/{kf_name}"
                                 keyframe_count += 1
                                 last_kf_at = now
@@ -971,6 +992,8 @@ def run_recorder(args: argparse.Namespace) -> int:
                         f_rec: dict[str, Any] = {
                             "frame_idx": frame_idx,
                             "t_ms": t_ms,
+                            "grab_ms": grab_ms,
+                            "grab_at_ms": round((grab_at - t0) * 1000),
                             "w": video_wh[0],
                             "h": video_wh[1],
                             "window_rect": list(region),
@@ -985,6 +1008,8 @@ def run_recorder(args: argparse.Namespace) -> int:
                             "hdg": hdg_raw,
                             "rim_obj": rim_obj_raw,
                         }
+                        if monitor is not None and frame[::24, ::24].max() < 8:
+                            f_rec["near_black"] = True
                         if kf_rel is not None:
                             f_rec["keyframe"] = kf_rel
                             f_rec["keyframe_reason"] = kf_reason
@@ -992,6 +1017,8 @@ def run_recorder(args: argparse.Namespace) -> int:
                             f_rec["lamp"] = lamp_info
                         f_frames.write(json.dumps(f_rec, ensure_ascii=False) + "\n")
                         frame_idx += 1
+                    else:
+                        _write_events([{"t_ms": t_ms, "type": "capture_empty"}])
 
                     next_frame_t += frame_interval_s
                     if next_frame_t < now - frame_interval_s:
@@ -1014,6 +1041,7 @@ def run_recorder(args: argparse.Namespace) -> int:
                 time.sleep(sleep_s)
 
         except KeyboardInterrupt:
+            stop_reason = "Ctrl+C"
             print("\n[停止] 收到 Ctrl+C，正在封盘保存...", flush=True)
         finally:
             end_ms = int(round((time.perf_counter() - t0) * 1000.0))
@@ -1030,6 +1058,8 @@ def run_recorder(args: argparse.Namespace) -> int:
     meta = {
         "schema_version": "wow_demo_v2",
         "session_name": sess_name,
+        "stop_reason": stop_reason,
+        "wall_s": round(end_ms / 1000, 3),
         "started_at": started_at_iso,
         "ended_at": datetime.now().isoformat(timespec="seconds"),
         "matched_exe": matched_exe,
@@ -1052,6 +1082,7 @@ def run_recorder(args: argparse.Namespace) -> int:
         },
     }
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("正在生成原始文件校验清单，请勿关闭窗口…", flush=True)
     chk_path = write_raw_archive_manifest(out_dir, meta)
     _beep(440, 140, enabled=not args.no_beep)
 

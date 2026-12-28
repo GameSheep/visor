@@ -1,0 +1,16 @@
+case,seed,metric,before,after,final_3_commands_before,final_3_commands_after,resumed_before,resumed_after,state_before,state_after
+S1-A,178,reroutes,8,2,0,0,1,1,QUEST_HUB,QUEST_HUB
+S2-A,178,clicks,6,2,0,0,1,1,SETUP,SETUP
+S3-A,178,esc,24,2,3,0,1,1,QUEST_HUB,QUEST_HUB
+S1-A,502,reroutes,8,2,0,0,1,1,QUEST_HUB,QUEST_HUB
+S2-A,502,clicks,6,2,0,0,1,1,SETUP,SETUP
+S3-A,502,esc,24,2,3,0,1,1,QUEST_HUB,QUEST_HUB
+S1-A,914,reroutes,8,2,0,0,1,1,QUEST_HUB,QUEST_HUB
+S2-A,914,clicks,6,2,0,0,1,1,SETUP,SETUP
+S3-A,914,esc,24,2,3,0,1,1,QUEST_HUB,QUEST_HUB
+S1-A,1367,reroutes,8,2,0,0,1,1,QUEST_HUB,QUEST_HUB
+S2-A,1367,clicks,6,2,0,0,1,1,SETUP,SETUP
+S3-A,1367,esc,24,2,3,0,1,1,QUEST_HUB,QUEST_HUB
+S1-A,3911,reroutes,8,2,0,0,1,1,QUEST_HUB,QUEST_HUB
+S2-A,3911,clicks,6,2,0,0,1,1,SETUP,SETUP
+S3-A,3911,esc,24,2,3,0,1,1,QUEST_HUB,QUEST_HUB

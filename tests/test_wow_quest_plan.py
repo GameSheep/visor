@@ -120,10 +120,19 @@ def test_route_timeout_changes_approach_only_and_never_probes_distant_lamps():
     for t in (14, 28, 93, 185):
         result = bot.step(snap, frame, t)
         assert bot.quest_route == route and bot.quest_search_index == 0
-        assert result.state == "QUEST_REROUTE"
-        assert bot.quest_travel.bypass[0].tag == "local"
+        if t <= 28:
+            assert result.state == "QUEST_REROUTE"
+            assert bot.quest_travel.bypass[0].tag == "local"
+        else:
+            if t == 93:
+                assert result.state == "RECOVERY_PROBE"
+                assert len(result.commands) == 1 and result.commands[0].key in ("LEFT", "RIGHT")
+            else:
+                assert result.state == "QUEST_WAIT" and not result.commands
+            assert not bot.quest_travel.bypass and not bot.w_held
+            assert bot.last_diag["effects"]["reroute"]["blocked"]
         assert not any(c.op.startswith("mouse") for c in result.commands)
-    assert bot.quest_travel.attempts == 4
+    assert bot.quest_travel.attempts == 2
     assert bot.last_diag["plan"]["stalled_s"] == 184
     assert bot.step(replace(snap, has_coords=False), frame, 186).state == "QUEST_WAIT"
     assert bot.quest_route == route

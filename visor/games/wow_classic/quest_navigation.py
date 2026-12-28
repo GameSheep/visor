@@ -380,6 +380,9 @@ class QuestTravel:
     visual_hits: int = 0
     contacts_at: list = field(default_factory=list)
     recent_bends: list = field(default_factory=list)
+    # Only recheck a previously observed obstruction, at most once per second.
+    blocked_heading: float | None = None
+    inspect_after: float = 0.0
 
     def collision_near(self, pos, bearing, now):
         return any(now-t < 18 and dist_yards(*pos, *p) < 3.5

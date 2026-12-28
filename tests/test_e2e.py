@@ -11,6 +11,7 @@
 
 import asyncio
 import logging
+import random
 import socket
 import threading
 import time
@@ -118,7 +119,9 @@ def _run_bridge(executor, world, stop_event: threading.Event) -> None:
         stop_event.wait(0.02)
 
 
-def test_full_closed_loop_picks_pillars():
+def test_full_closed_loop_picks_pillars(monkeypatch):
+    # 固定探索方向和走位偏移，避免其他用例消耗全局随机数改变拾取路线。
+    monkeypatch.setattr("visor.decision.fsm.random", random.Random(2026))
     srv = ServerFixture()
     srv.start()
 

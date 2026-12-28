@@ -101,6 +101,86 @@ def test_monitor_pick_counts_as_progress():
 
 # ---------------- 冻结 → 恢复阶梯 ----------------
 
+def test_slow_approach_accumulates_but_oscillation_stalls():
+    def replay(xs):
+        mon = ProgressMonitor(AutonomyConfig(stall_window_s=5))
+        mon.reset(0)
+        for t, x in enumerate(xs):
+            signals = mon.update(_scene(t * 1000, [_pillar(x)]), t, 0)
+        return signals.verdict
+
+    assert replay(range(900, 850, -5)) == "ok"
+    assert replay([900, 860] * 5) == "stalled"
+
+
+def test_rejected_pillar_cannot_end_recovery():
+    eng, _ = _engine()
+    for t in range(1, 11):
+        eng.on_scene(_scene(t * 1000, delta=0))
+    rejected = _pillar()
+    rejected.whitelisted = False
+    for t in (11, 12, 13):
+        eng.on_scene(_scene(t * 1000, [rejected]))
+    assert eng.monitor.last.targets == 0
+    assert eng.state == State.RECOVERING
+
+
+def test_zero_time_is_valid_for_watchdog_and_ladder():
+    cfg = AutonomyConfig(frozen_window_s=2, level_interval_s=2)
+    mon = ProgressMonitor(cfg)
+    mon.reset(0)
+    assert mon.update(_scene(3000, delta=0), 3, 0).verdict == "ok"
+    ladder = RecoveryLadder(cfg)
+    ladder.step(0, _scene(0))
+    ladder.step(0.1, _scene(100))
+    assert ladder.steps_done == 1
+    assert ladder.step(2, _scene(2000)).step == "probe"
+
+
+def test_return_to_game_starts_new_observation_window():
+    for interrupted in (_scene(2000, loading=True), _scene(2000, in_game=False)):
+        eng, _ = _engine()
+        eng.on_scene(_scene(1000))
+        eng.on_scene(interrupted)
+        eng.on_scene(_scene(60000, delta=0))
+        assert eng.monitor.last.verdict == "ok"
+        assert not _events(eng, "recovery_start")
+
+
+def test_loading_interrupts_old_recovery_without_claiming_success():
+    eng, ex = _engine()
+    for t in range(1, 11):
+        eng.on_scene(_scene(t * 1000, delta=0))
+    assert eng.state == State.RECOVERING
+    before = len(ex.journal)
+    eng.on_scene(_scene(11000, loading=True))
+    assert len(ex.journal) == before
+    eng.on_scene(_scene(90000))
+    assert eng.state == State.SCANNING
+    assert _events(eng, "recovery_interrupted")[-1]["reason"] == "loading"
+    assert not _events(eng, "recovery_done")
+
+
+def test_recovery_confirms_closer_target_without_count_change():
+    eng, _ = _engine()
+    initial = _scene(1000, [_pillar()])
+    eng.on_scene(initial)
+    eng._enter_recovery(initial, 1, eng.monitor.last)
+    for t, x in enumerate([860, 900, 860], 2):
+        eng.on_scene(_scene(t * 1000, [_pillar(x)]))
+        assert eng.state == State.RECOVERING
+    eng.on_scene(_scene(5000, [_pillar(855)]))
+    assert _events(eng, "recovery_done")[-1]["evidence"] == "closer"
+
+
+def test_first_cycle_can_be_a_hard_limit():
+    for field in ("pause_after_cycles", "max_cycles"):
+        eng, _ = _engine(level_interval_s=0.3, **{field: 1})
+        for t in range(1, 35):
+            eng.on_scene(_scene(t * 1000, delta=0))
+        assert eng.state == State.PAUSED
+        assert eng.stats["recovery_cycles"] == 1
+
 def test_frozen_enters_recovery_and_escalates():
     eng, ex = _engine()
     for i in range(18):

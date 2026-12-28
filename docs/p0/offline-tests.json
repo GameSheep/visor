@@ -1,0 +1,186 @@
+{
+  "coverage": "selected tests only, not a live game",
+  "pytest": {
+    "timestamp": "2026-12-27T17:50:38.017943+08:00",
+    "tests": "233",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "4",
+    "time": "81.343"
+  },
+  "modules": {
+    "test_wow_quest_trace": {
+      "passed": 2,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_feedback": {
+      "passed": 12,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_quest_navigation": {
+      "passed": 37,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_quest_plan": {
+      "passed": 10,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_ghost_recovery": {
+      "passed": 12,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_cave_return": {
+      "passed": 5,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_interruptions": {
+      "passed": 14,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_observation_boundary": {
+      "passed": 12,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_repair_camp": {
+      "passed": 12,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_add_defense": {
+      "passed": 4,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_ui_modal_experience": {
+      "passed": 2,
+      "skipped": [
+        [
+          "test_game_menu_first_default_then_second_sighting_uses_experience",
+          "缺少回归素材 logs/wow-ctm-save-after.png"
+        ],
+        [
+          "test_options_esc_fails_then_click_close_button_wins",
+          "缺少回归素材 logs/wow-interface-after.png"
+        ],
+        [
+          "test_plain_frame_never_issues_ui_action",
+          "缺少回归素材 logs/debug-frames/raw/quest-20261218-213928-223500-0000001.jpg"
+        ],
+        [
+          "test_wow_bot_lost_strip_ui_helper_emits_click_and_saves",
+          "缺少回归素材 logs/wow-ctm-save-after.png"
+        ]
+      ],
+      "failed": []
+    },
+    "test_wow_repeat_failures": {
+      "passed": 13,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_memory_validation": {
+      "passed": 18,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_combat_pacing": {
+      "passed": 9,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_loot_sparkle_probe": {
+      "passed": 4,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_strategy_decisions": {
+      "passed": 16,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_transfer_memory": {
+      "passed": 18,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_visual_generalization": {
+      "passed": 8,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_field_yield": {
+      "passed": 14,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_demo_recorder": {
+      "passed": 4,
+      "skipped": [],
+      "failed": []
+    },
+    "test_wow_run_report": {
+      "passed": 3,
+      "skipped": [],
+      "failed": []
+    }
+  },
+  "offline_harness": [
+    {
+      "scenario_id": 1,
+      "name": "basic_movement",
+      "passed": true,
+      "summary": "绕开栅栏、识别顶墙脱困并在可交互点精准停步"
+    },
+    {
+      "scenario_id": 2,
+      "name": "field_survival",
+      "passed": true,
+      "summary": "核对目标、等巡逻避让、远程安全开怪、搜尸并脱战恢复"
+    },
+    {
+      "scenario_id": 3,
+      "name": "autonomous_quest_reading",
+      "passed": true,
+      "summary": "离线回放接取、拾取计数、奖励与交付后日志"
+    },
+    {
+      "scenario_id": 4,
+      "name": "multi_type_quests",
+      "passed": true,
+      "summary": "三类非击杀任务正确分流、虚弱用物停普攻召回宠物、读条完整等待"
+    },
+    {
+      "scenario_id": 5,
+      "name": "long_distance_travel",
+      "passed": true,
+      "summary": "地标分段、靠站登船与切区下船核验、记住最近可靠地标"
+    },
+    {
+      "scenario_id": 6,
+      "name": "unexpected_recovery",
+      "passed": true,
+      "summary": "多怪控场禁AoE、重登核实防重复交任务、持续失败准确报告障碍原因"
+    },
+    {
+      "scenario_id": 7,
+      "name": "tactic_comparison",
+      "passed": true,
+      "summary": "推荐稳定打法 reserve_hamstring（单杀全周期耗时 22.0s，零死亡；已区分击杀与掉落避免运气偏差）"
+    }
+  ],
+  "additional_test_run": {
+    "module": "tests.test_wow_messenger",
+    "passed": 3,
+    "skipped": 0,
+    "failed": 0,
+    "elapsed_s": 2.02
+  }
+}

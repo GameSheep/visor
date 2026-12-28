@@ -1287,6 +1287,9 @@ def _run_pc(
                                  batch_ms=round((time.monotonic() - started) * 1000, 1))
 
                 if res.done:
+                    if res.state == "RECOVERY_EXHAUSTED":
+                        print(f"[停止] {res.reason}", flush=True)
+                        return 2
                     print(f"[完成] {res.reason} | 击杀 {bot.kills} 死亡 {bot.deaths}", flush=True)
                     return 0
 
@@ -1501,7 +1504,7 @@ def _run_rp2040(
                 logger.write(event="input_result", state=res.state, sample=snap.sample_seq,
                              settle_shift_ms=delay_ms, completed=[c.model_dump() for c in res.commands])
             if res.done:
-                return 0
+                return 2 if res.state == "RECOVERY_EXHAUSTED" else 0
             if checkpoint_fn is not None:
                 checkpoint_fn(now)
             time.sleep(args.tick if args.tick > 0 else res.tick_hint)
@@ -1709,6 +1712,15 @@ def main(argv: list[str] | None = None) -> int:
         depth_engine=depth_engine if depth_engine.available else None,
     )
     yield_path = vmem_path.with_suffix(".yield.json")
+    task_path = vmem_path.with_suffix(".tasks.json") if args.mode == "quest" and args.vision_first else None
+    if task_path:
+        try:
+            bot.continuity.load(task_path)
+            if any(t.after for t in bot.continuity.tasks.values()):
+                bot.yields.switch_after = time.monotonic() + 180
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            print(f"[任务续接] 读取失败，保留原文件 {exc}", flush=True)
+            task_path = None
     use_yield = args.mode in ("quest", "grind") and args.vision_first
     if use_yield:
         try:
@@ -1733,6 +1745,12 @@ def main(argv: list[str] | None = None) -> int:
         last_checkpoint_at[0] = now_mono
         bot.export_learned_state()
         saved_any: list[str] = []
+        if task_path and (bot.continuity.tasks or bot.continuity.trials or task_path.exists()):
+            try:
+                bot.continuity.save(task_path)
+                saved_any.append("tasks")
+            except OSError as exc:
+                print(f"[任务续接] 保存失败 {exc}", flush=True)
         if yield_path and use_yield and (force or bot.yields.samples or bot.yields.dangers):
             try:
                 bot.yields.save(yield_path)

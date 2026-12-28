@@ -75,7 +75,8 @@ def test_unanswered_rez_does_not_spam_forever():
     bot,snap,frame = ghost()
     snap=replace(snap,x=27,y=59.64)
     steps=[bot.step(snap,frame,t) for t in range(1,40)]
-    assert sum(clicked(step,snap,CommandCell.RELEASE_OR_REZ) for step in steps)==6
+    assert [t for t,step in enumerate(steps,1) if clicked(step,snap,CommandCell.RELEASE_OR_REZ)] == [1,3]
+    assert bot.last_diag["effects"]["resurrect"]["blocked"]
     assert not steps[-1].commands
 
 
