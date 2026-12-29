@@ -86,7 +86,7 @@ class LatestFrameCamera:
         self._cap = cap
         self._roi = roi
         self._homography = homography
-        self._lock = threading.Lock()
+        self._ready = threading.Condition()
         self._stop = threading.Event()
         self._latest: np.ndarray | None = None
         self._latest_ts = 0.0
@@ -136,24 +136,42 @@ class LatestFrameCamera:
             # during it. Timestamp the raw read before processing the pixels.
             now = time.monotonic()
             processed = self._transform(raw)
-            with self._lock:
+            with self._ready:
                 self._latest = processed
                 self._latest_ts = now
                 self._frame_id += 1
+                self._ready.notify_all()
 
-    def read_latest(self, *, timeout: float = 0.5) -> tuple[np.ndarray | None, int, float]:
-        """Return (frame, frame_id, timestamp) for the most recently captured frame."""
-        deadline = time.monotonic() + max(0.0, timeout)
-        while True:
-            with self._lock:
-                if self._latest is not None:
-                    return self._latest.copy(), self._frame_id, self._latest_ts
-            if time.monotonic() >= deadline or self._stop.is_set():
+    def peek_strip(self):
+        """Non-consuming snapshot for input preemption during an active press."""
+        with self._ready:
+            if self._latest is None:
+                return None, 0.
+            strip, timestamp = self._latest[:320], self._latest_ts
+        return strip.copy(), timestamp
+
+    def read_latest(self, *, timeout: float = 0.5, after_id: int = -1,
+                    copy: bool = True) -> tuple[np.ndarray | None, int, float]:
+        """Wait for a newer frame, skipping backlog. Borrowed frames are read-only."""
+        with self._ready:
+            self._ready.wait_for(lambda: self._stop.is_set() or self._frame_id > after_id
+                                 and self._latest is not None, timeout=max(0., timeout))
+            if self._stop.is_set() or self._latest is None or self._frame_id <= after_id:
                 return None, 0, 0.0
-            time.sleep(0.005)
+            # VideoCapture.read() supplies a new array. Publishing replaces the
+            # reference, so consumers can hold this one without blocking a writer.
+            frame, fid, timestamp = self._latest, self._frame_id, self._latest_ts
+        if copy:
+            frame = frame.copy()
+        else:
+            frame = frame.view()
+            frame.setflags(write=False)
+        return frame, fid, timestamp
 
     def close(self) -> None:
-        self._stop.set()
+        with self._ready:
+            self._stop.set()
+            self._ready.notify_all()
         if self._thread is not None:
             self._thread.join(timeout=1.5)
             self._thread = None

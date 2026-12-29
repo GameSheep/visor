@@ -4,9 +4,37 @@ import json
 from dataclasses import replace
 from unittest.mock import Mock
 
+import pytest
+
 from scripts import wow_bot
 from tests.test_wow_quest_plan import scenario
+from tools.wow_run_report import action_timeline
 from visor.games.wow_classic.quest_trace import QuestTrace
+
+
+@pytest.mark.parametrize("source", ["watcher", "loop", "focus_loss"])
+def test_pc_only_reattaches_after_focus_loss(monkeypatch, tmp_path, source):
+    bot, _, _ = scenario()
+    desktop, game = Mock(), Mock()
+    desktop.foreground_exe.return_value = "WoW.exe"
+    # A short press has already ended by the next outer-loop poll.
+    desktop.user.GetAsyncKeyState.side_effect = (
+        [0, 0x8000, 0, 0x8000] if source == "loop" else [0, 0, 0x8000])
+    game.region = (0, 0, 1280, 960)
+    game.active.return_value = source == "loop"
+    game.stop_reason = "F12" if source == "watcher" else None
+    game.close.return_value = True
+    attach = Mock(return_value=game)
+    monkeypatch.setattr("visor.executor.windows_local.Desktop", lambda: desktop)
+    monkeypatch.setattr("visor.games.foreground.ForegroundGame", attach)
+    args = wow_bot.build_parser().parse_args(["--mode", "quest"])
+    log = wow_bot._JsonlLog(tmp_path / "run.jsonl")
+    try:
+        assert wow_bot._run_pc(args, bot, log, wow_bot._DebugFrameRecorder(None)) == 0
+    finally:
+        log.close()
+    assert attach.call_count == game.close.call_count == (2 if source == "focus_loss" else 1)
+    game.emit.assert_not_called()
 
 
 def test_pc_quest_emission_links_to_observed_frame(monkeypatch, tmp_path):
@@ -16,6 +44,7 @@ def test_pc_quest_emission_links_to_observed_frame(monkeypatch, tmp_path):
     desktop.foreground_exe.return_value = "WoW.exe"
     game.region = (0, 0, 1280, 960)
     game.active.side_effect = [True, True, True, False]
+    game.close.return_value = True
     game.capture.grab.return_value = frame
     monkeypatch.setattr("visor.executor.windows_local.Desktop", lambda: desktop)
     monkeypatch.setattr("visor.games.foreground.ForegroundGame", lambda *a: game)
@@ -51,6 +80,13 @@ def test_pc_quest_emission_links_to_observed_frame(monkeypatch, tmp_path):
     assert receipt["step_id"] == 1 and any(c["op"] == "key_tap" for c in receipt["completed"])
     assert receipt["batch_ms"] >= 0
     assert any(r["event"] == "progress_window" for r in records)
+    timeline = action_timeline(records)
+    assert len(timeline) == game.emit.call_count + 1
+    assert timeline[-1]["action_plan"]["command"]["op"] == "stop_all"
+    assert all(r["status"] == "completed" and not r["duplicates"] for r in timeline)
+    assert all(r["reason"] not in ("invalid_timing", "missing_step", "frame_mismatch", "unsettled")
+               for r in timeline)
+    assert not any(r["event"] == "objective_progress" for r in records)
 
 
 def test_trace_bypass_result_is_against_original_gate_and_ignores_gaps():

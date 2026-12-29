@@ -107,15 +107,20 @@ def test_overlap_latest_error_wins_and_new_range_event_rearms_without_dark_frame
     assert bot.camp.corrections==2
 
 
-def test_combat_during_settle_releases_forward_without_restarting_timer():
+def test_combat_during_settle_releases_forward_then_defends_on_first_frame():
     bot,snap,frame=camp()
     bot.w_held=True
     bot.next_action_at=3
-    step=bot.step(replace(snap,combat=True,target_on_me=True),frame,1)
-    assert step.commands==[Command(op="key_up",key="W")]
-    assert not bot.w_held
-    assert _settle_inputs(bot,step.commands,1,1.25)==0
-    assert bot.next_action_at==3
+    bot.turn_busy_until=bot.turn_commit_until=3
+    fight=replace(snap,combat=True,target_on_me=True)
+    step=bot.step(fight,frame,1)
+    assert step.state=="COMBAT" and step.commands[0]==Command(op="key_up",key="W")
+    assert step.commands[1].key=="TAB" and not bot.w_held
+    assert not bot.turn_busy_until and not bot.turn_commit_until
+    assert 1 < bot.next_action_at < 3
+    due=bot.next_action_at
+    assert _settle_inputs(bot,step.commands[:1],1,1.25)==0
+    assert not bot.step(fight,frame,1.01).commands and bot.next_action_at==due
 
 
 def test_target_clear_before_credit_keeps_fingerprint_for_confirmed_kill(monkeypatch):

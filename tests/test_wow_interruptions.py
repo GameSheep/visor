@@ -18,6 +18,49 @@ def plain():
     return bot,replace(snap,low_durability=False,turnin_code=0),frame
 
 
+def start_escape():
+    from tests.test_wow_repeat_failures import proposal
+
+    bot, snap, frame = plain()
+    snap = replace(snap, sample_seq=255, quest_remaining=4, target_seq=7)
+    recipe, anomaly = proposal(snap, "escape")
+    recipe.plan_args["keys"] = [["E", 200], ["W", 300]]
+    first = bot._activate_experience_recipe(recipe, anomaly, snap, 1, 1280, 960, replayed=False)
+    assert [cmd.key for cmd in first.commands] == ["E"]
+    return bot, snap, frame, recipe
+
+
+@pytest.mark.parametrize("change,now", [
+    (dict(zone_hash=999), 2), (dict(quest_key=57), 2), (dict(quest_remaining=3), 2),
+    (dict(target_seq=8), 2), ({}, 3), ({}, 60),
+])
+def test_partial_recovery_cannot_continue_or_claim_progress(change, now):
+    bot, snap, frame, recipe = start_escape()
+    current = replace(snap, sample_seq=0, **change)
+    assert bot._tick_experience_coach(current, frame, now, 1280, 960) is None
+    assert not bot.coach_exec_queue and bot.coach_active_recipe is bot.coach_baseline is None
+    assert bot.vision_events[-1] == dict(event="coach_cancelled", remaining=1,
+                                        reason="context_changed" if change else "macro_expired")
+    bot._verify_active_experience(replace(current, xp_pct=current.xp_pct + 1), 70)
+    assert recipe.wins == recipe.fails == 0
+
+
+def test_macro_requires_new_sample_and_accepts_wraparound():
+    bot, snap, frame, _ = start_escape()
+    for seq in (255, 254, None):
+        wait = bot._tick_experience_coach(replace(snap, sample_seq=seq), frame, 1.5, 1280, 960)
+        assert wait.state == "COACH_WAIT" and not wait.commands
+    step = bot._tick_experience_coach(replace(snap, sample_seq=0), frame, 1.6, 1280, 960)
+    assert [cmd.key for cmd in step.commands] == ["W"]
+    assert not bot.coach_exec_queue
+
+
+def test_verification_deadline_does_not_score_unfinished_macro():
+    bot, snap, _, recipe = start_escape()
+    bot._verify_active_experience(replace(snap, xp_pct=snap.xp_pct + 1), 22)
+    assert not bot.coach_exec_queue and recipe.wins == recipe.fails == 0
+
+
 @pytest.mark.parametrize("heading,expiry,expected", [
     (100,20,"discarded_stale_turn"),(0,1,"expired"),(0,20,"adopted_detour")])
 def test_scout_must_be_adopted_before_learning(monkeypatch,heading,expiry,expected):

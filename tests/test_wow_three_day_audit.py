@@ -120,7 +120,17 @@ def test_unknown_item_stays_anchored_and_switches_to_mapped_objective():
     assert (bot.quest_route[-1].x,bot.quest_route[-1].y) == (snap.x,snap.y)
     attack = replace(snap, combat=True, target_attackable=True, target_on_me=True, target_in_melee=True)
     assert bot.step(attack,frame,4).state=="COMBAT"
+    # A transient selection on leaving combat must not redirect the probe.
     bot.step(replace(snap,quest_key=57),frame,12)
+    assert bot.plan_key == 87 and bot.work_order is None
+    assert bot.quest_state.waiting == "changed_task"
+    # Once the log actually shrinks and the new identity is stable, retire
+    # the old probe and route to the mapped objective as before.
+    changed = replace(snap, quest_key=57, quest_count=snap.quest_count-1)
+    bot.step(changed, frame, 13)
+    assert bot.plan_key == 87
+    bot.step(changed, frame, 14)
+    assert bot.quest_state.resume["result"] == "replaced"
     assert bot.field_type=="messenger"
     assert not any(n.tag=="objective_probe" for n in bot.quest_route)
 

@@ -1059,6 +1059,30 @@ local function bestQuestReward()
     return bestIdx
 end
 
+-- Mode 2 is shared by several pages. Only the reward page can issue a receipt.
+VF.turninNpc = {1,1,1,2,3,3,3,4,4}
+function VF.dialogStage()
+    if shown(QuestFrameDetailPanel) then return 2 end
+    if shown(QuestFrameProgressPanel) then return 3 end
+    if shown(QuestFrameRewardPanel) then return 4 end
+    return 1
+end
+
+function VF.sameDialog()
+    local page=VF.dialogStage()
+    if page~=VF.lastPage or receiverCode("npc")~=VF.lastSpeaker then return false end
+    if page==1 then return true end
+    local title=normalizeTitle(GetTitleText())
+    if title~=VF.lastTitle then return false end
+    if page>=3 then
+        local code=turninTitles[title]
+        if VF.turnin and VF.turnin>0 and code~=VF.turnin then return false end
+        if code and VF.lastSpeaker~=0 and VF.turninNpc[code]~=VF.lastSpeaker then return false end
+        if code and not finished(title) then return false end
+    end
+    return true
+end
+
 -- Find the visible default quest button, including a completed gossip title.
 local function dialog()
     if shown(QuestFrameDetailPanel) then return AcceptQuest end
@@ -2074,7 +2098,7 @@ f:SetScript("OnClick",function()
             if VF.castNeededBuff(true) then return end
         end
         local action,mode=context()
-        if action and mode==VF.lastMode and cell==mode then action() end
+        if action and mode==VF.lastMode and cell==mode and (mode~=2 or VF.sameDialog()) then action() end
     elseif cell==12 then
         VF.strikeSeq=VF.mod((VF.strikeSeq or 0)+1,8)
         if not VF.isModern then smartCombatStrike() end
@@ -2731,7 +2755,8 @@ local function updateSlowRows(now)
         lootAll()
     end
     numberAt(VF.outcomes,1,8,212)
-    numberAt(VF.outcomes,9,4,readTurnin(now))
+    VF.turnin=readTurnin(now)
+    numberAt(VF.outcomes,9,4,VF.turnin)
     numberAt(VF.outcomes,13,8,VF.rewardSeq)
     numberAt(VF.outcomes,21,4,VF.rewardCode)
     numberAt(VF.outcomes,25,3,VF.rewardNpc)
@@ -2936,6 +2961,13 @@ local function updateFlagRow()
         or VF.chatOpen() or (shown(StaticPopup1) and StaticPopup1.which~="LOOT_BIND" and not UnitIsDeadOrGhost("player"))
     flags[29]=objectNeeded()
     -- Composite mode encoding leaves the existing physical row width unchanged.
+    -- While flag 18 is set, flags 21..24 identify list, accept, progress, reward.
+    if mode==2 then
+        VF.lastPage=VF.dialogStage()
+        VF.lastSpeaker=receiverCode("npc")
+        VF.lastTitle=VF.lastPage~=1 and normalizeTitle(GetTitleText()) or ""
+        flags[20+VF.lastPage]=true
+    end
     if mode==9 then flags[18]=true; flags[19]=true end
     if mode==10 then flags[17]=true; flags[18]=true end
     if mode==11 then flags[17]=true; flags[19]=true end

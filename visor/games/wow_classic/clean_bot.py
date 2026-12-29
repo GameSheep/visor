@@ -48,6 +48,7 @@ from .experience_coach import (
 )
 from .transfer_memory import PORTABLE_POLICIES, policy_key
 from .indoor_slam import IndoorMinimapSLAM
+from .input_watch import WALK_RENEW_S
 from .lamp_state import (
     CommandCell,
     LampSnapshot,
@@ -58,7 +59,9 @@ from .lamp_state import (
     dim_neutral_bars,
     detect_quest_markers,
     read_minimap_facing,
+    frame_measurements,
     read_minimap_objective_bearing,
+    reward_advanced,
 )
 from .local_map import LocalOccupancyGrid
 from .minimap_quests import MinimapQuestScan, detect_minimap_quest_pins
@@ -76,6 +79,7 @@ from .tirisfal_route import (
     dist_yards,
 )
 from .field_yield import FieldYield, DELIVERY, Sample
+from .quest_state import QuestState, TURNINS
 from .quest_strategy import HUNT_KEYS, rank, RotationEvidence
 from .minimap_nav import MinimapNavScan, OutdoorMinimapNavigator
 from .screen_state import detect_screen_context
@@ -117,6 +121,15 @@ class BotStep:
     done: bool = False
     tick_hint: float = 0.09  # adaptive tick rate (tibiaeye pattern): 0.06 combat / 0.09 nav / 0.18 idle
     recovery: str | None = None
+
+
+@dataclass(frozen=True)
+class DialogSession:
+    mode: int
+    quest_count: int
+    reward_seq: int | None
+    stage: str | None
+    zone: int
 
 
 @dataclass
@@ -188,12 +201,6 @@ GHOST_PIN_MIN_YD = 1.2
 GHOST_PIN_MAX_FAILS = 4
 
 
-# IDs correspond to the optional VisorField outcome row.
-TURNINS = {
-    1: ("突然醒来", 1), 2: ("无脑的僵尸", 1), 3: ("断骨骷髅", 1),
-    4: ("捡破烂", 2), 5: ("夜行蜘蛛洞穴", 3), 6: ("血色十字军", 3),
-    7: ("十字军信使", 3), 8: ("被诅咒者", 4), 9: ("玛拉的遗愿", 4),
-}
 BOX_SPOTS = ((32.90, 63.90), (33.16, 63.90), (33.16, 63.50),
              (32.70, 63.50), (32.47, 63.90), (32.75, 64.23))
 # Search anchors only. The addon must confirm the exact current objective
@@ -377,14 +384,14 @@ class CleanBot:
         self.last_xp_sample: tuple[int, int] | None = None
         self.last_combat_credits: int | None = None
         self.last_reward_seq: int | None = None
-        self.quest_phase = ""
+        self.quest_state = QuestState()
+        self.quest_select_after = 0.
+        self.quest_reselect_attempts = 0
         self.unmapped_key = None
         self.unmapped_stage = None
         self.probe_deadline = 0.
         self.probe_start_dist = 0.0
         self.ghost_replans = 0
-        self.plan_key = None
-        self.plan_probe_since = None
         self.spider_trail = SpiderTrail()
         self.indoor_trail = IndoorTrail()
         self.indoor_search = False
@@ -403,7 +410,6 @@ class CleanBot:
         self.field_probe = 0
         self.field_remaining = None
         self.field_view = 0
-        self.field_type = None
         self.exit_attempts = 0
         self.exit_last_passed = None
         self.exit_outdoor_ticks = 0
@@ -417,9 +423,9 @@ class CleanBot:
         self.passage = Passage()
         self.quest_scout_sent_at = None
         self.quest_search_index = 0
+        self.pickup_hubs = None
         self.quest_retry_at = 0.0
         self.pickup_retry_at = 0.0
-        self.quest_clear_since = None
         self.last_opener_at = -100.0
         self.active_turnin = 0
         self.turnin_started_at = 0.0
@@ -441,6 +447,7 @@ class CleanBot:
         self.receipt = None
         self.receipt_at = 0.
         self.handoff = None
+        self.handoff_action_id = None
         self.next_route_check = 0.
         self.discovery_cursor = self.discovery_enemy = None
         self.discovery_scan_at = 0.
@@ -738,6 +745,7 @@ class CleanBot:
         self.last_combat_buff_at = -100.0
         self.last_combat_kill_tick_at = -100.0
         self.tick_in_combat = False
+        self.measured_heading = None
         self.guide_sweep_turns = 0
         self.last_esc_at = -100.0
         self.last_sell_at = -100.0
@@ -777,6 +785,7 @@ class CleanBot:
         self.quest_wait_dialog_until = 0.0
         self.quest_clicked_sig: tuple[float, float, float | None, int, int] | None = None
         self.quest_dialog_before: tuple[int, bool] | None = None
+        self.pending_accept: tuple[DialogSession, float] | None = None
         self.quest_stay_until = 0.0
         self.quest_look_turns = 0
         self.quest_blacklist: list[tuple[float, float, float, float | None, int, int]] = []
@@ -813,7 +822,8 @@ class CleanBot:
         # Self-evolving Experience Memory + On-Demand Async LLM Coach
         self.level_band_offset = 0
         self.coach_pending_anomaly: ProgressAnomaly | None = None
-        self.coach_pending_key: int | None = None
+        self.coach_scope: tuple | None = None
+        self.coach_macro_sample: int | None = None
         self.coach_cached_pending: ExperienceRecipe | None = None
         self.coach_active_recipe: ExperienceRecipe | None = None
         self.coach_active_anomaly: ProgressAnomaly | None = None
@@ -1024,17 +1034,30 @@ class CleanBot:
         if self.w_held:
             cmds.append(Command(op="key_up", key="W"))
             self.w_held = False
+            self.w_refresh_at = 0.
+
+    def interrupt_motion(self):
+        """Drop navigation timings without resetting combat credit or quest identity."""
+        self.w_held = False
+        self.w_refresh_at = self.next_action_at = 0.
+        self.turn_busy_until = self.turn_commit_until = self.turn_predicted_until = 0.
+        self.turn_hold_ms = self.turn_hold_net = 0
+        self.turn_anchor_hdg = None
+        self.last_nav_pos = self.last_gps_pos = self.move_probe_pos = None
+        self.probe_trial = self.turn_trial = None
+        self.terrain.cancel()
 
     def _ensure_walk(self, cmds: list[Command], now: float) -> None:
         # A refused/impossible turn used to keep W held, so the body rotated 0 deg while walking
         # straight into whatever was blocking it (the "top of the wall" run). Respect the gate.
-        if now < self.w_block_until:
+        if now < self.w_block_until or self.tick_in_combat:
+            self._stop_walk(cmds)
             return
         # Refresh W every 2.2s so RP2040's 5s safety watchdog never drops continuous walk
         if not self.w_held or now >= self.w_refresh_at:
             cmds.append(Command(op="key_down", key="W"))
             self.w_held = True
-            self.w_refresh_at = now + 2.2
+            self.w_refresh_at = now + WALK_RENEW_S
 
     def _update_gps(self, snap: LampSnapshot, now: float) -> None:
         if not snap.has_coords:
@@ -1517,6 +1540,11 @@ class CleanBot:
         self.recheck_object = None
         self.work_order = None
         self.handoff = None
+        self.handoff_action_id = None
+        self.last_reward_seq = self.quest_dialog_before = None
+        self.pending_accept = None
+        self.last_combat_credits = self.last_xp_sample = None
+        self.dialog_rewarded = False
         self.itinerary.interrupt()
         self._drop_transfer()
         self.discovery.interrupt()
@@ -1525,6 +1553,8 @@ class CleanBot:
         self.quest_rem_code = None
         self.search.reset()
         self.continuity.suspend()
+        self.quest_state.suspend("observation_gap")
+        self.yields.pending = None
         self.probe_trial = self.turn_trial = None
         self.yields.interrupt()
         self.coach.invalidate_observations()
@@ -1595,11 +1625,72 @@ class CleanBot:
         return (snap.error_seq is not None and self.corrected_error == self.feedback_error
                 and (snap.err_facing or snap.err_range or snap.err_los))
 
+    def _sync_quest_state(self, snap):
+        state = self.quest_state
+        depth = len(state.interruptions)
+        admitted = state.admit(snap)
+        if not admitted:
+            self.continuity.suspend()
+            self.work_order = None
+            self.yields.pending = None
+            if len(state.interruptions) > depth:
+                self.vision_events.append(dict(event="quest_suspended", reason=state.interruptions[-1],
+                                               depth=len(state.interruptions), key=state.goal.key,
+                                               turnin=state.goal.turnin, remaining=state.goal.remaining))
+                self._reset_quest_probe()
+                self.quest_clicked_sig = self.quest_dialog_before = None
+                self.quest_wait_dialog_until = 0.
+                self.field_cursor = self.discovery_cursor = self.discovery_enemy = None
+                # Let the pickup observer record the interruption this tick.
+                self.box_search = BoxSearch(pickup=self.box_search.pickup)
+                self.vlm_directive = None
+                self.search.reset()
+                self._drop_transfer()
+            return False
+        if state.resume:
+            self.vision_events.append(state.resume)
+            self.quest_reselect_attempts = 0
+            self.quest_route.clear()
+            self.local_subpath.clear()
+            self.quest_travel = QuestTravel()
+            self.terrain.cancel()
+            self.quest_retry_at = self.next_route_check = self.field_scan_at = 0.
+            self.field_view = self.field_probe = 0
+            self.field_cursor = None
+            self.vision_detour_heading = None
+            self._reset_quest_probe()
+            if (state.resume["relocated"] or state.resume["result"] != "same_goal"
+                    or self.field_type not in HUNT_SPOTS):
+                self.field_index = self.field_remaining = None
+            if state.resume["result"] in ("replaced", "rewarded"):
+                self.continuity.active = None
+                self.continuity.paused = False
+            if self.visual_objective and (state.resume["relocated"] or
+                    state.resume["result"] != "same_goal" or "death" in state.resume["reasons"]):
+                self.clear_visual_objective("重新核验任务目标")
+        return True
+
     def step(self, snap: LampSnapshot, frame: np.ndarray, now: float) -> BotStep:
+        with frame_measurements(frame):
+            return self._decide_frame(snap, frame, now)
+
+    def _decide_frame(self, snap: LampSnapshot, frame: np.ndarray, now: float) -> BotStep:
         self.now = now
         self.outcome_events.clear()
         self.vision_events.clear()
         self._rotation_trace = None
+        urgent = []
+        if self.was_dead_or_ghost and not (snap.player_dead or snap.player_ghost):
+            # A ghost's forward hold and movement cooldown end on resurrection.
+            self._stop_walk(urgent)
+            self.interrupt_motion()
+        if snap.combat and not self.tick_in_combat:
+            # A navigation cooldown must never delay the first defensive action.
+            self._stop_walk(urgent)
+            self.interrupt_motion()
+            if self.coach_pending_anomaly and self.coach_pending_anomaly.kind == "STUCK_IN_STATE":
+                self._cancel_coach_actions("combat")
+            self.vision_events.append(dict(event="combat_preempt", sample=snap.sample_seq))
         if self.tick_plates and (now - self.tick_plates_at) > 0.45:
             self.tick_plates = []
             self.last_plates_cache = []
@@ -1609,6 +1700,14 @@ class CleanBot:
             self.coach.invalidate_observations()
             self.vision_events.append(dict(event="observation_reacquired",sample=snap.sample_seq))
         snap = self._observe_feedback(snap, now)
+        tracking = self.vision_first and self.mode == "quest"
+        task_live = not tracking or self._sync_quest_state(snap)
+        if self.handoff and self.handoff_action_id and (
+                now > self.handoff[3] + 4 or self.handoff[1] != snap.zone_hash
+                or (snap.turnin_code and snap.turnin_code != self.handoff[0]
+                    and not reward_advanced(self.last_reward_seq, snap.reward_seq))
+                or snap.combat or snap.player_dead or snap.player_ghost or snap.drowning):
+            self.handoff = self.handoff_action_id = None
         if self.vision_first and self.mode == "quest":
             self._observe_conditions(snap, now)
         if snap.v2_ready and not (snap.inventory_panel or snap.service_panel):
@@ -1654,7 +1753,11 @@ class CleanBot:
         elif snap.mode in (1,2,3) or snap.service_panel or snap.inventory_panel:
             self._cancel_coach_actions("interaction")
         # A closed window ends this retry budget, even on a waiting tick.
-        context = (snap.mode, snap.quest_count, snap.reward_seq) if snap.mode in (1,2,3) else None
+        context = (DialogSession(snap.mode, snap.quest_count, snap.reward_seq, snap.dialog_stage, snap.zone_hash)
+                   if snap.mode in (1, 2, 3) else None)
+        if self.pending_accept and (snap.combat or snap.player_dead or snap.player_ghost
+                                    or snap.drowning or snap.zone_hash != self.pending_accept[0].zone):
+            self.pending_accept = None
         if self.dialog_session != context:
             self.dialog_session = context
             self.dialog_repeats = 0
@@ -1672,12 +1775,11 @@ class CleanBot:
             if self.last_xp_sample is not None and current > self.last_xp_sample:
                 self.outcome_events.append(dict(event="xp_progress", level=snap.level, xp_pct=snap.xp_pct))
             self.last_xp_sample = current
-        if snap.combat_credits is not None:
+        reward_tick = reward_advanced(self.last_reward_seq, snap.reward_seq)
+        if snap.combat_credits is not None and not (snap.player_dead or snap.player_ghost):
             if self.last_combat_credits is not None and snap.combat_credits > self.last_combat_credits:
                 gained = snap.combat_credits - self.last_combat_credits
-                reward_tick = (snap.reward_seq is not None and self.last_reward_seq is not None
-                               and snap.reward_seq != self.last_reward_seq and snap.reward_code)
-                if not reward_tick:
+                if not (reward_tick and snap.reward_code):
                     self.kills += gained
                     self.last_combat_kill_tick_at = now
                     if snap.has_coords:
@@ -1686,14 +1788,16 @@ class CleanBot:
                     self.outcome_events.append(dict(event="combat_xp_kill", count=gained, kills=self.kills,
                                                     xp_pct=snap.xp_pct, level=snap.level))
             self.last_combat_credits = snap.combat_credits
-        if snap.reward_seq is not None:
-            if self.last_reward_seq is not None and snap.reward_seq != self.last_reward_seq and (
-                snap.reward_seq > 0 or self.last_reward_seq == 255
-            ):
+        if snap.reward_seq is not None and not (snap.player_dead or snap.player_ghost):
+            if reward_tick:
                 quest, _ = TURNINS.get(snap.reward_code, (None, None))
-                matched = bool(self.active_turnin in TURNINS and snap.reward_code == self.active_turnin
-                               and snap.reward_npc == TURNINS[self.active_turnin][1])
-                if matched and self.work_order and self.work_order.owner == ("delivery", snap.reward_code):
+                # The quest can leave the log one update before its reward pulse.
+                sent = bool(self.handoff and self.handoff_action_id
+                            and (snap.reward_seq - self.last_reward_seq) % 256 == 1)
+                expected = self.handoff[0] if sent else self.active_turnin
+                matched = bool(expected in TURNINS and snap.reward_code == expected
+                               and snap.reward_npc == TURNINS[expected][1])
+                if matched and (sent or self.work_order and self.work_order.owner == ("delivery", expected)):
                     self.receipt = snap.reward_code
                     self.receipt_at = now
                     if self.handoff and snap.has_coords and snap.v2_ready:
@@ -1701,8 +1805,12 @@ class CleanBot:
                         if (code == snap.reward_code and zone == snap.zone_hash and 0 < now-at <= 6
                                 and self._zone_distance(zone, pos, (snap.x, snap.y)) < 8):
                             self.itinerary.receivers[code] = (zone, pos, time.time())
-                    self.handoff = None
-                    self.outcome_events.append(dict(event="order_complete", code=snap.reward_code))
+                    complete = dict(event="order_complete", code=snap.reward_code)
+                    if sent:
+                        complete["action_id"] = self.handoff_action_id
+                    self.outcome_events.append(complete)
+                if matched:
+                    self.handoff = self.handoff_action_id = None
                 self.outcome_events.append(dict(event="quest_reward", quest=quest, quest_code=snap.reward_code,
                                                 npc=RECEIVERS.get(snap.reward_npc), matched=matched,
                                                 elapsed_s=round(now-self.turnin_started_at, 1) if matched else None))
@@ -1711,20 +1819,23 @@ class CleanBot:
                     if self.quest_dialog_before is not None:
                         self.dialog_rewarded = True
                     self.quest_stay_until = now + 6.0
-            self.last_reward_seq = snap.reward_seq
+            if self.last_reward_seq is None or reward_tick:
+                self.last_reward_seq = snap.reward_seq
         if self.vision_first and self.mode == "quest":
             # The incoming frame is the result of the previous leg. Neither
             # hand-in arbitration nor route reset may rewrite that evidence.
             self.yields.observe(snap,self.field_type,self.field_index,self.last_step_state,
-                                now,self.outcome_events)
+                                now,self.outcome_events, task_live=task_live)
             if self.field_type in HUNT_SPOTS and self.field_index is not None and any(
                     e["event"]=="field_credit" for e in self.outcome_events):
                 self.experiences.settle_local(snap.zone_hash,"spot:"+self.field_type,
                     HUNT_SPOTS[self.field_type][self.field_index],True)
-            self._settle_switch(snap,now)
             self._bundle_active = False
-            snap = self._combine_nearby(snap,now)
-        if snap.turnin_code is not None and self.active_turnin != snap.turnin_code:
+            if task_live:
+                self._settle_switch(snap,now)
+                if not self.quest_state.resume:
+                    snap = self._combine_nearby(snap,now)
+        if task_live and snap.turnin_code is not None and self.active_turnin != snap.turnin_code:
             self.active_turnin = snap.turnin_code
             self.turnin_started_at = now
             self.quest_hub_id = None
@@ -1762,8 +1873,9 @@ class CleanBot:
                 and frame is not None
             ):
                 self._scan_minimap_quests(frame, now)
-            self._update_quest_plan(snap, now)
-            self._observe_tasks(snap, now)
+            if task_live:
+                self._update_quest_plan(snap, now)
+                self._observe_tasks(snap, now)
             self.yields.movement(snap,self.w_held,now<self.turn_busy_until,
                                  self.terrain.kind=="slip",now,self.vision_events)
             if snap.has_coords and not snap.player_dead and not snap.player_ghost and not self._exiting():
@@ -1795,6 +1907,8 @@ class CleanBot:
             self.pacing.sitting = False
             self.pacing.requested.clear()
             res.commands.insert(0, self._cell(snap, CommandCell.STAND))
+        if urgent:
+            res.commands[:0] = urgent
         self._warn_stale_addon(snap, now)
         self.last_step_state = res.state
         if self.vision_first and self.mode == "quest":
@@ -1815,6 +1929,10 @@ class CleanBot:
         if self._rotation_trace:
             self.last_diag["rotation"] = self._rotation_trace
         self.last_diag["terrain"] = self.terrain.summary()
+        if tracking:
+            self.last_diag["quest_state"] = dict(
+                goal=self.quest_state.checkpoint(), interruptions=list(self.quest_state.interruptions),
+                waiting=self.quest_state.waiting)
         if self.ghost_progress is not None:
             self.last_diag["plan"] = dict(phase="corpse", target_level=self.target_level,
                 waypoint=self.quest_route[0].tag if self.quest_route else None,
@@ -1824,10 +1942,12 @@ class CleanBot:
                 attempts=self.ghost_progress.failures,
                 stalled_s=round(now-self.ghost_progress.improved, 1))
         elif self.quest_phase or self.repair_active:
+            paused = self.quest_state.goal if not task_live else None
             self.last_diag["plan"] = dict(target_level=self.target_level,
                                           phase="repair" if self.repair_active else self.quest_phase,
                                           receiver=RECEIVERS.get(TURNINS.get(self.active_turnin, ("", 0))[1]),
-                                          key=snap.quest_key, remaining=snap.quest_remaining,
+                                          key=paused.key if paused else snap.quest_key,
+                                          remaining=paused.remaining if paused else snap.quest_remaining,
                                           waypoint=self.quest_route[0].tag if self.quest_route else None)
             if self.quest_route and snap.has_coords:
                 target = self.quest_route[-1]
@@ -1844,7 +1964,7 @@ class CleanBot:
     def _step_inner(self, snap: LampSnapshot, frame: np.ndarray, now: float) -> BotStep:
         h, w = frame.shape[:2]
         self.tick_in_combat = bool(snap.combat)
-        minimap_hdg = read_minimap_facing(frame)
+        self.measured_heading = minimap_hdg = read_minimap_facing(frame)
         if snap.has_coords and not snap.player_dead and snap.zone_hash:
             if self.grid.switch_zone(snap.zone_hash):
                 self.learned.trace = self.control_window = None
@@ -1900,8 +2020,9 @@ class CleanBot:
             )
         crossed = self.grid.observe_crossing(snap.x,snap.y,now,walking=walking)
         if self.vision_first and self.mode == "quest":
-            valid = on_map and snap.v2_ready and snap.ready and not (snap.combat or snap.drowning or snap.dialog_open
-                                                      or snap.service_panel or snap.inventory_panel)
+            valid = (on_map and snap.v2_ready and snap.ready and not self.quest_state.interruptions
+                     and not (snap.combat or snap.drowning or snap.dialog_open
+                              or snap.service_panel or snap.inventory_panel))
             self.discovery.trail.observe(self._survey_area(), self.grid.to_cell(snap.x, snap.y) if valid else None,
                                          now, walking, position=(snap.x, snap.y), distance=self.grid.dist_yards)
             self._observe_control(snap, now, valid)
@@ -1915,7 +2036,9 @@ class CleanBot:
             else:
                 self.itinerary.interrupt()
                 self._drop_transfer()
-            self._schedule_work(snap, now)
+            if not (snap.combat or snap.player_dead or snap.player_ghost
+                    or snap.drowning or self.quest_state.interruptions):
+                self._schedule_work(snap, now)
         if crossed:
             self.vision_events.append(dict(event="edge_corrected",edge=list(crossed),zone=snap.zone_hash))
         self._observe_corridor_calibration(snap, frame, now, minimap_hdg=minimap_hdg, walking=walking)
@@ -1977,13 +2100,14 @@ class CleanBot:
                     or (self.quest_route and self.quest_route[-1].tag=="objective_probe"))
         # Always feed ProgressMonitor even during hub_plan / protected states so
         # STUCK_IN_STATE watchdogs (frozen COMBAT/DIALOG/VENDOR/REST/GHOST) are never starved.
-        coach_step = self._tick_experience_coach(snap, frame, now, w, h, hub_plan=hub_plan)
+        coach_step = (None if self.quest_state.waiting else
+                      self._tick_experience_coach(snap, frame, now, w, h, hub_plan=hub_plan))
         if coach_step is not None:
             self.terrain.cancel()
             return coach_step
 
         # 0.6 Adopt any newly arrived background VLM Brain directive / visual objective immediately!
-        if not snap.player_dead and not snap.player_ghost:
+        if not snap.player_dead and not snap.player_ghost and not self.quest_state.waiting:
             scout_obj, scout_rep = self.coach.poll_scout_result()
             scout_action = "none"
             is_quest_or_spatial = bool(
@@ -2222,6 +2346,26 @@ class CleanBot:
                 and (snap.service_panel or snap.repair_state)):
             return self._repair_step(snap, frame, now, w, h)
 
+        if self.quest_state.waiting and snap.mode in (2, 3):
+            return self._await_quest_evidence(snap)
+
+        # The detail page, log count and objective row can update separately.
+        # Don't click the old page again or leave for another giver in between.
+        if self.pending_accept and snap.mode in (0, 2, 3):
+            page, deadline = self.pending_accept
+            stale_page = snap.mode == 2 and snap.dialog_stage in (None, "accept")
+            registered = snap.quest_count > page.quest_count
+            awaiting_title = not page.quest_count and snap.quest_strip_present and not (
+                snap.quest_key and snap.quest_remaining or snap.turnin_code)
+            if now < deadline and (stale_page or not registered or awaiting_title):
+                cmds = []
+                self._stop_walk(cmds)
+                return BotStep("QUEST_WAIT", "已发送接取，等待任务簿与目标同步", cmds, tick_hint=.15)
+            self.pending_accept = None
+            if stale_page and registered:
+                return BotStep("QUEST_WAIT", "任务已入簿，退出旧接取页",
+                               [self._cell(snap, CommandCell.CLEAR_UI)], tick_hint=.2)
+
         # 3. Loot / Quest / Gossip dialog
         if snap.mode in (1, 2, 3) and not snap.combat:
             cmds = []
@@ -2234,6 +2378,10 @@ class CleanBot:
                 elif snap.mode == 3:
                     self.vlm_directive = None
             if snap.mode == 2:
+                if (self.handoff and self.handoff_action_id
+                        and snap.turnin_code in (None, 0, self.handoff[0])
+                        and now < self.handoff[3] + 4):
+                    return BotStep("QUEST_WAIT", "交付输入已确认，等待奖励回执", cmds, tick_hint=.15)
                 if (snap.turnin_code in TURNINS and self.conditions.owner
                         and (not self.conditions.fresh or
                              self.receipt == snap.turnin_code and now-self.receipt_at < 3)):
@@ -2259,7 +2407,7 @@ class CleanBot:
                 self.dialog_window_start = now
                 self.dialog_repeats = 0
             self.dialog_repeats += 1
-            max_rep = 6 if snap.mode == 1 else 6
+            max_rep = 2 if snap.mode == 2 and snap.dialog_stage else 6
             if self.dialog_repeats > max_rep:
                 self.dialog_repeats = 0
                 self.quest_dialog_before = None
@@ -2295,9 +2443,11 @@ class CleanBot:
                 self.next_action_at = now + 0.45
                 return BotStep("DIALOG", "全部拾取", cmds)
             cmds.append(self._cell(snap, snap.mode))
-            if (snap.mode == 2 and snap.turnin_code in TURNINS and snap.zone_hash
+            if (snap.mode == 2 and snap.dialog_stage in (None, "reward")
+                    and snap.turnin_code in TURNINS and snap.zone_hash
                     and snap.has_coords and snap.v2_ready and self.mode == "quest"):
                 self.handoff = (snap.turnin_code, snap.zone_hash, (snap.x, snap.y), now)
+                self.handoff_action_id = None
                 self.conditions.expect("handoff", "reward", "matched", now, 4)
             self.next_action_at = now + 0.45
             labels = {1: "全部拾取", 2: "接取/交付任务", 3: "关闭无关对话"}
@@ -2533,7 +2683,9 @@ class CleanBot:
                     return vstep
             return self._handle_walk_only(snap, frame, now)
 
-        if self.plan_probe_since is not None:
+        if self.quest_state.waiting:
+            return self._await_quest_evidence(snap)
+        if self.quest_state.probe_since is not None:
             cmds = []
             self._stop_walk(cmds)
             return BotStep("QUEST_WAIT", "任务数据不全，等待确认当前目标", cmds, tick_hint=.12)
@@ -2547,10 +2699,25 @@ class CleanBot:
                 if dstep is not None:
                     return dstep
 
-        if self.vision_first and self.mode == "quest" and (self.work_order or self.quest_phase == "explore"):
+        full_collection = (self.quest_phase == "objective" and self.field_type in ("scarlet", "messenger")
+                           and snap.quest_key == self.plan_key and snap.quest_remaining
+                           and snap.free_bag_slots == 0 and snap.has_grey_trash and snap.vendor_needed
+                           and not (snap.combat or snap.target_on_me or snap.drowning or snap.hp_critical)
+                           and self._in_deathknell(snap))
+        if self.vision_first and self.mode == "quest" and (self.work_order or self.quest_phase == "explore"
+                                                          or full_collection):
             prerequisite = self._fulfil_requirements(snap, frame, now, w, h)
             if prerequisite is not None:
                 return prerequisite
+            if full_collection:
+                # A full inventory must not fall through to camp pursuit while
+                # waiting for a second capacity sample or a merchant cooldown.
+                cmds = []
+                self._stop_walk(cmds)
+                if snap.has_live_hostile_target and self.conditions.fresh and now >= self.camp.scan_at:
+                    self.camp.scan_at = now + 1
+                    cmds.append(self._cell(snap, CommandCell.CLEAR_UI))
+                return BotStep("QUEST_WAIT", "背包已满，暂停拉怪，复核商人路线和可售物品", cmds, tick_hint=.3)
             transfer = self._execute_order(snap, frame, now) if self.work_order else None
             if transfer is not None:
                 return transfer
@@ -6117,7 +6284,7 @@ class CleanBot:
         the monotonic distance cue (close mob -> wide bar, capped by the detector's max width).
         Vertical position is NOT used: a mob at 4 yd puts its bar above the viewport.
         """
-        if now - self.tick_plates_at <= 0.02:
+        if self.tick_plates_at == now:
             return self.tick_plates
         raw = detect_enemy_nameplates(frame)
         green = detect_combat_green_nameplates(frame, raw) if (self.tick_in_combat and self.vision_first) else []
@@ -6147,6 +6314,10 @@ class CleanBot:
                     g_mean = float(patch[:, :, 1].mean())
                     r_mean = float(patch[:, :, 2].mean())
                     kind = "red" if (g_mean <= 95.0 and (r_mean - g_mean) >= 48.0) else "yellow"
+                    # A faded Classic bar can be as thick as a Slate bar.
+                    # Slate keeps its green component even at similar red levels.
+                    if self.vision_first and kind == "red" and r_mean < 135 and g_mean < 20:
+                        is_dim, kind = True, "dim"
                 else:
                     kind = "red"
             out.append(
@@ -8840,7 +9011,8 @@ class CleanBot:
             return BotStep("COMBAT","本次错误已修正，等待客户端刷新",cmds)
         if (self.vision_first and self.mode=="quest" and snap.target_on_me
                 and not snap.target_in_melee
-                and (self.defending_add or self.field_type in ("scarlet", "messenger") or self.pacing.pulled)):
+                and (self.defending_add or self.field_type in ("scarlet", "messenger")
+                     or self.pacing.pulled or len(plates_cbt) > 1)):
             # A caster will not walk into melee. Its HP cannot measure
             # progress while we are closing, so don't run the evade rotation.
             self.combat_progress_at = now
@@ -9596,6 +9768,20 @@ class CleanBot:
             self.deaths += 1
             self.was_in_combat = False
             self.loot_until = 0.0
+            self.loot_cursor = self.loot_probe_pts = self.loot_prev_frame = None
+            self.loot_click_pos = self.loot_move_emitted_at = None
+            self.loot_clicked = False
+            self.combat_kill_screen_xy = self.combat_kill_screen_pos = None
+            self.last_combat_kill_pos = self.last_combat_credits = None
+            self.last_combat_kill_at = self.last_combat_kill_tick_at = -1e9
+            self.unmapped_key = None
+            self.post_kill_sweep_until = 0.
+            self.attacker_cursor = self.attacker_last_pos = None
+            self.retarget_pending = self.next_attacker = self.defending_add = False
+            self.box_search = BoxSearch()
+            self._reset_quest_probe()
+            self.coach.invalidate_observations()
+            self.coach_active_recipe = self.coach_active_anomaly = self.coach_baseline = None
             self.corpse_path = []
             self.rez_attempts = 0
             if snap.has_corpse_coords:
@@ -9917,70 +10103,68 @@ class CleanBot:
             return False
         return snap.any_quest_complete
 
+    def _await_quest_evidence(self, snap):
+        cmds = []
+        self._stop_walk(cmds)
+        state = self.quest_state
+        if (state.waiting == "select_original" and self.quest_reselect_attempts < 2
+                and self.now >= self.quest_select_after
+                and snap.ready and not snap.target_on_me and not snap.has_live_hostile_target
+                and not snap.dialog_open and snap.mode not in (1, 2, 3)
+                and not snap.inventory_panel and not snap.service_panel):
+            # VisorField rejects switches for ten seconds. A cold restart can
+            # land inside that window, so allow one newly corroborated retry.
+            self.quest_reselect_attempts += 1
+            self.quest_select_after = self.now + 10.2
+            self.yields.switch_after = self.now + 180
+            state.candidate = None
+            cmds.append(self._cell(snap, CommandCell.SWITCH_OBJECTIVE))
+            self.vision_events.append(dict(event="quest_reselect", expected=state.goal.key,
+                                           actual=snap.quest_key, attempt=self.quest_reselect_attempts))
+        reason = {
+            "missing_evidence": "等待位置和任务栏恢复",
+            "missing_identity": "等待读取任务编号和剩余数量",
+            "awaiting_stage": "等待确认下一阶段或可交付任务",
+            "changed_task": "任务栏发生变化，等待下一帧核对",
+            "identity_conflict": "当前任务与原任务不符，暂停任务操作",
+            "select_original": f"等待切回原任务 {state.goal.key}",
+            "reward_pending_refresh": "奖励已确认，等待旧交付窗口刷新",
+        }
+        return BotStep("QUEST_WAIT", reason[state.waiting], cmds, tick_hint=.12)
+
+    @property
+    def quest_phase(self):
+        return self.quest_state.plan.phase
+
+    @quest_phase.setter
+    def quest_phase(self, phase):
+        self.quest_state.plan = replace(self.quest_state.plan, phase=phase)
+
+    @property
+    def plan_key(self):
+        return self.quest_state.plan.key
+
+    @property
+    def field_type(self):
+        return self.quest_state.plan.field
+
+    @field_type.setter
+    def field_type(self, field):
+        self.quest_state.plan = replace(self.quest_state.plan, field=field)
+
     def _update_quest_plan(self, snap: LampSnapshot, now: float) -> None:
-        # Keep the intent through a partial strip, combat, and transient dialog changes.
-        if not snap.v2_ready or snap.player_dead or snap.player_ghost:
+        old = self.quest_state.choose(
+            snap, now, delivery=self._needs_delivery(snap),
+            pending_kills=self._quest_pending_kills(snap, now),
+            local=self._in_deathknell(snap), pickup=now >= self.pickup_retry_at)
+        if old is None:
             return
-        if (not self.quest_phase and snap.any_quest_complete and snap.turnin_code not in TURNINS
-                and snap.mission_code in (11, 12, 15) and snap.quest_key is None):
-            if self.plan_probe_since is None:
-                self.plan_probe_since = now
-            if now - self.plan_probe_since < 3:
-                return
-        self.plan_probe_since = None
-        if (self.quest_phase in ("kill", "objective") and snap.any_quest_complete
-                and snap.turnin_code not in TURNINS and snap.mission_code != 13
-                and snap.mission_code in (11, 12, 15)
-                and (snap.turnin_code is None or snap.quest_remaining is None
-                     or (snap.quest_incomplete is None and snap.objective_kill is None))):
-            return
-        delivery = self._needs_delivery(snap)
-        if delivery:
-            self.quest_clear_since = None
-        elif self.quest_phase == "turnin":
-            if self.quest_clear_since is None:
-                self.quest_clear_since = now
-            if now - self.quest_clear_since < 0.8:
-                return
-        if not delivery and self.field_type and snap.quest_count and snap.mission_code != 13:
-            if not snap.has_coords or snap.quest_key is None or snap.objective_kill is None:
-                return
-        if delivery:
-            phase = "turnin"
-        elif (snap.quest_count == 0 and snap.quest_strip_present
-              and self._in_deathknell(snap) and now >= self.pickup_retry_at):
-            phase = "pickup"
-        elif snap.quest_count and self._quest_pending_kills(snap, now):
-            phase = "kill"
-        elif snap.quest_count and (snap.quest_strip_present or snap.mission_code):
-            phase = "objective"
-        else:
-            phase = "explore"
-        key = snap.quest_key if phase in ("objective", "kill") else None
-        field_type = None
-        if self._in_deathknell(snap) and snap.objective_kill is not None:
-            if key == 69 and phase == "kill":
-                field_type = "skeleton"
-            elif key == 9 and phase == "objective":
-                field_type = "scarlet"
-            elif key == 57 and phase == "objective":
-                field_type = "messenger"
-            elif key in (126, 19):
-                # Older clients report only "bury Samuel" even before the
-                # remains drop. Never infer possession from that text.
-                field_type = "grave" if snap.objective_stage2 else "fipps"
-                phase = "objective" if snap.objective_stage2 else "kill"
-            elif key in (106, 13) and phase == "kill":
-                field_type = "night_spider" if snap.objective_stage2 else "young_spider"
-            elif key == 24 and phase == "objective":
-                field_type = "boxes"
-        if phase == self.quest_phase and (not key or key == self.plan_key) and self.field_type == field_type:
-            return
-        field_changed = self.field_type != field_type
-        if self.field_type in HUNT_SPOTS:
-            self._field_cooldowns[self.field_type] = (
+        phase, key, field_type = self.quest_phase, self.plan_key, self.field_type
+        previous = old.phase
+        field_changed = old.field != field_type
+        if old.field in HUNT_SPOTS:
+            self._field_cooldowns[old.field] = (
                 self.field_attempts.blocked, self.camp.risk_until)
-        self.field_type = field_type
         if field_changed:
             self.camp = CampWatch()
             self.sweep = CampSweep()
@@ -9992,10 +10176,7 @@ class CleanBot:
         self.field_index = self.field_cursor = self.field_remaining = None
         self.field_view = self.field_probe = 0
         self.field_scan_at = 0.0
-        changed_task = bool(key and self.plan_key and key != self.plan_key)
-        self.plan_key = key
-        previous = self.quest_phase
-        self.quest_phase = phase
+        changed_task = bool(key and old.key and key != old.key)
         if phase in ("turnin", "pickup") and self.indoor_search:
             self.indoor_search = False
             self.indoor_exit_active = False
@@ -10020,6 +10201,7 @@ class CleanBot:
         self.passage = Passage()
         self.quest_travel = QuestTravel()
         self.quest_search_index = self.quest_look_turns = 0
+        self.pickup_hubs = None
         self.quest_retry_at = 0.0
         self.local_subpath.clear()
         self.vision_detour_heading = None
@@ -10243,7 +10425,9 @@ class CleanBot:
         search = self.box_search
         pickup = search.pickup
         expected = 9 if self.field_type == "grave" else 4
-        result = "success" if snap.turnin_code == expected else pickup.observe(snap, now)
+        result = pickup.observe(snap, now)
+        if result != "interrupted" and snap.turnin_code == expected:
+            result = "success"
         if result == "pending":
             return
         pos = (snap.x, snap.y) if snap.has_coords else pickup.anchor
@@ -10395,6 +10579,17 @@ class CleanBot:
 
     def _camp_step(self, snap, frame, now, distance, label):
         watch = self.camp
+        if snap.tapped_elsewhere and snap.has_live_hostile_target and not snap.combat:
+            cmds = []
+            self._stop_walk(cmds)
+            watch.clear_approach()
+            self.pacing.origin = None
+            if now >= watch.scan_at:
+                cmds.append(self._select_enemy(snap))
+                watch.scan_at = now + .65
+                self.vision_events.append(dict(event="camp_contested", key=snap.quest_key,
+                                               remaining=snap.quest_remaining))
+            return BotStep("SCAN", "目标已被其他玩家占用，停步换目标", cmds, tick_hint=.2)
         # Continue observing turn feedback even while waiting for a hover.
         prior = self.est_heading
         heading = self._heading(frame,now)
@@ -10677,6 +10872,19 @@ class CleanBot:
             self.quest_travel = QuestTravel()
             self.terrain.cancel()
 
+    def on_quest_click(self, action_id, guard, finished_at, success):
+        """Only a dispatched click may start the live effect timer."""
+        name = "open_shop" if guard == "shop" else guard
+        self.conditions.acknowledge(name, action_id, self.now, finished_at, success)
+        if guard == "accept" and success and self.quest_dialog_before and self.dialog_session:
+            wait = 4 if self.dialog_session.stage == "accept" else 1.2
+            self.pending_accept = (self.dialog_session, finished_at + wait)
+        if guard == "handoff" and self.handoff and self.handoff[3] == self.now:
+            self.handoff = (*self.handoff[:3], finished_at) if success else None
+            self.handoff_action_id = action_id if success else None
+        if not success and guard in ("handoff", "accept"):
+            self.quest_dialog_before = None
+
     def _observe_conditions(self, snap, now):
         model = self.conditions
         if (snap.v2_ready and snap.has_coords and snap.zone_hash and snap.quest_strip_present
@@ -10689,7 +10897,8 @@ class CleanBot:
                 self.vision_events.append(dict(event="stock_receipt", increased=list(receipt)))
         else:
             self.horizon.interrupt()
-        valid = (snap.quest_strip_present and snap.has_coords and snap.zone_hash and snap.v2_ready
+        valid = (not self.quest_state.interruptions and snap.quest_strip_present
+                 and snap.has_coords and snap.zone_hash and snap.v2_ready
                  and not (snap.combat or snap.target_on_me or snap.player_dead or snap.player_ghost
                           or snap.drowning or snap.hp_critical))
         if not valid:
@@ -10698,17 +10907,21 @@ class CleanBot:
             self.recheck_object = None
             return
         code = snap.turnin_code
+        # On the payment frame the quest can already have left the log.
+        if (self.handoff and "handoff" in model.pending and
+                ((not code and self.handoff_action_id) or reward_advanced(self.last_reward_seq, snap.reward_seq))):
+            code = self.handoff[0]
         owner = ((snap.zone_hash, "delivery", code) if code in TURNINS else
                  (snap.zone_hash, snap.quest_key, snap.objective_stage2, snap.objective_kill))
         reward = None
         if code in TURNINS and snap.reward_seq is not None:
             reward = "waiting"
-            if (self.last_reward_seq is not None and snap.reward_seq != self.last_reward_seq
-                    and (snap.reward_seq > 0 or self.last_reward_seq == 255)):
+            if reward_advanced(self.last_reward_seq, snap.reward_seq):
                 reward = ("matched" if snap.reward_code == code and snap.reward_npc == TURNINS[code][1]
                           else "other")
         space = None if snap.free_bag_slots is None else snap.free_bag_slots > 0
         shop = snap.service_panel and not snap.trainer_open
+        dispatched = {k: t.action_id for k, t in model.pending.items() if t.action_id}
         results = model.observe(owner, now, snap.sample_seq, space=space, shop=shop,
             surplus=snap.has_grey_trash and snap.vendor_needed, merchant=self._in_deathknell(snap),
             reward=reward, target=snap.target_is_quest, tooltip=snap.object_needed,
@@ -10720,11 +10933,14 @@ class CleanBot:
                 or snap.dialog_open or snap.mode in (1,2,3) or snap.trainer_open):
             self._end_supply()
         for action,result in results:
-            self.vision_events.append(dict(event="effect_check", action=action, result=result))
+            event = dict(event="effect_check", action=action, result=result)
+            if action in dispatched:
+                event["action_id"] = dispatched[action]
+            self.vision_events.append(event)
             if result not in ("unchanged","unexpected"):
                 continue
             if action == "handoff":
-                self.handoff = None
+                self.handoff = self.handoff_action_id = None
                 self.quest_search_index += 1
                 self.quest_wait_dialog_until = 0.
                 self._reset_quest_probe()
@@ -10746,6 +10962,9 @@ class CleanBot:
     def _begin_supply(self, now, keys=(), estimate=0.):
         self._drop_transfer()
         self._end_tab_scan()
+        self.camp.clear_approach()
+        self.camp.flank = None
+        self.sweep = CampSweep()
         self.supply_trip = self.conditions.owner, now
         self.supply_estimate = estimate
         self.service_keys = keys
@@ -10865,7 +11084,7 @@ class CleanBot:
                 or snap.has_live_hostile_target or snap.turnin_code in TURNINS or snap.hover_corpse
                 or snap.object_needed or self.discovery.pending or self.repair_active
                 or snap.low_durability or self._exiting() or self.indoor_search or self.yields.pending
-                or snap.mission_code != 12 or self.field_type in ("grave","messenger")):
+                or snap.mission_code != 12 or self.field_type == "grave"):
             self._end_supply()
             return
         if snap.free_bag_slots != 0:
@@ -10873,7 +11092,7 @@ class CleanBot:
         if model.recent("target",now,1) or model.recent("tooltip",now,.7):
             self._end_supply()
             return
-        if self.supply_trip and now-self.supply_trip[1] >= 100:
+        if self.supply_trip and now-self.supply_trip[1] >= max(100, 2*self.supply_estimate+30):
             model.exclude((model.owner,"open_shop"),now,90)
             self._record_trip(now,failed=True)
             self._end_supply()
@@ -10892,7 +11111,7 @@ class CleanBot:
             "shop": (("open_shop",("merchant",)),)
         },now)
         if (chain and chain[0]=="open_shop" and now>=self.horizon.economy.blocked_until
-                and self.yields.risk(snap.zone_hash,(snap.x,snap.y),now,snap.level)<.8):
+                and (self.supply_trip or self.yields.risk(snap.zone_hash,(snap.x,snap.y),now,snap.level)<.8)):
             if not self.supply_trip:
                 self._begin_supply(now,estimate=10+self.grid.dist_yards(snap.x,snap.y,*SHOP_OUTSIDE)/5)
                 self.vision_events.append(dict(event="prerequisite_plan",missing="space",steps=list(chain)))
@@ -11056,6 +11275,9 @@ class CleanBot:
         return f"{self.grid.zone_hash}/{x:.2f}/{y:.2f}/{self.grid.cell_yards}"
 
     def _discovery_task(self, snap):
+        goal = self.quest_state.goal
+        if self.quest_state.waiting or (snap.combat and goal and snap.quest_key != goal.key):
+            return None
         if (self.mode == "quest" and self.vision_first and not self.field_type and snap.v2_ready
                 and snap.has_coords and snap.zone_hash and snap.quest_strip_present and snap.quest_key
                 and snap.quest_remaining is not None and not (snap.player_dead or snap.player_ghost
@@ -11783,6 +12005,7 @@ class CleanBot:
         self._stop_walk(cmds)
         self._end_tab_scan()
         cmds.append(self._cell(snap,CommandCell.SWITCH_OBJECTIVE))
+        self.quest_select_after = now + 10.2
         plan.pending = snap.alternate_key,now+2
         plan.switch_after = now+180
         self.vision_events.append(dict(event="objective_switch",prior=snap.quest_key,
@@ -11882,9 +12105,14 @@ class CleanBot:
                 self.quest_route.extend(NavNode(id=-180-i,x=u,y=v,tag="east_gate")
                                         for i,(u,v) in enumerate(gates))
                 if snap.x < 35.75:
+                    # Approach the messenger from the north-east. Re-entering
+                    # the recruit camp from the west keeps TAB on the old mobs.
+                    edge = (36.58, 67.12) if self.field_type == "messenger" else (35.80, 67.40)
                     self.quest_route.extend(NavNode(id=-190-i,x=u,y=v,tag="camp_edge")
-                        for i,(u,v) in enumerate(((34.31,66.45),(35.29,66.79),(35.80,67.40)))
+                        for i,(u,v) in enumerate(((34.31,66.45),(35.29,66.79),edge))
                         if u > snap.x)
+                    if self.field_type == "messenger":
+                        self.quest_route.append(NavNode(id=-194,x=36.45,y=68.23,tag="messenger_edge"))
             self.quest_route.append(NavNode(id=-160, x=x, y=y, tag="field_"+self.field_type))
             self.quest_travel = QuestTravel()
             self.local_subpath.clear()
@@ -11896,7 +12124,10 @@ class CleanBot:
             attempt = self.field_attempts
             if self.field_type in ("scarlet", "messenger"):
                 self._end_tab_scan()
-                if (not self.camp.flank and now >= self.camp.flank_search_until
+                waypoint = self.quest_route[0]
+                east_approach = (waypoint.tag == "messenger_edge"
+                                 and dist_yards(*pos, waypoint.x, waypoint.y) <= 10)
+                if (not east_approach and not self.camp.flank and now >= self.camp.flank_search_until
                         and not self.camp.steps and not self.sweep.active(pos,now)
                         and (snap.x < 35.40 or snap.y < 67.25
                              or snap.x > (36.38 if self.field_type == "messenger" else 36.20))):
@@ -12815,7 +13046,7 @@ class CleanBot:
         cmds: list[Command] = []
         delivery = self.quest_phase == "turnin"
         label = "交任务" if delivery else "接任务"
-        if delivery and self.quest_clear_since is not None:
+        if delivery and self.quest_state.clear_since is not None:
             self._stop_walk(cmds)
             return BotStep("QUEST_WAIT", "等待任务簿确认交付", cmds, tick_hint=0.15)
         if now < self.quest_retry_at:
@@ -12827,6 +13058,16 @@ class CleanBot:
         hubs = {1: (30.84, 66.20), 2: (31.70, 65.65), 3: (32.15, 66.05), 4: (30.86, 66.05)}
         if self._in_deathknell(snap):
             choices = [receiver] if receiver else [1, 2, 3]
+            if not delivery:
+                # Start at the giver we just visited. Freeze the order for the
+                # whole search so walking to a different hub can't reorder it.
+                if self.pickup_hubs is None:
+                    nearby = min(choices, key=lambda c: dist_yards(snap.x, snap.y, *hubs[c]))
+                    if dist_yards(snap.x, snap.y, *hubs[nearby]) <= 10:
+                        choices.remove(nearby)
+                        choices.insert(0, nearby)
+                    self.pickup_hubs = choices
+                choices = self.pickup_hubs
             dest = choices[self.quest_search_index % len(choices)]
             tag = RECEIVERS[dest]
             # Keep the entire tunnel traversal under one owner. IndoorTrail
@@ -13351,6 +13592,9 @@ class CleanBot:
             return
         if now < self.coach_verify_at:
             return
+        if self.coach_exec_queue:
+            self._cancel_coach_actions("macro_expired")
+            return
         bx, by, blvl, bxp, bkills, bquests, bdeaths = self.coach_baseline
         anomaly = self.coach_active_anomaly
         recipe = self.coach_active_recipe
@@ -13362,7 +13606,7 @@ class CleanBot:
                             and snap.quest_remaining<remaining)
                            or bool(snap.turnin_code and snap.turnin_code==DELIVERY.get(key)))
         if self.coach_turnin_code and self.coach_reward_seq is not None:
-            gained_prog = (snap.reward_seq is not None and snap.reward_seq != self.coach_reward_seq
+            gained_prog = (reward_advanced(self.coach_reward_seq, snap.reward_seq)
                            and snap.reward_code == self.coach_turnin_code
                            and snap.reward_npc == TURNINS[self.coach_turnin_code][1])
         if self.deaths > bdeaths:
@@ -13507,6 +13751,8 @@ class CleanBot:
         )
         self.coach_verify_at = now + 20.0
         self.coach_exec_queue = []
+        self.coach_scope = None
+        self.coach_macro_sample = None
 
         ptype = recipe.plan_type
         args = recipe.plan_args
@@ -13517,6 +13763,9 @@ class CleanBot:
                 self.coach_exec_queue.append(Command(op="key_tap", key=str(k), hold_ms=int(ms)))
             if self.coach_exec_queue:
                 first_cmd = self.coach_exec_queue.pop(0)
+                if self.coach_exec_queue:
+                    self.coach_scope = self._recovery_scope(snap)
+                    self.coach_macro_sample = snap.sample_seq
                 cmds.append(first_cmd)
                 self.next_action_at = now + (first_cmd.hold_ms or 100) / 1000.0 + 0.10
             else:
@@ -13663,6 +13912,15 @@ class CleanBot:
             tick_hint=0.09,
         )
 
+    def _recovery_scope(self, snap):
+        # Position changes are expected while escaping. A different task or
+        # target, even with the same number of quests, needs a new decision.
+        return (snap.zone_hash, snap.v2_ready, snap.has_coords, snap.quest_strip_present,
+                snap.quest_key, snap.quest_count, snap.mission_code, snap.quest_remaining,
+                snap.objective_stage2, snap.objective_kill, snap.turnin_code, snap.reward_seq,
+                snap.guide_x, snap.guide_y, snap.target_seq, snap.target_dead,
+                snap.player_dead, snap.player_ghost, self.kills, self.deaths)
+
     def _cancel_coach_actions(self, reason):
         if not self.coach_exec_queue and self.coach_pending_anomaly is None:
             return
@@ -13672,8 +13930,10 @@ class CleanBot:
             # A partial macro can't take credit for progress made in combat.
             self.coach_active_recipe = self.coach_active_anomaly = self.coach_baseline = None
             self.coach_exec_queue.clear()
+        if self.coach_pending_anomaly is not None and self.coach_cached_pending is None:
+            self.coach.cancel_recipe()
         self.coach_pending_anomaly = None
-        self.coach_pending_key = self.coach_cached_pending = None
+        self.coach_scope = self.coach_macro_sample = self.coach_cached_pending = None
         self.coach_wait_started_at = 0.
 
     def _tick_experience_coach(
@@ -13688,6 +13948,13 @@ class CleanBot:
     ) -> BotStep | None:
         # A local receipt wait is not an idle navigation failure. Never carry
         # an old unstuck macro across a resurrection or a panel transition.
+        if self.coach_exec_queue and self.coach_scope is not None:
+            if self.coach_scope != self._recovery_scope(snap):
+                self._cancel_coach_actions("context_changed")
+                return None
+            if now >= self.coach_verify_at or now > self.next_action_at + 1.5:
+                self._cancel_coach_actions("macro_expired")
+                return None
         awaiting_life = (snap.player_ghost and
                          (self.effects["resurrect"].attempts or snap.recovery_state in (1, 2)))
         returning = self.was_dead_or_ghost and not (snap.player_dead or snap.player_ghost)
@@ -13759,14 +14026,21 @@ class CleanBot:
                 return None
             if pending is not None and (now - self.coach_wait_started_at > 15
                     or snap.zone_hash != pending.zone_hash or self.kills != pending.kills
-                    or (self.coach_pending_key is not None and snap.quest_key != self.coach_pending_key)
+                    or (self.coach_scope is not None and self.coach_scope != self._recovery_scope(snap))
                     or snap.quest_count != pending.quests or snap.level != pending.level or snap.xp_pct != pending.xp_pct
                     or (snap.has_coords and pending.x and pending.y
                         and dist_yards(pending.x,pending.y,snap.x,snap.y,zone_hash=snap.zone_hash) > 12)):
                 self._cancel_coach_actions("context_changed")
+                return None
             # 1) Finish any remaining queued macro steps from the active recovery recipe
             if self.coach_exec_queue:
+                if self.coach_macro_sample is not None and (snap.sample_seq is None or
+                        not 0 < (snap.sample_seq - self.coach_macro_sample) % 256 < 128):
+                    return BotStep("COACH_WAIT", "等待恢复动作后的新画面", tick_hint=.09)
                 cmd = self.coach_exec_queue.pop(0)
+                self.coach_macro_sample = snap.sample_seq if self.coach_exec_queue else None
+                if not self.coach_exec_queue:
+                    self.coach_scope = None
                 hold_s = (cmd.hold_ms or 100) / 1000.0
                 self.next_action_at = now + hold_s + 0.10
                 return BotStep("COACH", f"执行经验恢复动作 ({cmd.key or cmd.op})", [cmd], tick_hint=0.09)
@@ -13776,7 +14050,7 @@ class CleanBot:
             if ready_recipe is not None and self.coach_pending_anomaly is not None:
                 anom = self.coach_pending_anomaly
                 self.coach_pending_anomaly = None
-                self.coach_pending_key = self.coach_cached_pending = None
+                self.coach_scope = self.coach_cached_pending = None
                 self.coach_wait_started_at = 0.0
                 if replayed:
                     self.experience_replays += 1
@@ -13841,7 +14115,7 @@ class CleanBot:
         if cached is not None:
             if now < self.next_action_at:
                 self.coach_pending_anomaly = anomaly
-                self.coach_pending_key = snap.quest_key
+                self.coach_scope = self._recovery_scope(snap)
                 self.coach_cached_pending = cached
                 self.coach_wait_started_at = now
                 cmds = []
@@ -13857,7 +14131,7 @@ class CleanBot:
         self._stop_walk(cmds)
         self.coach_interventions += 1
         self.coach_pending_anomaly = anomaly
-        self.coach_pending_key = snap.quest_key
+        self.coach_scope = self._recovery_scope(snap)
         self.coach_wait_started_at = now
         anomaly.failed_sites = self.experiences.failed_sites(anomaly)
         anomaly.policy_summary = self.experiences.summarize_lessons(anomaly)

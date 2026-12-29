@@ -19,7 +19,7 @@ import struct
 import time
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 MSG_JPEG: int = 0x01
 _HEADER = struct.Struct("<BIHH")  # type, ts_ms, w, h
@@ -233,6 +233,17 @@ class Command(BaseModel):
     button: Literal["left", "right"] = "left"
     x: Optional[int] = None
     y: Optional[int] = None
+    # A local monotonic deadline must never travel over the wire to another clock.
+    _dispatch_by: float | None = PrivateAttr(default=None)
+
+    def with_deadline(self, deadline: float) -> Command:
+        local = self.model_copy()
+        local._dispatch_by = deadline
+        return local
+
+    def expired(self) -> bool:
+        return (self._dispatch_by is not None and self.op not in ("key_up", "stop_all")
+                and time.monotonic() >= self._dispatch_by)
 
 
 Command.model_rebuild()

@@ -64,7 +64,8 @@ def _make_v2_frame(
     beat: bool = True,
     with_nameplate: tuple[int, int] | None = None,
 ) -> np.ndarray:
-    frame = np.full((960, 1280, 3), (45, 55, 45), dtype=np.uint8)
+    frame = np.empty((960, 1280, 3), dtype=np.uint8)
+    cv2.rectangle(frame, (0, 0), (1279, 959), (45, 55, 45), -1)
 
     # Row 0 (29 bits)
     r0 = [False] * 29

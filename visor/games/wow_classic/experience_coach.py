@@ -1665,6 +1665,7 @@ class WoWLLMCoach:
 
         self._lock = threading.Lock()
         self._observation_epoch = 0
+        self._recipe_epoch = 0
         self._busy = False
         self._pending_recipe: ExperienceRecipe | None = None
         self._scout_busy = False
@@ -1728,8 +1729,15 @@ class WoWLLMCoach:
         """Discard queued and in-flight advice derived from a lost view."""
         with self._lock:
             self._observation_epoch += 1
+            self._recipe_epoch += 1
             self._pending_recipe = None
             self._pending_objective = self._pending_scout_report = None
+
+    def cancel_recipe(self):
+        """Discard the diagnosis without invalidating independent navigation advice."""
+        with self._lock:
+            self._recipe_epoch += 1
+            self._pending_recipe = None
 
     def poll_scout_result(self) -> tuple[VisualObjective | None, dict[str, Any] | None]:
         """Consume the decision and its report in the same critical section."""
@@ -1991,7 +1999,8 @@ class WoWLLMCoach:
             if self._busy:
                 return False
             self._busy = True
-            epoch = self._observation_epoch
+            self._pending_recipe = None
+            epoch = self._recipe_epoch
         frame_copy = frame.copy()
 
         def _worker() -> None:
@@ -2011,7 +2020,7 @@ class WoWLLMCoach:
             if recipe is None:
                 recipe = self._heuristic_fallback(anomaly)
             with self._lock:
-                if epoch == self._observation_epoch:
+                if epoch == self._recipe_epoch:
                     self._pending_recipe = recipe
                 self._busy = False
 

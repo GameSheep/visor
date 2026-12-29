@@ -11,14 +11,19 @@
 |---|---|
 | `{"op":"key_tap","key":"a","hold_ms":60}` | 按下并释放一个键 |
 | `{"op":"key_down","key":"w"}` / `{"op":"key_up","key":"w"}` | 按住 / 松开（走位用） |
-| `{"op":"mouse_move","x":640,"y":400}` | 绝对坐标移动（0..屏幕宽-1） |
+| `{"op":"mouse_move","x":640,"y":400}` | 绝对坐标移动，主机将像素换算成 0..32767 后发送 |
 | `{"op":"mouse_click","button":"left","x":640,"y":800}` | 移动 + 点击 |
 | `{"op":"stop_all"}` | 松开所有键与鼠标按钮（急停） |
 
 固件 → 主机：`{"ok":true}` 或 `{"ok":false,"error":"..."}`。
 
-**协议一致性由 `tests/test_firmware_protocol.py` 静态校验**（Report ID、报文长度、
-坐标范围 32767、op 名称、键码表），改协议时该测试会立刻报错。
+从 1.1.1 起，点按其他键会保留持续按住的走位键。点按同一个已按住的键会返回 `key already held`。正常 `key_up` 清除看门狗标记。只有有效的 `key_down` 会刷新 5 秒计时，超时仍会释放并报告 `watchdog_release`。串口回执只表示固件处理了命令，游戏效果另由画面核验。
+
+**1.2.0 的急停和续期**　点按键盘和鼠标期间固件持续读取串口。收到 `stop_all` 后先发送键盘和鼠标释放报告，再按原命令顺序回送 `interrupted` 和急停回执。主机等待第一个回执期间可以写入急停，读取回执仍按写入顺序进行。长按期间允许续按同一个键，换键前需先释放。支持 SHIFT 加右键拾取。
+
+固件把报告编号和有效载荷分开传给 [Adafruit TinyUSB](https://github.com/adafruit/Adafruit_TinyUSB_Arduino/blob/master/src/arduino/hid/Adafruit_USBD_HID.cpp)，由 [TinyUSB](https://github.com/hathach/tinyusb/blob/master/src/class/hid/hid_device.c) 写入编号。端点忙时每份报告最多重试 8 毫秒。释放提交失败会回报 `release_failed`，并在主循环里继续尝试清除按键和鼠标状态。
+
+运行 `python -m pytest -o addopts= -q tests/test_firmware_protocol.py` 检查协议。若环境提供 C++17 编译器，还会编译并运行带有模拟 USB 端点和时钟的固件测试。此测试不连接开发板。
 
 ## 编译
 

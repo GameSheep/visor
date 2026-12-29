@@ -78,6 +78,120 @@ def load_sessions(path: Path, *, all_runs=False):
     return split_sessions([r for part in reversed(parts) for r in part])
 
 
+def action_timeline(sess):
+    """Join one run by ID, even across rotations. Never infer success from a step."""
+    actions = {}
+    frames = {r["step_id"]: r for r in sess if r.get("event") == "step" and r.get("step_id")}
+    for row in sess:
+        kind = row.get("event")
+        key = row.get("action_id")
+        if not key or kind not in ("action_plan", "action_receipt", "action_outcome"):
+            continue
+        entry = actions.setdefault(key, {"action_id": key, "duplicates": 0})
+        if kind in entry:
+            entry["duplicates"] += 1
+            prior = entry[kind]
+            if any(row.get(k) != prior.get(k) for k in row.keys() | prior.keys()
+                   if k not in ("ts", "step_id")):
+                entry["conflict"] = True
+        else:
+            entry[kind] = row
+    for entry in actions.values():
+        plan = entry.get("action_plan", {})
+        receipt = entry.get("action_receipt", {})
+        outcome = entry.get("action_outcome", {})
+        status = receipt.get("status", "missing")
+        effect = progress = "unknown"
+        start, end = receipt.get("started_at"), receipt.get("finished_at")
+        observed = outcome.get("observed_at")
+        captured = plan.get("captured_at")
+        deadline = plan.get("dispatch_by")
+        reason = outcome.get("reason") or receipt.get("reason")
+        if entry.get("conflict"):
+            status = reason = "conflict"
+        elif not plan:
+            reason = "missing_plan"
+        elif not receipt:
+            reason = "missing_receipt"
+        elif status == "completed" and deadline is not None and start is not None and start >= deadline:
+            reason = "frame_expired"
+        elif not outcome:
+            reason = "unsettled"
+        elif status == "completed" and observed is not None:
+            first = frames.get(plan.get("source_step"))
+            last = frames.get(outcome.get("observed_step"))
+            if (None in (start, end, captured) or not captured <= start <= end < observed
+                    or (outcome.get("observed_step") or 0) <= plan.get("source_step", 0)):
+                reason = "invalid_timing"
+            elif not first or not last:
+                reason = "missing_step"
+            elif (first.get("scene") != last.get("scene") or first.get("scene") != plan.get("scene")
+                  or first.get("captured_at") != captured or last.get("captured_at") != observed):
+                reason = "frame_mismatch"
+            else:
+                effect = outcome.get("effect", "unknown")
+                progress = outcome.get("progress", "unknown")
+                entry["feedback_ms"] = round((observed - end) * 1000, 1)
+        entry.update(status=status, effect=effect, progress=progress, reason=reason)
+    return sorted(actions.values(), key=lambda a: (a.get("action_plan", {}).get("source_step", 0),
+                                                   a.get("action_receipt", {}).get("started_at") or math.inf))
+
+
+def show_actions(timeline, tail):
+    for row in timeline[-tail:]:
+        plan = row.get("action_plan", {})
+        cmd = plan.get("command", {})
+        observed = row.get("action_outcome", {}).get("observed_step")
+        elapsed = f"+{row['feedback_ms']}ms" if "feedback_ms" in row else ""
+        print(f"    {row['action_id']} {plan.get('state', '?')} {cmd.get('op', '?')} "
+              f"{cmd.get('key') or plan.get('guard') or ''} → {row['status']} "
+              f"画面#{observed or '?'}{elapsed} {row['effect']} 任务 {row['progress']} ({row['reason']})")
+
+
+def _p95(values):
+    valid = sorted(v for v in values if type(v) in (int, float) and math.isfinite(v) and v >= 0)
+    return valid[math.ceil(.95 * len(valid)) - 1] if valid else None
+
+
+def release_stats(sess):
+    rows = [r for r in sess if r.get("event") == "input_preempted"]
+
+    ok = [r for r in rows if r.get("released") is True]
+    failed = sum(r.get("released") is False for r in rows)
+    return dict(count=len(rows), confirmed=len(ok), failed=failed, unknown=len(rows)-len(ok)-failed,
+                request_p95_ms=_p95(r.get("request_ms") for r in rows),
+                release_p95_ms=_p95(r.get("release_ms") for r in ok),
+                reasons=collections.Counter(r.get("reason", "?") for r in rows))
+
+
+def frame_stats(steps, actions):
+    """Use the first actual dispatch per frame, excluding parked cursors and retries."""
+    first = {}
+    for action in actions:
+        plan = action.get("action_plan", {})
+        receipt = action.get("action_receipt", {})
+        step = plan.get("source_step")
+        captured, started = plan.get("captured_at"), receipt.get("started_at")
+        if (step is None or plan.get("state") in ("AUX", "RECOVERY") or action.get("conflict")
+                or receipt.get("status") not in ("completed", "failed")
+                or captured is None or started is None or started < captured):
+            continue
+        delay = round((started-captured)*1000, 2)
+        first[step] = min(delay, first.get(step, delay))
+    clocks = [(s["host_wall_s"], s["host_cpu_s"]) for s in steps
+              if s.get("host_wall_s") is not None and s.get("host_cpu_s") is not None]
+    cores = None
+    if len(clocks) > 1:
+        wall = clocks[-1][0] - clocks[0][0]
+        cpu = clocks[-1][1] - clocks[0][1]
+        if wall >= 1 and cpu >= 0:
+            cores = round(cpu / wall, 2)
+    stages = {name: _p95(row.get(name) for row in steps) for name in
+              ("capture_ms", "frame_age_ms", "decode_ms", "decision_ms")}
+    return dict(p95_ms=stages, dispatch_p95_ms=_p95(first.values()),
+                dispatch_frames=len(first), cpu_cores=cores)
+
+
 def session_stats(sess: list[dict]) -> dict:
     steps = [r for r in sess if r.get("event") == "step"]
     pts = [(r["snap"]["x"], r["snap"]["y"]) for r in steps if (r.get("snap") or {}).get("x") is not None]
@@ -109,7 +223,18 @@ def session_stats(sess: list[dict]) -> dict:
     legs = collections.Counter(p["waypoint"] for p in plans if p.get("waypoint"))
     angles = collections.Counter(r["rel_deg"] for r in scout
                                  if r.get("action") == "quest_bypass" and r.get("rel_deg") is not None)
+    actions = action_timeline(sess)
     return dict(
+        actions=actions,
+        performance=frame_stats(steps, actions),
+        releases=release_stats(sess),
+        quest_resumes=collections.Counter(r["result"] for r in sess
+                                         if r.get("event") == "quest_reconciled" and r.get("result")),
+        reselects=sum(r.get("event") == "quest_reselect" for r in sess),
+        pending_quest=(steps[-1].get("diag") or {}).get("quest_state") or {},
+        objective_changes=len({(r.get("scene"), r.get("confirmed_step")) for r in sess
+                               if r.get("event") == "objective_progress"}),
+        quest_links=[r for r in sess if r.get("event") == "quest_chain_advanced"],
         worst=worst, legs=legs, angles=angles,
         bypasses=sum(r.get("event") == "quest_bypass" for r in sess),
         results=[r for r in sess if r.get("event") == "bypass_result"],
@@ -234,6 +359,46 @@ def show(s: dict, idx: int) -> None:
     print(f"    VLM {s['vlm']} 次(丢弃 {s['vlm_dropped']})  活动范围 x {s['pos_range'][0]:.1f}~{s['pos_range'][1]:.1f} y {s['pos_range'][2]:.1f}~{s['pos_range'][3]:.1f}")
     top = ", ".join(f"{k} {v}" for k, v in s["states"].most_common(5))
     print(f"    状态: {top}")
+    perf = s.get("performance")
+    if perf:
+        labels = {"capture_ms": "采集", "frame_age_ms": "取帧时画面年龄", "decode_ms": "灯条", "decision_ms": "决策"}
+        timings = [f"{labels[k]} {v}" for k, v in perf["p95_ms"].items() if v is not None]
+        if perf["dispatch_frames"]:
+            timings.append(f"采集时间戳至首条指令 {perf['dispatch_p95_ms']}（{perf['dispatch_frames']} 帧）")
+        if timings:
+            print("    P95 毫秒  " + " | ".join(timings))
+        if perf["cpu_cores"] is not None:
+            print(f"    控制进程平均 CPU 用量相当于 {perf['cpu_cores']} 个逻辑核")
+    pending = s.get("pending_quest") or {}
+    if s.get("quest_resumes") or pending.get("interruptions") or s.get("reselects"):
+        print(f"    任务恢复 {dict(s['quest_resumes'])} | 请求切回 {s['reselects']} 次")
+        if pending.get("interruptions"):
+            goal = pending.get("goal") or {}
+            print(f"    待恢复任务 {goal.get('key')} | 交付码 {goal.get('turnin')} | "
+                  f"中断 {' → '.join(pending['interruptions'])} | 等待 {pending.get('waiting') or '脱离危险'}")
+    stop = s.get("releases")
+    if stop and stop["count"]:
+        print(f"    抢占 {dict(stop['reasons'])} | 释放确认 {stop['confirmed']} "
+              f"失败 {stop['failed']} 未知 {stop['unknown']}")
+        request = stop["request_p95_ms"]
+        release = stop["release_p95_ms"]
+        print(f"    检测至请求 P95 {request if request is not None else '?'} ms | "
+              f"请求至确认 P95 {release if release is not None else '?'} ms")
+    actions = s.get("actions")
+    if actions or s.get("objective_changes"):
+        statuses = collections.Counter(a["status"] for a in actions)
+        effects = collections.Counter(a["effect"] for a in actions)
+        progress = collections.Counter(a["progress"] for a in actions)
+        reasons = collections.Counter(a["reason"] for a in actions if a["effect"] == "unknown")
+        print(f"    逐项输入 {len(actions)} | 后端 {dict(statuses)} | 画面 {dict(effects)}")
+        print(f"    接取 {progress['accepted']} 目标计数下降 {s['objective_changes']} 次 "
+              f"交付 {progress['delivered']} | 重复记录 {sum(a['duplicates'] for a in actions)}")
+        if reasons:
+            print(f"    未核实原因 {dict(reasons)}")
+    for link in s.get("quest_links", []):
+        print(f"    任务接续 交付码 {link.get('delivery')} → 任务 {link.get('key')} "
+              f"剩余 {link.get('remaining')} | NPC {link.get('npc')} 奖励序号 {link.get('reward_seq')} "
+              f"| 动作 {link.get('handoff_action_id')} → {link.get('accept_action_id')}")
     esc = s["states"].get("STUCK_ESCAPE", 0)
     if esc:
         print(f"    兜底脱困 {esc} 次（净位移<7码累计 6/14/26s 硬转 100°/150°/180°）")
@@ -345,6 +510,7 @@ def main() -> None:
     ap.add_argument("--log", default="logs/wow-bot.jsonl")
     ap.add_argument("--all", action="store_true", help="列出全部会话（默认只看最后一次）")
     ap.add_argument("--explain", action="store_true", help="打印决策时间线 + 否决原因汇总")
+    ap.add_argument("--actions", action="store_true", help="按动作 ID 查看执行、画面和任务结果")
     ap.add_argument("--tail", type=int, default=40, help="--explain 时打印最后 N 步（默认 40）")
     args = ap.parse_args()
 
@@ -359,7 +525,10 @@ def main() -> None:
         raise SystemExit("日志里没有可分析的会话")
     picked = list(enumerate(sessions, 1)) if args.all else [(len(sessions), sessions[-1])]
     for idx, sess in picked:
-        show(session_stats(sess), idx)
+        stats = session_stats(sess)
+        show(stats, idx)
+        if args.actions:
+            show_actions(stats["actions"], args.tail)
         if args.explain:
             veto_summary(sess)
             explain(sess, tail=args.tail)

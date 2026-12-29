@@ -20,6 +20,8 @@ class Expectation:
     deadline: float
     baseline: object
     readings: int = 0
+    sent_at: float | None = None
+    action_id: str | None = None
 
 
 class Feedback:
@@ -59,10 +61,14 @@ class Feedback:
                 self.facts[key] = Observation(value, now, now, 1)
         results = []
         for action, trial in list(self.pending.items()):
+            if trial.sent_at is not None and now <= trial.sent_at:
+                continue
             value = facts.get(trial.fact)
             if value is not None:
                 trial.readings += 1
-            if now > trial.deadline + 3 or value is None:
+            if now > trial.deadline + 3 or value is None or (
+                trial.sent_at is not None and now > trial.deadline and value != trial.baseline
+            ):
                 result = "unknown"
             elif value == trial.wanted:
                 result = "confirmed"
@@ -91,6 +97,18 @@ class Feedback:
         seen = self.facts.get(fact)
         if self.fresh and seen and seen.at == now and action not in self.pending:
             self.pending[action] = Expectation(action, fact, wanted, now, now + timeout, seen.value)
+
+    def acknowledge(self, action, action_id, planned_at, finished_at, success):
+        """Bind only the expectation created by this decision to its actual input."""
+        trial = self.pending.get(action)
+        if not trial or trial.start != planned_at or trial.sent_at is not None:
+            return
+        if not success:
+            del self.pending[action]
+            return
+        trial.sent_at = finished_at
+        trial.action_id = action_id
+        trial.deadline += finished_at - planned_at
 
     def exclude(self, key, now, seconds):
         self.avoid.pop(key, None)

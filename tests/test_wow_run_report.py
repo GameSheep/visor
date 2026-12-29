@@ -4,7 +4,44 @@ from __future__ import annotations
 
 import json
 
-from tools.wow_run_report import _fmt_trace, explain, session_stats, split_sessions, veto_summary
+from tools.wow_run_report import _fmt_trace, explain, release_stats, session_stats, show, split_sessions, veto_summary
+
+
+def test_task_report_separates_switch_requests_resumes_and_unresolved_goals(capsys):
+    first = _step("2026-12-10T10:00:01.000", "QUEST_HUB", [])
+    last = _step("2026-12-10T10:00:05.000", "QUEST_WAIT", [])
+    last["diag"]["quest_state"] = dict(goal={"key": 9}, interruptions=["combat", "death", "ghost"],
+                                      waiting="identity_conflict")
+    rows = [first, dict(event="quest_reselect"), dict(event="quest_reconciled", result="stage_changed"),
+            dict(event="quest_reselect"), last]
+    stats = session_stats(rows)
+    assert stats["quest_resumes"] == {"stage_changed": 1} and stats["reselects"] == 2
+    show(stats, 1)
+    out = capsys.readouterr().out
+    assert "待恢复任务 9" in out and "combat → death → ghost" in out and "identity_conflict" in out
+
+
+def test_task_report_shows_only_confirmed_quest_links(capsys):
+    rows = [_step("2026-12-10T10:00:01.000", "DIALOG", []),
+            dict(event="quest_accepted", key=9),
+            dict(event="quest_chain_advanced", delivery=6, reward_seq=1, npc=3,
+                 handoff_action_id="4.0", accept_action_id="9.0", key=57, remaining=1),
+            _step("2026-12-10T10:00:05.000", "QUEST_HUB", [])]
+    show(session_stats(rows), 1)
+    out = capsys.readouterr().out
+    assert out.count("任务接续") == 1
+    assert "交付码 6 → 任务 57 剩余 1" in out and "4.0 → 9.0" in out
+
+
+def test_release_latency_separates_failures_unknown_and_missing_measurements():
+    rows = [dict(event="input_preempted", reason="combat", released=True, request_ms=i, release_ms=i*2)
+            for i in range(1, 21)]
+    rows.extend([dict(event="input_preempted", reason="F12", released=False, release_ms=888),
+                 dict(event="input_preempted", reason="focus_loss", release_ms=999)])
+    stats = release_stats(rows)
+    assert (stats["confirmed"], stats["failed"], stats["unknown"]) == (20, 1, 1)
+    assert stats["request_p95_ms"] == 19 and stats["release_p95_ms"] == 38
+    assert release_stats(rows[-2:])["release_p95_ms"] is None
 
 
 def _step(ts: str, state: str, trace: list[dict], x: float = 31.0, y: float = 66.0, cmds=None) -> dict:

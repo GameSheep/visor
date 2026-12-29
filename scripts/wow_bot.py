@@ -30,6 +30,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from time import perf_counter, process_time
 
 import cv2
 
@@ -45,6 +46,8 @@ from visor.games.wow_classic.camera_io import (
     calibrate_camera_homography,
 )
 from visor.games.wow_classic.clean_bot import CleanBot
+from visor.games.wow_classic.input_watch import InputInterrupted, InputWatch, Release
+from visor.games.wow_classic.quest_actions import QuestActions
 from visor.games.wow_classic.quest_trace import QuestTrace
 from visor.games.wow_classic.experience_coach import ExperienceMemory, ProgressAnomaly, WoWLLMCoach
 from visor.games.wow_classic.lamp_state import decode_lamp_frame
@@ -220,7 +223,11 @@ def _hold_quest_fields(snap, cache: dict, now: float):
     for a few seconds is safe: it never invents progress, it only stops a read failure from being
     mistaken for a fact about the game.
     """
-    if snap.quest_key is not None and snap.quest_key != cache.get("quest_key"):
+    if cache.get("zone_hash") != snap.zone_hash:
+        cache.clear()
+        cache["zone_hash"] = snap.zone_hash
+    if any(getattr(snap, field) is not None and getattr(snap, field) != cache.get(field)
+           for field in ("quest_key", "objective_stage2", "objective_kill")):
         for field in ("objective_kill", "objective_stage2", "quest_remaining"):
             cache.pop(field, None)
     for field in _QUEST_FIELDS:
@@ -941,75 +948,215 @@ def _run_recorder(args: argparse.Namespace) -> int:
             cap.close()
 
 
-def _emit_pc_batch(game, logger, res, frame, bot):
+def _record_stop(report, logger, actions):
+    if actions:
+        actions.recovery(Command(op="stop_all"), None, report.requested, report.finished, report.ok)
+        actions.gap(report.reason)
+    logger.write(event="input_preempted", reason=report.reason, released=report.ok,
+                 detected_at=report.detected, requested_at=report.requested, finished_at=report.finished,
+                 request_ms=round(1000 * (report.requested - report.detected), 2),
+                 release_ms=round(1000 * (report.finished - report.requested), 2))
+
+
+class ReleaseFailed(RuntimeError):
+    """Foreground reattachment must not undo a failed safety stop."""
+
+
+def _drain_stop(watch, bot, logger, actions, trace=None):
+    report = watch.consume()
+    if report:
+        bot.interrupt_motion()
+        bot.interrupt_observation()
+        if trace:
+            trace.gap()
+        _record_stop(report, logger, actions)
+        if not report.ok:
+            raise ReleaseFailed("无法确认抢占后输入已释放")
+    return report
+
+
+def _admit_input_frame(watch, bot, snap, captured, logger, actions, trace=None):
+    if watch.observe(snap, captured):
+        return True
+    report = _drain_stop(watch, bot, logger, actions, trace)
+    # An incoming fight can authorize defense immediately, never an old walk.
+    if report and report.reason == "combat" and snap.combat:
+        return watch.observe(snap, captured)
+    return False
+
+
+def _recovery_sender(send, actions, captured, watch=None):
+    if not actions and not watch:
+        return send
+
+    def emit(cmd):
+        started = time.monotonic()
+        success = False
+        try:
+            result = send(cmd)
+            success = result is not False
+            if success and watch and cmd.op in ("stop_all", "key_up"):
+                watch.disarm()
+            return result
+        finally:
+            if actions:
+                actions.recovery(cmd, captured, started, time.monotonic(), success)
+    return emit
+
+
+def _emit_pc_batch(game, logger, res, frame, bot, actions=None):
+    return _emit_batch(game.emit, logger, res, frame, bot, actions, pc=True)
+
+
+def _emit_batch(send, logger, res, frame, bot, actions, *, pc=False, clock=None):
+    """Preserve backend pacing. A rejected prerequisite cancels its entire suffix."""
+    clock = clock or time
     completed = []
     elapsed_ms = []
-    strip_click_failures = 0
+    skipped = 0
+    cancel_reason = None
+    ids = actions.plan(res.commands, res.state, bot.quest_phase) if actions else None
 
-    def is_strip_click(cmd) -> bool:
-        # Row 0 of the lamp strip doubles as a row of command buttons the addon listens to. A click
-        # there is an instruction to our own addon, not a click into the game world.
-        return cmd.op == "mouse_click" and cmd.y is not None and cmd.y < 85 and (
-            cmd.x is None or cmd.x < 460
-        )
-
-    def emit(cmd, *, strip_click: bool = False):
-        nonlocal strip_click_failures
-        started = time.monotonic()
+    def emit(cmd, slot, *, strip_click=False, auxiliary=False, deadline=None):
+        nonlocal cancel_reason
         detail = cmd.model_dump(exclude_none=True)
+        attempts = 1
+        success = False
+        reason = None
+        started = clock.monotonic()
+        if deadline is not None and started >= deadline:
+            cancel_reason = "frame_expired"
+            return False
+        if deadline is not None:
+            cmd = cmd.with_deadline(deadline)
         try:
-            game.emit(cmd)
+            try:
+                if send(cmd) is False:
+                    raise RuntimeError("输入执行失败，已中止后续命令")
+            except RuntimeError as exc:
+                # Only the addon's own strip can legitimately change the cursor.
+                if not (pc and strip_click and "cursor" in str(exc)):
+                    raise
+                if deadline is not None and clock.monotonic() >= deadline:
+                    cancel_reason = reason = "frame_expired"
+                    return False
+                attempts += 1
+                if send(cmd) is False:
+                    raise RuntimeError("输入重试失败")
+            success = True
         except RuntimeError as exc:
             reason = str(exc)
-            # Only the cursor-shape verdict is excused, and only on the addon's own button row: that
-            # check exists to catch "a human took over" / "something covers the window", and it is
-            # right to pause for a click into the world, but the addon's frame legitimately changes
-            # the cursor under the pointer. At the end of the 07:10 run it failed three times in a
-            # row, pausing and re-attaching in a loop over a click that had worked all run. Every
-            # other refusal (window inactive, point outside window, rate limited) still pauses.
-            if not (strip_click and "cursor" in reason):
-                if res.state == "SETUP":
-                    bot.setup_done = any(command["op"] == "mouse_click" for command in completed)
-                logger.write(event="input_interrupted", state=res.state, completed=completed,
-                             failed=detail, reason=reason)
-                raise
-            try:
-                game.emit(cmd)
-            except RuntimeError as exc2:
-                if res.state == "SETUP":
-                    bot.setup_done = any(command["op"] == "mouse_click" for command in completed)
-                if "cursor" not in str(exc2):
-                    logger.write(event="input_interrupted", state=res.state, completed=completed,
-                                 failed=detail, reason=str(exc2))
-                    raise
-                strip_click_failures += 1
-                logger.write(event="strip_click_skipped", state=res.state, failed=detail,
-                             reason=str(exc2), streak=strip_click_failures)
+            if reason in ("frame_expired", "renewal_denied", "combat_walk_blocked", "hold_conflict"):
+                cancel_reason = reason
                 return False
+            if res.state == "SETUP":
+                bot.setup_done = any(c["op"] == "mouse_click" for c in completed)
+            if attempts == 2 and "cursor" in reason:
+                cancel_reason = "strip_click_skipped"
+                logger.write(event="strip_click_skipped", state=res.state, failed=detail,
+                             reason=reason, streak=1)
+                return False
+            logger.write(event="input_interrupted", state=res.state, completed=completed,
+                         failed=detail, reason=reason)
+            raise
+        finally:
+            finished = clock.monotonic()
+            if actions:
+                if auxiliary:
+                    actions.auxiliary(cmd, slot, started, finished, success, reason)
+                else:
+                    guard = actions.receipt(ids[slot], started, finished, "completed" if success else "failed",
+                                            None if success else reason or "interrupted", attempts)
+                    if cmd.op == "mouse_click":
+                        bot.on_quest_click(ids[slot], guard, finished, success)
         completed.append(detail)
-        elapsed_ms.append(round((time.monotonic() - started) * 1000, 1))
+        elapsed_ms.append(round((finished - started) * 1000, 1))
         return True
 
-    for idx_cmd, cmd in enumerate(res.commands):
-        if idx_cmd > 0:
-            time.sleep(0.03)
-        strip_click = is_strip_click(cmd)
-        if not emit(cmd, strip_click=strip_click):
-            # A dependent action (e.g. walking after standing) cannot be
-            # justified when the prerequisite failed. Release and reobserve.
-            emit(Command(op="stop_all"))
-            bot.w_held = False
-            logger.write(event="batch_cancelled", state=res.state, reason="strip_click_skipped",
-                         remaining=len(res.commands)-idx_cmd-1)
-            break
-        if cmd.op == "mouse_click":
-            time.sleep(0.04)
-            if strip_click:
-                fh, fw = frame.shape[:2]
-                emit(Command(op="mouse_move", x=fw // 2, y=int(fh * 0.14)))
-        elif cmd.op == "key_tap":
-            time.sleep(0.02)
-    return dict(completed=completed, call_ms=elapsed_ms, skipped=strip_click_failures)
+    try:
+        for i, cmd in enumerate(res.commands):
+            if i and cmd.op not in ("key_up", "stop_all"):
+                clock.sleep(.03)
+            strip = (cmd.op == "mouse_click" and cmd.y is not None and cmd.y < 85
+                     and (cmd.x is None or cmd.x < 460))
+            deadline = actions.deadline(cmd) if actions else None
+            if not emit(cmd, i, strip_click=strip, deadline=deadline):
+                skipped = 1
+                emit(Command(op="stop_all"), f"{i}.release", auxiliary=True)
+                bot.w_held = False
+                if cancel_reason != "strip_click_skipped":
+                    if res.state == "SETUP":
+                        bot.setup_done = any(c["op"] == "mouse_click" for c in completed)
+                    bot.interrupt_observation()
+                    if actions:
+                        actions.gap(cancel_reason)
+                logger.write(event="batch_cancelled", state=res.state, reason=cancel_reason,
+                             remaining=len(res.commands)-i-1)
+                break
+            if cmd.op == "mouse_click":
+                if pc:
+                    clock.sleep(.04)
+                if strip:
+                    fh, fw = frame.shape[:2]
+                    emit(Command(op="mouse_move", x=fw // 2, y=int(fh * .14)),
+                         f"{i}.park", auxiliary=True)
+            elif pc and cmd.op == "key_tap":
+                clock.sleep(.02)
+    except InputInterrupted:
+        skipped = 1
+        cancel_reason = "input_preempted"
+        logger.write(event="batch_cancelled", state=res.state, reason=cancel_reason,
+                     remaining=len(res.commands)-i-1)
+    finally:
+        if actions:
+            actions.cancel(cancel_reason or "batch_interrupted")
+    return dict(completed=completed, call_ms=elapsed_ms, skipped=skipped)
+
+
+def _wait_next_tick(start, interval):
+    """Each frame owns one interval. Overruns never build up catch-up ticks."""
+    remaining = start + interval - time.monotonic()
+    if remaining > 0:
+        time.sleep(remaining)
+
+
+def _write_step(logger, res, bot, summary, diagnostic, debug_img=None):
+    diag = bot.last_diag or {}
+    if debug_img:
+        diagnostic["debug_img"] = debug_img
+    logger.write(event="step", **diagnostic, state=res.state, reason=res.reason,
+                 why=diag.get("why", ""), kills=bot.kills, deaths=bot.deaths,
+                 w_held=bot.w_held, snap=summary, diag=diag,
+                 cmds=[c.model_dump(exclude_defaults=True, exclude_none=True) for c in res.commands])
+
+
+def _dispatch_frame(watch, logger, bot, res, frame, snap, actions, now, captured, diagnostic, *, pc=False, trace=None):
+    """Keep frame validation and command receipts ahead of optional JPEG work."""
+    if not res.commands:
+        return None, None
+    started = time.monotonic()
+    try:
+        with watch.batch(bot):
+            receipt = _emit_batch(watch.emit, logger, res, frame, bot, actions, pc=pc)
+    except (RuntimeError, KeyboardInterrupt):
+        # Preserve the source frame of a rejected or interrupted input. Never
+        # wait for JPEG work on this path, which must release the device.
+        _write_step(logger, res, bot, snap.to_summary(), diagnostic)
+        raise
+    finished = time.monotonic()
+    delay = 0 if receipt["skipped"] else _settle_inputs(bot, res.commands, now, finished)
+    if (not receipt["skipped"] and res.state == "LOOT"
+            and any(c.op == "mouse_move" for c in res.commands)):
+        bot.on_loot_mouse_moved(finished)
+    if trace:
+        if receipt["skipped"]:
+            trace.gap()
+        else:
+            trace.receipt(receipt, bot.turn_rate_dps)
+    return finished, dict(event="input_result", state=res.state, sample=snap.sample_seq,
+                          settle_shift_ms=delay, **receipt,
+                          frame_to_emit_ms=round((started-captured)*1000, 1),
+                          batch_ms=round((finished-started)*1000, 1))
 
 
 def _run_pc(
@@ -1043,6 +1190,7 @@ def _run_pc(
 
     wow_exes = ("WoW.exe", "WowClassic.exe")
     wow_exes_cf = {e.casefold() for e in wow_exes}
+    actions = QuestActions(logger, "pc") if args.mode == "quest" else None
     while not (desktop.user.GetAsyncKeyState(VK_F12) & 0x8000):
         fg_exe = desktop.foreground_exe().casefold()
         if fg_exe not in wow_exes_cf:
@@ -1050,6 +1198,7 @@ def _run_pc(
             continue
 
         game = ForegroundGame(desktop, wow_exes)
+        watch = InputWatch(game.output, game.emit, clock=time.monotonic)
         samples = _SampleGate()
         bot.w_held = False  # fresh key state on every re-attach
         ui_rec = ModalRecovery(bot.experiences.ui_modals)
@@ -1057,6 +1206,8 @@ def _run_pc(
         last_beat_at = time.monotonic()
         print(f"[PC模式] 已接管 WoW {game.region}，开始运行。", flush=True)
         trace = QuestTrace() if args.mode == "quest" else None
+        pause_reason = None
+        manual_stop = False
         last_raw = -100.0
         last_observed = None
         logger.write(event="attach", backend="pc", mode=args.mode, target_level=args.target_level,
@@ -1065,38 +1216,37 @@ def _run_pc(
         if trace:
             print(f"[任务诊断] 会话 {logger.run_id}，逐帧记录输入和反馈，每10秒汇总进度", flush=True)
         try:
+            probe = game.strip_probe(roi) if hasattr(type(game), "strip_probe") else ()
+            watch.start(*probe)
             snap_miss_streak = 0
             visor_lost_since: float | None = None
             visor_coach_req_at = -100.0
             strip_dumped = False
             strip_probe_at = -100.0
-            lat_at, lat_cache = -100.0, None
             strip_note_shown = ""
             beat_warned = False
             quest_hold: dict = {}
-            while game.active() and not (desktop.user.GetAsyncKeyState(VK_F12) & 0x8000):
+            while game.active():
+                if desktop.user.GetAsyncKeyState(VK_F12) & 0x8000:
+                    manual_stop = True
+                    game.emergency_stop()
+                    break
+                _drain_stop(watch, bot, logger, actions, trace)
                 now = time.monotonic()
                 if trace:
                     logger.step_id += 1
                 frame = _crop(game.capture.grab(), roi)
                 grabbed = time.monotonic()
+                recover = _recovery_sender(game.emit, actions, grabbed, watch)
                 if frame is not None and not strip_dumped:
                     # One raw (un-annotated) copy of the strip on every start: when the lamp
                     # reader fails, this frame is the only way to tell "strip missing" from
                     # "strip scaled/positioned differently" without another round trip.
                     strip_dumped = True
                     _dump_strip(frame, logger, "startup")
-                # The lattice costs one contour pass over the strip; refresh it a few times a
-                # second instead of on every frame, and let the decoder use it to find row 0.
-                if now - lat_at > 4.0:
-                    lat_at, lat_cache = now, strip_lattice(frame)
-                snap = decode_lamp_frame(frame, robust=True, lattice=lat_cache)
-                if snap is None and lat_cache is not None:
-                    # Stale lattice cache can lock into strip_missing after a transient overlay or UI shift:
-                    # immediately retry lattice-free decode and invalidate the cache.
-                    lat_cache = None
-                    lat_at = -100.0
-                    snap = decode_lamp_frame(frame, robust=True, lattice=None)
+                # Normal V2/V3 chains need no lattice. On a broken chain
+                # decode_lamp_frame reconstructs it from this frame alone.
+                snap = decode_lamp_frame(frame, robust=True)
                 note = (snap.strip_note if snap is not None else "") or ""
                 if note != strip_note_shown:
                     strip_note_shown = note
@@ -1108,9 +1258,9 @@ def _run_pc(
                         )
                 if snap is None:
                     snap_miss_streak += 1
-                    lat_cache = None
-                    lat_at = -100.0
-                    _pause_for_lost_strip(bot, game.emit, logger, "strip_missing", snap_miss_streak)
+                    _pause_for_lost_strip(bot, recover, logger, "strip_missing", snap_miss_streak)
+                    if actions:
+                        actions.gap("strip_missing")
                     if frame is not None and snap_miss_streak in (4, 40):
                         _dump_strip(frame, logger, f"strip_lost_{snap_miss_streak}")
                         try:
@@ -1125,7 +1275,7 @@ def _run_pc(
                         trace.gap()
                     if visor_lost_since is None:
                         visor_lost_since = now
-                    acted, hold = _ui_modal_recovery(ui_rec, frame, now, game.emit, logger, bot.experiences)
+                    acted, hold = _ui_modal_recovery(ui_rec, frame, now, recover, logger, bot.experiences)
                     if acted or hold:
                         time.sleep(0.10 if acted else 0.15)
                         continue
@@ -1133,7 +1283,7 @@ def _run_pc(
                         bot, frame, now, visor_lost_since, visor_coach_req_at
                     )
                     for vc in vcmds:
-                        game.emit(vc)
+                        recover(vc)
                         if trace:
                             logger.write(event="recovery_input", command=vc.model_dump(exclude_none=True))
                         bot.w_held = False
@@ -1147,7 +1297,9 @@ def _run_pc(
                     v2_drop_streak = 0
                 elif seen_v2:
                     v2_drop_streak += 1
-                    _pause_for_lost_strip(bot, game.emit, logger, "v2_missing", v2_drop_streak)
+                    _pause_for_lost_strip(bot, recover, logger, "v2_missing", v2_drop_streak)
+                    if actions:
+                        actions.gap("v2_missing")
                     if v2_drop_streak == 5:
                         print("[灯条] 坐标或生命值持续缺失，已停步等待完整信号", flush=True)
                     if trace:
@@ -1155,14 +1307,19 @@ def _run_pc(
                     time.sleep(0.05)
                     continue
 
-                if not samples.accept(snap, now, bot, game.emit, logger):
+                if not samples.accept(snap, now, bot, recover, logger):
                     if samples.stopped and trace:
                         trace.gap()
+                        actions.gap("sample_stalled")
                     time.sleep(.04)
                     continue
-                if bot.observation_lost:
+                if not _admit_input_frame(watch, bot, snap, grabbed, logger, actions, trace):
+                    continue
+                if (bot.observation_lost or bot.quest_state.interruptions or snap.combat
+                        or snap.player_ghost or snap.player_dead or snap.drowning):
                     quest_hold.clear()
-                snap = _hold_quest_fields(snap, quest_hold, now)
+                else:
+                    snap = _hold_quest_fields(snap, quest_hold, now)
                 if snap.sample_seq is not None or last_beat is None or snap.beat != last_beat:
                     last_beat = snap.beat
                     last_beat_at = now
@@ -1184,10 +1341,11 @@ def _run_pc(
                     if now - strip_probe_at > 20.0:
                         strip_probe_at = now
                         _dump_strip(frame, logger, "stall")
-                    game.emit(Command(op="stop_all"))
+                    recover(Command(op="stop_all"))
                     bot.interrupt_observation()
                     if trace:
                         trace.gap()
+                        actions.gap("beat_stalled")
                         logger.write(event="observation_gap", reason="beat_stalled", stopped=True)
                     bot.w_held = False
                     time.sleep(0.5)
@@ -1200,14 +1358,21 @@ def _run_pc(
                 diagnostic = {}
                 if trace:
                     last_observed = (snap, now)
-                    nav, feedback = trace.observe(bot, snap, frame, now, logger.step_id, logger)
-                    diagnostic = dict(nav=nav, feedback=feedback, sensors=trace.sensors(snap, raw_snap, now-last_beat_at),
+                    nav, feedback = trace.observe(bot, snap, frame, now, logger.step_id, logger,
+                                                  heading=bot.measured_heading)
+                    actions.observe(logger.step_id, grabbed, raw_snap, nav["measured_deg"])
+                    diagnostic = dict(nav=nav, feedback=feedback, scene=actions.scene, captured_at=grabbed,
+                                      host_wall_s=perf_counter(), host_cpu_s=process_time(),
+                                      sensors=trace.sensors(snap, raw_snap, now-last_beat_at),
                                       capture_ms=round((grabbed-now)*1000, 1), decode_ms=round((decoded-grabbed)*1000, 1),
                                       decision_ms=round((decided-decoded)*1000, 1))
                     trace.progress(logger, snap, res, now)
                     if bot.quest_travel.scout_at == now:
                         logger.write(event="quest_scout_request", waypoint=nav["route"][:1],
                                      measured_deg=nav["measured_deg"], pos=[snap.x, snap.y])
+                _, input_result = _dispatch_frame(
+                    watch, logger, bot, res, frame, snap, actions, now, grabbed, diagnostic, pc=True, trace=trace)
+                if trace:
                     if (now - last_raw >= 2.0 or bot.quest_travel.scout_at == now or
                             (res.state in ("QUEST_NPC", "DIALOG", "ENGAGE", "COMBAT", "LOOT") and now-last_raw >= 0.6)):
                         last_raw = now
@@ -1249,42 +1414,10 @@ def _run_pc(
                     or getattr(args, "log_every", False)
                 ):
                     last_logged_state = res.state
-                    step_rec = dict(
-                        event="step",
-                        **diagnostic,
-                        state=res.state,
-                        reason=res.reason,
-                        why=diag.get("why", ""),
-                        kills=bot.kills,
-                        deaths=bot.deaths,
-                        w_held=bot.w_held,
-                        snap=summary,
-                        diag=diag,
-                        cmds=[c.model_dump(exclude_defaults=True, exclude_none=True) for c in res.commands],
-                    )
-                    if debug_img:
-                        step_rec["debug_img"] = debug_img
-                    logger.write(**step_rec)
+                    _write_step(logger, res, bot, summary, diagnostic, debug_img)
 
-                started = time.monotonic()
-                receipt = _emit_pc_batch(game, logger, res, frame, bot)
-                finished_emit = time.monotonic()
-                delay_ms = (0 if receipt["skipped"] else
-                            _settle_inputs(bot, res.commands, now, finished_emit))
-                if (
-                    res.state == "LOOT"
-                    and not receipt["skipped"]
-                    and any(c.op == "mouse_move" for c in res.commands)
-                ):
-                    # Record exact post-emit timestamp so LOOT waits for a fresh screenshot
-                    # painted AFTER the cursor physically arrived at this probe point.
-                    bot.on_loot_mouse_moved(finished_emit)
-                if trace and res.commands:
-                    trace.receipt(receipt, bot.turn_rate_dps)
-                    logger.write(event="input_result", **receipt, state=res.state,
-                                 settle_shift_ms=delay_ms, sample=snap.sample_seq,
-                                 frame_to_emit_ms=round((started - grabbed) * 1000, 1),
-                                 batch_ms=round((time.monotonic() - started) * 1000, 1))
+                if trace and input_result:
+                    logger.write(**input_result)
 
                 if res.done:
                     if res.state == "RECOVERY_EXHAUSTED":
@@ -1296,18 +1429,38 @@ def _run_pc(
                 if checkpoint_fn is not None:
                     checkpoint_fn(now)
 
-                time.sleep(args.tick if args.tick > 0 else res.tick_hint)
+                _wait_next_tick(now, args.tick if args.tick > 0 else res.tick_hint)
+        except ReleaseFailed:
+            raise
         except RuntimeError as exc:
-            bot.w_held = False
-            print(f"[暂停] {exc} — 切回魔兽自动继续，按 F12 退出。", flush=True)
-            logger.write(event="pause", reason=str(exc))
-            time.sleep(0.5)
+            pause_reason = str(exc)
         finally:
             bot.w_held = False
-            game.close()
+            watch.closed.set()
+            release_at = time.monotonic()
+            try:
+                released = game.close()
+            finally:
+                watch.close()
+            closed_at = time.monotonic()
+            _drain_stop(watch, bot, logger, actions, trace)
+            if isinstance(game.stop_report, tuple):
+                _record_stop(Release(*game.stop_report), logger, actions)
+            manual_stop = manual_stop or pause_reason == "F12" or game.stop_reason == "F12"
             bot.interrupt_observation()
+            if actions:
+                actions.recovery(Command(op="stop_all"), None, release_at, closed_at, released is True)
+                actions.gap("F12" if manual_stop else pause_reason or "detached")
+            if released is False:
+                raise RuntimeError("关闭窗口会话时释放输入失败，停止重新接管")
             if trace and last_observed:
                 trace.progress(logger, last_observed[0], None, last_observed[1], finish=True)
+        if manual_stop:
+            break
+        if pause_reason is not None:
+            print(f"[暂停] {pause_reason} — 切回魔兽自动继续，按 F12 退出。", flush=True)
+            logger.write(event="pause", reason=pause_reason)
+            time.sleep(0.5)
 
     print("[停止] 检测到 F12，已安全退出。", flush=True)
     logger.write(event="stop", reason="F12", kills=bot.kills, deaths=bot.deaths)
@@ -1350,7 +1503,22 @@ def _run_rp2040(
     )
     cfg.mouse_path.enabled = False
     cfg.mash.enabled = False
-    executor = RP2040Executor(cfg)
+    try:
+        executor = RP2040Executor(cfg)
+    except Exception:
+        cam.close()
+        raise
+    executor.synchronous_ack = True
+    last_input_end = 0.
+
+    def send(cmd):
+        nonlocal last_input_end
+        reason = executor.execute_with_reason(cmd)
+        if reason is not None:
+            raise RuntimeError(reason)
+        last_input_end = time.monotonic()
+        return True
+
     hom_tag = f" homography={args.homography}" if homography else ""
     print(
         f"[J1900/RP2040 | mode={args.mode}] cam={args.camera} ({sw}x{sh}){hom_tag} port={args.port} | 后台实时抓帧 | Ctrl+C 退出",
@@ -1370,17 +1538,30 @@ def _run_rp2040(
     last_beat_at = time.monotonic()
     stream_lost = False
     samples = _SampleGate()
-    last_input_end = 0.
     last_fid = -1
+    actions = QuestActions(logger, "rp2040") if args.mode == "quest" else None
+    watch = InputWatch(executor, send, clock=time.monotonic)
     try:
+        watch.start(cam.peek_strip if hasattr(type(cam), "peek_strip") else None)
+        if actions:
+            logger.write(event="attach", backend="rp2040", mode=args.mode, detailed=True)
         while True:
-            frame, fid, captured_at = cam.read_latest(timeout=0.3)
+            report = _drain_stop(watch, bot, logger, actions)
+            if report:
+                last_input_end = report.finished
+            # Wait only until the next stall check. A duplicate must not
+            # trigger a full-frame copy or advance observation freshness.
+            wait = min(.05, max(0., last_frame_at + .45 - time.monotonic()))
+            frame, fid, captured_at = cam.read_latest(timeout=wait, after_id=last_fid, copy=False)
             now = time.monotonic()
             if frame is not None and fid != last_fid:
                 last_frame_at = captured_at
             if now - last_frame_at >= .45:
                 if not stream_lost:
-                    released = executor.execute(Command(op="stop_all"))
+                    released = _recovery_sender(executor.execute, actions, None, watch)(Command(op="stop_all"))
+                    last_input_end = time.monotonic()
+                    if actions:
+                        actions.gap("camera_stalled")
                     logger.write(event="camera_stalled", frame_id=last_fid, released=released)
                     if not released:
                         raise RuntimeError("采集卡断流，释放输入失败")
@@ -1390,24 +1571,27 @@ def _run_rp2040(
                 time.sleep(0.05)
                 continue
             if frame is None or fid == last_fid:
-                time.sleep(0.02)
                 continue
             if stream_lost:
                 logger.write(event="camera_resumed", frame_id=fid)
                 stream_lost = False
             last_fid = fid
+            if actions:
+                logger.step_id += 1
             if captured_at <= last_input_end:
                 logger.write(event="sample_skip", reason="captured_during_input", frame_id=fid)
                 continue
+            recover = _recovery_sender(send, actions, captured_at, watch)
             snap = decode_lamp_frame(frame, robust=True)
             if snap is None:
                 snap_miss_streak += 1
                 if visor_lost_since is None:
                     visor_lost_since = now
-                _pause_for_lost_strip(bot, executor.execute, logger, "strip_missing", snap_miss_streak)
-                acted, hold = _ui_modal_recovery(ui_rec, frame, now, executor.execute, logger, bot.experiences)
+                _pause_for_lost_strip(bot, recover, logger, "strip_missing", snap_miss_streak)
+                if actions:
+                    actions.gap("strip_missing")
+                acted, hold = _ui_modal_recovery(ui_rec, frame, now, recover, logger, bot.experiences)
                 if acted:
-                    last_input_end = time.monotonic()
                     bot.w_held = False
                 if acted or hold:
                     time.sleep(0.10 if acted else 0.15)
@@ -1416,9 +1600,8 @@ def _run_rp2040(
                     bot, frame, now, visor_lost_since, visor_coach_req_at
                 )
                 for vc in vcmds:
-                    if not executor.execute(vc):
+                    if not recover(vc):
                         raise RuntimeError("观测恢复命令未完成，取消本批输入")
-                    last_input_end = time.monotonic()
                     bot.w_held = False
                 time.sleep(0.15)
                 continue
@@ -1429,11 +1612,15 @@ def _run_rp2040(
                 v2_drop_streak = 0
             elif seen_v2:
                 v2_drop_streak += 1
-                _pause_for_lost_strip(bot, executor.execute, logger, "v2_missing", v2_drop_streak)
+                _pause_for_lost_strip(bot, recover, logger, "v2_missing", v2_drop_streak)
+                if actions:
+                    actions.gap("v2_missing")
                 time.sleep(0.05)
                 continue
 
-            if not samples.accept(snap, now, bot, executor.execute, logger):
+            if not samples.accept(snap, now, bot, recover, logger):
+                if actions and samples.stopped:
+                    actions.gap("sample_stalled")
                 time.sleep(.04)
                 continue
             if snap.sample_seq is not None or last_beat is None or snap.beat != last_beat:
@@ -1441,14 +1628,35 @@ def _run_rp2040(
                 last_beat_at = now
             elif now - last_beat_at > 6.0:
                 print("[警告] J1900/VisorField 心跳超时 >6s，释放全部按键等待恢复", flush=True)
-                executor.execute(Command(op="stop_all"))
+                if not recover(Command(op="stop_all")):
+                    raise RuntimeError("心跳超时，释放输入失败")
+                if actions:
+                    actions.gap("beat_stalled")
                 bot.w_held = False
                 bot.interrupt_observation()
                 time.sleep(0.5)
                 continue
 
+            if not _admit_input_frame(watch, bot, snap, captured_at, logger, actions):
+                continue
+            decoded = time.monotonic()
             res = bot.step(snap, frame, now)
+            decided = time.monotonic()
             summary = snap.to_summary()
+            diagnostic = {}
+            if actions:
+                heading = bot.measured_heading
+                actions.observe(logger.step_id, captured_at, snap, heading)
+                diagnostic = dict(frame_id=fid, scene=actions.scene, captured_at=captured_at,
+                                  host_wall_s=perf_counter(), host_cpu_s=process_time(),
+                                  frame_age_ms=round((now-captured_at)*1000, 1),
+                                  decode_ms=round((decoded-now)*1000, 1),
+                                  decision_ms=round((decided-decoded)*1000, 1),
+                                  measured_deg=heading, sensors=QuestTrace.sensors(snap, snap, now-last_beat_at))
+            finished, input_result = _dispatch_frame(
+                watch, logger, bot, res, frame, snap, actions, now, captured_at, diagnostic)
+            if finished is not None:
+                last_input_end = finished
             force_img_tag = ""
             for vev in bot.vision_events:
                 print(_format_vision_event(vev), flush=True)
@@ -1467,7 +1675,7 @@ def _run_rp2040(
             diag = bot.last_diag or {}
             vetoed = any("veto" in t for t in diag.get("trace") or ())
             if (
-                res.commands
+                actions or res.commands
                 or res.done
                 or res.state in ("COACH", "COACH_WAIT")
                 or debug_img
@@ -1476,45 +1684,34 @@ def _run_rp2040(
                 or getattr(args, "log_every", False)
             ):
                 last_logged_state = res.state
-                step_rec = dict(
-                    event="step",
-                    state=res.state,
-                    reason=res.reason,
-                    why=diag.get("why", ""),
-                    kills=bot.kills,
-                    deaths=bot.deaths,
-                    snap=summary,
-                    diag=diag,
-                    cmds=[c.model_dump(exclude_defaults=True, exclude_none=True) for c in res.commands],
-                )
-                if debug_img:
-                    step_rec["debug_img"] = debug_img
-                logger.write(**step_rec)
-            for idx_cmd, cmd in enumerate(res.commands):
-                if idx_cmd > 0:
-                    time.sleep(0.03)
-                if not executor.execute(cmd):
-                    logger.write(event="input_interrupted", state=res.state, failed=cmd.model_dump())
-                    raise RuntimeError("输入执行失败，已中止后续命令")
-                if cmd.op == "mouse_click" and cmd.y is not None and cmd.y < 85 and (cmd.x is None or cmd.x < 460):
-                    executor.execute(Command(op="mouse_move", x=sw // 2, y=int(sh * 0.14)))
-            if res.commands:
-                last_input_end = time.monotonic()
-                delay_ms = _settle_inputs(bot, res.commands, now, last_input_end)
-                logger.write(event="input_result", state=res.state, sample=snap.sample_seq,
-                             settle_shift_ms=delay_ms, completed=[c.model_dump() for c in res.commands])
+                _write_step(logger, res, bot, summary, diagnostic, debug_img)
+            if input_result:
+                logger.write(**input_result)
             if res.done:
                 return 2 if res.state == "RECOVERY_EXHAUSTED" else 0
             if checkpoint_fn is not None:
                 checkpoint_fn(now)
-            time.sleep(args.tick if args.tick > 0 else res.tick_hint)
+            _wait_next_tick(now, args.tick if args.tick > 0 else res.tick_hint)
     except KeyboardInterrupt:
         return 0
     finally:
+        watch.closed.set()
+        bot.w_held = False
         try:
-            executor.execute(Command(op="stop_all"))
+            released = _recovery_sender(executor.execute, actions, None)(Command(op="stop_all"))
+            _drain_stop(watch, bot, logger, actions)
+            if actions:
+                actions.gap("shutdown")
+            if released is False:
+                reason = executor.last_ack_error or "release_failed"
+                logger.write(event="release_unconfirmed", backend="rp2040", reason=reason)
+                raise RuntimeError(f"RP2040 停止时无法确认输入已释放 ({reason})")
         finally:
-            cam.close()
+            try:
+                watch.close()
+                executor.close()
+            finally:
+                cam.close()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1551,12 +1748,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--target-level", type=int, default=10)
     p.add_argument("--rest-low", type=int, default=72)
     p.add_argument("--rest-high", type=int, default=92)
+    p.add_argument("--opencv-threads", type=int, default=1,
+                   help="运行循环的 OpenCV 线程数，默认 1，设为 0 沿用环境配置")
     p.add_argument("--tick", type=float, default=0.0, help="固定主循环间隔（默认 0 = 自适应：战斗60ms/赶路90ms/恢复180ms）")
     p.add_argument("--log-max-mb", type=float, default=64.0, help="日志超过该体积后轮转为 .1，更早的分段在 archive 保留七天")
     p.add_argument(
         "--log-every",
         action="store_true",
-        help="每个 tick 都写日志（PC quest 模式已默认开启）",
+        help="每个 tick 都写日志（quest 模式已默认开启）",
     )
     p.add_argument("--camera", type=int, default=0)
     p.add_argument("--width", type=int, default=0)
@@ -1576,6 +1775,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.opencv_threads < 0:
+        raise ValueError("--opencv-threads 不能小于 0")
+    if args.opencv_threads and not (args.calibrate_camera or args.record_graph):
+        cv2.setNumThreads(args.opencv_threads)
     if args.calibrate_camera:
         out_w = args.width if args.width > 0 else 1280
         out_h = args.height if args.height > 0 else 960
@@ -1715,7 +1918,7 @@ def main(argv: list[str] | None = None) -> int:
     task_path = vmem_path.with_suffix(".tasks.json") if args.mode == "quest" and args.vision_first else None
     if task_path:
         try:
-            bot.continuity.load(task_path)
+            bot.continuity.load(task_path, restore_intent=bot.quest_state.restore)
             if any(t.after for t in bot.continuity.tasks.values()):
                 bot.yields.switch_after = time.monotonic() + 180
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -1745,9 +1948,9 @@ def main(argv: list[str] | None = None) -> int:
         last_checkpoint_at[0] = now_mono
         bot.export_learned_state()
         saved_any: list[str] = []
-        if task_path and (bot.continuity.tasks or bot.continuity.trials or task_path.exists()):
+        if task_path and (bot.quest_state.goal or bot.continuity.tasks or bot.continuity.trials or task_path.exists()):
             try:
-                bot.continuity.save(task_path)
+                bot.continuity.save(task_path, intent=bot.quest_state.checkpoint())
                 saved_any.append("tasks")
             except OSError as exc:
                 print(f"[任务续接] 保存失败 {exc}", flush=True)

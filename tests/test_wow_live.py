@@ -124,7 +124,8 @@ def test_route_file_rejects_invalid_coordinates(tmp_path):
         live.load_trail(p)
 
 
-def test_foreground_session_releases_on_focus_loss(monkeypatch):
+@pytest.mark.parametrize("f12", [False, True])
+def test_foreground_session_releases_on_focus_loss_or_f12(monkeypatch, f12):
     import threading
 
     from visor.games import foreground
@@ -141,14 +142,35 @@ def test_foreground_session_releases_on_focus_loss(monkeypatch):
     monkeypatch.setattr(foreground, "WindowExecutor", lambda *args: output)
     game = foreground.ForegroundGame(desktop, "wow.exe")
     try:
-        desktop.user.GetForegroundWindow.return_value = 101
+        if f12:
+            desktop.user.GetAsyncKeyState.return_value = 0x8000
+        else:
+            desktop.user.GetForegroundWindow.return_value = 101
         assert lost.wait(1)
+        desktop.user.GetAsyncKeyState.return_value = 0
+        assert game.stop_reason == ("F12" if f12 else None)
         with pytest.raises(RuntimeError):
             game.emit(Mock())
         output.execute.assert_not_called()
     finally:
         game.close()
     assert output.execute.call_args.args[0].op == "stop_all"
+
+
+def test_f12_during_dispatch_cancels_the_rate_limit_retry():
+    from threading import Event
+    from visor.games.foreground import ForegroundGame
+
+    game = object.__new__(ForegroundGame)
+    game.desktop, game.output, game.stop = Mock(), Mock(), Event()
+    game.active = Mock(return_value=True)
+    game.desktop.user.GetAsyncKeyState.side_effect = [0, 0x8000]
+    game.output.execute_with_reason.return_value = "rate_limited"
+    with pytest.raises(RuntimeError, match="F12"):
+        game.emit(Mock())
+    assert game.stop.is_set() and game.stop_reason == "F12"
+    game.output.panic.assert_called_once()
+    assert game.output.execute_with_reason.call_count == 1
 
 
 def test_critical_life_uses_only_emergency_slot():
@@ -214,7 +236,7 @@ def test_capture_stall_stops_once_then_resumes_on_fresh_frame(monkeypatch):
     monkeypatch.setattr(wow_bot.cv2, "VideoCapture", Mock())
     monkeypatch.setattr(wow_bot, "LatestFrameCamera", lambda *a, **kw: SimpleNamespace(start=lambda: camera))
     monkeypatch.setattr(wow_bot, "RP2040Executor", lambda cfg: executor)
-    snap = Mock(v2_ready=True)
+    snap = Mock(v2_ready=True, combat=False, ready=True)
     snap.to_summary.return_value = dict(lvl=1, xp=0, hp=100, x=1, y=1)
     def decode(*args, **kwargs):
         snap.beat = int(clock.now == 10)
@@ -235,12 +257,14 @@ def test_capture_stall_stops_once_then_resumes_on_fresh_frame(monkeypatch):
                                if now == 1 else [], tick_hint=0.1, done=now == 10)
     bot.step.side_effect = step
     executor.execute.return_value = True
+    executor.execute_with_reason.return_value = None
     args = wow_bot.build_parser().parse_args(["--port", "mock"])
     # A recorder with no output dir is a pure no-op, which keeps this test about the capture
     # stall watchdog instead of about JPEG annotation.
     assert wow_bot._run_rp2040(args, bot, logger, wow_bot._DebugFrameRecorder(None)) == 0
-    assert [call.args[0].op for call in executor.execute.call_args_list] == [
-        "key_down", "stop_all", "stop_all"]  # includes final shutdown
+    assert [(name, args[0].op) for name, args, _ in executor.method_calls if args] == [
+        ("execute_with_reason", "key_down"), ("execute", "stop_all"), ("execute", "stop_all")]
+    executor.close.assert_called_once()
     assert [call.kwargs["event"] for call in logger.write.call_args_list] == [
         "step", "input_result", "sample_skip", "camera_stalled", "camera_resumed", "step"]
     assert logger.write.call_args_list[2].kwargs["reason"]=="captured_during_input"

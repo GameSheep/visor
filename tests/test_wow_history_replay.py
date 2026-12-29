@@ -1903,6 +1903,10 @@ def test_coach_cannot_credit_movement_for_an_unproductive_pull_or_override_turni
         anomaly.recent_states = ["ENGAGE", "PATROL"]
         recipe = bot.coach._heuristic_fallback(anomaly)
         bot._activate_experience_recipe(recipe, anomaly, snap, 100.0, 1280, 960, replayed=False)
+        # Evaluate a completed attempt. An interrupted macro has no outcome.
+        for expected in list(bot.coach_exec_queue):
+            action = bot._tick_experience_coach(snap, frame, bot.next_action_at, 1280, 960)
+            assert action.commands == [expected]
         moved = decode_lamp_frame(_make_v2_frame(x=snap.x + 1.0, quests=3, level=3))
         bot._verify_active_experience(moved, 125.0)
         assert recipe.wins == 0 and recipe.fails == 1

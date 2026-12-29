@@ -15,6 +15,8 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -104,7 +106,13 @@ def test_hold_flag_set_on_key_down_and_cleared_by_release(ino: str):
     body = body[:body.index("} else if")] if "} else if" in body else body
     assert "hold_dirty = true" in body
 
-    rel = ino[ino.index("static void release_all"):]
+    up = ino.split('else if (op == "key_up")', 1)[1].split('} else if', 1)[0]
+    assert "hold_dirty = false" in up, "松键后不得再发一条无主的 watchdog_release"
+    tap = ino.split('op == "key_tap"', 1)[1].split('} else if', 1)[0]
+    assert "kb_report[3] ? 4 : 3" in tap
+    assert "kb_report[slot] = code" in tap and "kb_report[tap_slot] = 0" in ino
+
+    rel = ino[ino.index("static bool release_all"):]
     rel = rel[:rel.index("static void watchdog_tick")]
     assert "hold_dirty = false" in rel, "release_all 必须清掉按下标记"
 
@@ -118,4 +126,29 @@ def test_only_valid_hold_refreshes_watchdog(ino: str):
     body = ino[ino.index("static bool handle_line"):]
     assert body.count("last_rx_ms = millis()") == 1
     down = body.split('op == "key_down"', 1)[1].split('op == "key_up"', 1)[0]
-    assert down.index("if (!code)") < down.index("last_rx_ms = millis()")
+    assert down.index("if (!code") < down.index("submit_report") < down.index("last_rx_ms = millis()")
+
+
+def test_presses_are_preemptible_and_report_id_is_not_doubled(ino: str):
+    handle = ino.split("static bool handle_line", 1)[1].split("void setup()", 1)[0]
+    assert "delay(" not in handle
+    assert handle.index('op == "stop_all"') < handle.index('op == "key_tap"')
+    assert 'send_json(Serial, false, "interrupted")' in handle
+    assert "usb_hid.sendReport(report[0], report + 1, len - 1)" in ino
+    assert ino.count("usb_hid.sendReport(") == 1
+
+
+def test_firmware_hold_and_release_on_host(tmp_path):
+    """Run the actual sketch against an in-memory USB endpoint and fake clock."""
+    compiler = shutil.which("cl") or shutil.which("g++") or shutil.which("clang++")
+    if not compiler:
+        pytest.skip("requires an available host C++17 compiler")
+    fixtures = ROOT / "tests" / "fixtures" / "rp2040"
+    source = str(fixtures / "host.cpp")
+    target = str(tmp_path / "bridge.exe")
+    if Path(compiler).stem.lower() == "cl":
+        args = ["/nologo", "/std:c++17", "/utf-8", "/EHsc", f"/I{fixtures}", source, f"/Fe:{target}"]
+    else:
+        args = ["-std=c++17", f"-I{fixtures}", source, "-o", target]
+    subprocess.run([compiler, *args], cwd=tmp_path, check=True, timeout=60)
+    subprocess.run([target], cwd=tmp_path, check=True, timeout=10)

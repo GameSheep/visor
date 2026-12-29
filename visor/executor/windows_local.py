@@ -232,8 +232,9 @@ class WindowExecutor(BaseExecutor):
                     or not self.desktop.owns_point(self.hwnd, x, y)):
                 self.stopped.set()
                 raise _InputCancelled("cursor_changed_or_obscured")
-        self.desktop.press(*item, True)
+        # Keep a release obligation even if the OS call raises after injection.
         self.held.add(item)
+        self.desktop.press(*item, True)
 
     def _release(self, item):
         if item in self.held:
@@ -259,6 +260,8 @@ class WindowExecutor(BaseExecutor):
             if cmd.op == "mouse_move":
                 return
             self._wait_input(self.click_hover_ms / 1000)
+            if cmd.expired():
+                raise _InputCancelled("frame_expired")
             item = ("mouse", cmd.button)
             hold = self.click_press_ms
             if cmd.x is not None and cmd.y is not None:

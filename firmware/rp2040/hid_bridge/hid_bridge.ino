@@ -8,7 +8,7 @@
 //   {"op":"mouse_move","x":640,"y":400}
 //   {"op":"mouse_click","button":"left","x":640,"y":800}
 //   {"op":"stop_all"}
-//   {"op":"ping"}  → {"ok":true,"fw":"1.1.0","up_ms":...,"watchdog_ms":5000}
+//   {"op":"ping"}  → {"ok":true,"fw":"1.2.0","up_ms":...,"watchdog_ms":5000}
 // 每条命令回 {"ok":true} 或 {"ok":false,"error":"..."}
 // 命令解析顺序即优先级：ping 放在最后但**独立**，不受其它分支影响。
 //
@@ -141,20 +141,57 @@ static void send_json(Stream& out, bool ok, const char* err = "") {
 //   游戏里的人物会一直往前走，撞墙也在走，直到有人去拔 USB。
 //   能救这种情况的只有对端：超时自己松手。
 //
-// 阈值取 5 秒的依据：本项目走位全是 key_tap + hold_ms（按压在固件里 delay 后抬起），
-// 没有"长按走路"的路径，所以正常运行时按下状态存在的时间是几百毫秒。5 秒足够宽松，
-// 只有真的断了才会触发。将来若加了长按走位，这个值要跟着调大。
+// 长按从最后一次有效 key_down 起计时。转向点按和鼠标操作不能为走位续期。
 static const uint32_t HOLD_WATCHDOG_MS = 5000;
 static uint32_t last_rx_ms = 0;
 static bool hold_dirty = false;      // 有键/鼠标处于按下状态且没被抬起
 
-static void release_all() {
+// A timed press keeps its reply pending until the release is submitted.
+// Keep reading CDC meanwhile so stop_all can preempt the press.
+static uint32_t press_started = 0;
+static uint32_t press_ms = 0;
+static int tap_slot = 0;  // 0 = mouse
+static bool release_pending = false;
+
+static bool submit_report(const uint8_t* report, uint8_t len) {
+  // TinyUSB prefixes the ID. Our local buffer already includes it at [0].
+  // Both reports share an endpoint, which may still be busy from the previous one.
+  uint32_t started = millis();
+  do {
+    if (usb_hid.sendReport(report[0], report + 1, len - 1)) return true;
+    delay(1);
+  } while ((uint32_t)(millis() - started) < 8);
+  return false;
+}
+
+static bool release_all() {
+  press_ms = 0;
   kb_report[1] = 0;
   for (int i = 3; i < 9; i++) kb_report[i] = 0;
-  usb_hid.sendReport(1, kb_report, sizeof(kb_report));
+  bool keyboard = submit_report(kb_report, sizeof(kb_report));
   ms_report[1] = 0;
-  usb_hid.sendReport(2, ms_report, sizeof(ms_report));
+  bool mouse = submit_report(ms_report, sizeof(ms_report));
   hold_dirty = false;
+  release_pending = !keyboard || !mouse;
+  return !release_pending;
+}
+
+static void hid_failure() {
+  release_all();
+  send_json(Serial, false, "hid_submit_failed");
+}
+
+static void finish_press() {
+  if (!press_ms || (uint32_t)(millis() - press_started) < press_ms) return;
+  press_ms = 0;
+  if (tap_slot) {
+    kb_report[tap_slot] = 0;
+    if (!submit_report(kb_report, sizeof(kb_report))) return hid_failure();
+  } else {
+    ms_report[1] = 0;
+    if (!submit_report(ms_report, sizeof(ms_report))) return hid_failure();
+  }
+  send_json(Serial, true);
 }
 
 // ---------------- 探活 ----------------
@@ -166,7 +203,7 @@ static void release_all() {
 // "命令全部石沉大海，主机以为一切正常" —— 上真机最难查的一类问题。
 //
 // 带上 fw / up_ms：同一台机器刷了两份固件时，能看出跑的是哪一份。
-static const char* FW_VERSION = "1.1.0";
+static const char* FW_VERSION = "1.2.0";
 static void send_ping() {
   Serial.print("{\"ok\":true,\"fw\":\"");
   Serial.print(FW_VERSION);
@@ -178,8 +215,11 @@ static void send_ping() {
 }
 
 static void watchdog_tick() {
-  if (!hold_dirty) return;
-  if (millis() - last_rx_ms < HOLD_WATCHDOG_MS) return;
+  if (release_pending) { release_all(); return; }
+  if (!hold_dirty || (uint32_t)(millis() - last_rx_ms) < HOLD_WATCHDOG_MS) {
+    finish_press();
+    return;
+  }
   release_all();
   // 主动报一句：主机重连后能看见"上一轮是我自己松的手"，而不是以为一切正常
   send_json(Serial, false, "watchdog_release");
@@ -188,6 +228,21 @@ static void watchdog_tick() {
 static bool handle_line(const String& line) {
   String op = json_get(line, "op");
   if (op.length() == 0) return false;
+  if (op == "stop_all" || (press_ms && op == "key_up")) {
+    bool interrupted = press_ms != 0;
+    bool released = release_all();
+    if (interrupted) send_json(Serial, false, "interrupted");
+    send_json(Serial, released, "release_failed");
+    return true;
+  }
+  if (press_ms || release_pending) {
+    // A pipelined second command cannot overtake the pending reply.
+    bool interrupted = press_ms != 0;
+    release_all();
+    if (interrupted) send_json(Serial, false, "interrupted");
+    send_json(Serial, false, "busy");
+    return true;
+  }
   String key = json_get(line, "key");
   long hold_ms = json_get(line, "hold_ms").toInt();
   long x = json_get(line, "x").toInt();
@@ -197,32 +252,39 @@ static bool handle_line(const String& line) {
   if (op == "key_tap") {
     uint8_t code = lookup_key(key);
     if (!code) { send_json(Serial, false, "unknown key"); return true; }
-    uint8_t mod = 0;
-    modifier_of(key, mod);  // 支持组合键名（shift/ctrl…），一般不用
-    kb_report[1] = mod; kb_report[3] = code;
-    usb_hid.sendReport(1, kb_report, sizeof(kb_report));
-    delay(constrain(hold_ms, 10, 2000));
-    kb_report[1] = 0; kb_report[3] = 0;
-    usb_hid.sendReport(1, kb_report, sizeof(kb_report));
-    send_json(Serial, true);
+    // Keep the walking key in slot 3 while tapping a different key.
+    if (kb_report[3] == code) { send_json(Serial, false, "key already held"); return true; }
+    const int slot = kb_report[3] ? 4 : 3;
+    kb_report[slot] = code;
+    if (!submit_report(kb_report, sizeof(kb_report))) { hid_failure(); return true; }
+    tap_slot = slot;
+    press_started = millis();
+    press_ms = constrain(hold_ms, 10, 2000);
   } else if (op == "key_down") {
     uint8_t code = lookup_key(key);
-    if (!code) { send_json(Serial, false, "unknown key"); return true; }
+    uint8_t mod = 0;
+    if (!code && !modifier_of(key, mod)) { send_json(Serial, false, "unknown key"); return true; }
+    if (hold_dirty && (kb_report[3] != code || kb_report[1] != mod)) {
+      send_json(Serial, false, "different key held"); return true;
+    }
+    kb_report[1] = mod;
     kb_report[3] = code;
-    usb_hid.sendReport(1, kb_report, sizeof(kb_report));
+    if (!submit_report(kb_report, sizeof(kb_report))) { hid_failure(); return true; }
     last_rx_ms = millis();
     hold_dirty = true;            // 从这一刻起，主机不来消息就得我自己松手
     send_json(Serial, true);
   } else if (op == "key_up") {
+    kb_report[1] = 0;
     for (int i = 3; i < 9; i++) kb_report[i] = 0;
-    usb_hid.sendReport(1, kb_report, sizeof(kb_report));
+    if (!submit_report(kb_report, sizeof(kb_report))) { hid_failure(); return true; }
+    hold_dirty = false;
     send_json(Serial, true);
   } else if (op == "mouse_move") {
     uint32_t ax = constrain(x, 0, 32767);
     uint32_t ay = constrain(y, 0, 32767);
     ms_report[2] = ax & 0xFF; ms_report[3] = ax >> 8;
     ms_report[4] = ay & 0xFF; ms_report[5] = ay >> 8;
-    usb_hid.sendReport(2, ms_report, sizeof(ms_report));
+    if (!submit_report(ms_report, sizeof(ms_report))) { hid_failure(); return true; }
     send_json(Serial, true);
   } else if (op == "mouse_click") {
     if (x >= 0 && y >= 0) {
@@ -230,18 +292,14 @@ static bool handle_line(const String& line) {
       uint32_t ay = constrain(y, 0, 32767);
       ms_report[2] = ax & 0xFF; ms_report[3] = ax >> 8;
       ms_report[4] = ay & 0xFF; ms_report[5] = ay >> 8;
-      usb_hid.sendReport(2, ms_report, sizeof(ms_report));
+      if (!submit_report(ms_report, sizeof(ms_report))) { hid_failure(); return true; }
     }
     ms_report[1] = (button == "right") ? 0x02 : 0x01;
-    usb_hid.sendReport(2, ms_report, sizeof(ms_report));
+    if (!submit_report(ms_report, sizeof(ms_report))) { hid_failure(); return true; }
     // 按压时长由主机下发（人类化：55-135ms 随机）；缺省回落 45ms 兼容旧客户端
-    delay(constrain(hold_ms > 0 ? hold_ms : 45, 10, 500));
-    ms_report[1] = 0;
-    usb_hid.sendReport(2, ms_report, sizeof(ms_report));
-    send_json(Serial, true);
-  } else if (op == "stop_all") {
-    release_all();
-    send_json(Serial, true);
+    tap_slot = 0;
+    press_started = millis();
+    press_ms = constrain(hold_ms > 0 ? hold_ms : 45, 10, 500);
   } else if (op == "ping") {
     // 自检探活，见上面 send_ping() 的注释。**不碰键盘鼠标**：探活本身
     // 不能产生任何输入，否则"自检一下"就等于按了一下键。

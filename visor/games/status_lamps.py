@@ -30,6 +30,19 @@ class LampRow:
         return round(self.center[0] + index * self.pitch), self.center[1]
 
 
+def _cap_masks(region):
+    """Apply the same two strict colour differences without int16 frame temporaries."""
+    b, g, r = cv2.split(region)
+
+    def mask(pair, other):
+        # min(a, b) - c > 55 iff both differences exceed 55. Saturating
+        # negative differences to zero cannot change this comparison.
+        return cv2.bitwise_and(cv2.compare(pair, 95, cv2.CMP_GT),
+                               cv2.compare(cv2.subtract(pair, other), 55, cv2.CMP_GT))
+
+    return mask(cv2.min(b, r), g), mask(cv2.min(b, g), r)
+
+
 def _magic_wanted(expect_magic):
     """Normalise the `expect_magic` argument to a tuple of acceptable magic bytes."""
     if expect_magic is None:
@@ -122,9 +135,7 @@ def probe_strip(frame, counts=(29, 40, 19, 36, 12, 16, 42, 46, 24, 32)):
         return {"ok": False, "reason": "empty frame"}
     h, w = frame.shape[:2]
     region = frame[: min(h, max(240, int(h * 0.45))), : max(64, int(w * 0.65))]
-    b, g, r = region[:, :, 0].astype(int), region[:, :, 1].astype(int), region[:, :, 2].astype(int)
-    pink = (((r - g) > 55) & ((b - g) > 55) & (r > 95) & (b > 95)).astype(np.uint8)
-    cyan = (((g - r) > 55) & ((b - r) > 55) & (g > 95) & (b > 95)).astype(np.uint8)
+    pink, cyan = _cap_masks(region)
 
     def caps(mask):
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -137,8 +148,9 @@ def probe_strip(frame, counts=(29, 40, 19, 36, 12, 16, 42, 46, 24, 32)):
         return found[:20]
 
     out = {"ok": True, "shape": [h, w], "pink": caps(pink), "cyan": caps(cyan), "rows": {}}
+    anchors = {}
     for count in counts:
-        row = read_lamp_row_robust(frame, count)
+        row = read_lamp_row_robust(frame, count, _cache=anchors)
         out["rows"][count] = (
             None
             if row is None
@@ -197,10 +209,8 @@ def strip_lattice(frame, *, max_y: int | None = None) -> dict | None:
     h, w = frame.shape[:2]
     rh = min(h, max_y if max_y is not None else max(240, int(h * 0.45)))
     rw = max(64, int(w * 0.65))
-    region = frame[:rh, :rw].astype(np.int16)
-    b, g, r = region[:, :, 0], region[:, :, 1], region[:, :, 2]
-    pink = (((r - g) > 55) & ((b - g) > 55) & (r > 95) & (b > 95)).astype(np.uint8)
-    cyan = (((g - r) > 55) & ((b - r) > 55) & (g > 95) & (b > 95)).astype(np.uint8)
+    region = frame[:rh, :rw]
+    pink, cyan = _cap_masks(region)
 
     def caps(mask):
         contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -320,18 +330,14 @@ def read_lamp_row_robust(
     if _cache is not None and "robust" in _cache:
         starts, ends = _cache["robust"]
     else:
-        bgr = region.astype(np.int16)
-        b, g, r = bgr[:, :, 0], bgr[:, :, 1], bgr[:, :, 2]
-
-        pink = (((r - g) > 55) & ((b - g) > 55) & (r > 95) & (b > 95)).astype(np.uint8) * 255
-        cyan = (((g - r) > 55) & ((b - r) > 55) & (g > 95) & (b > 95)).astype(np.uint8) * 255
+        pink, cyan = _cap_masks(region)
         # Prevent vertically stacked start-caps from merging under USB MJPEG 4:2:0 chroma blur
         v_kernel = np.ones((3, 1), np.uint8)
         pink_sep = cv2.erode(pink, v_kernel, iterations=1)
-        if int(pink_sep.sum()) > 0:
+        if cv2.countNonZero(pink_sep):
             pink = pink_sep
 
-        def anchors(mask, score_img):
+        def anchors(mask, high, low):
             contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
             out = []
             for shape in contours:
@@ -343,7 +349,9 @@ def read_lamp_row_robust(
                     out.append((x + bw / 2.0, y + bh / 2.0, float(bw)))
                 elif 1.8 < ratio <= 8.0:
                     # Vertically merged start-caps under MJPEG/camera blur: split by local peaks
-                    prof = score_img[y : y + bh, x : x + bw].mean(axis=1)
+                    patch = region[y:y+bh, x:x+bw].astype(np.int16)
+                    score = np.minimum(patch[:, :, 0], patch[:, :, high]) - patch[:, :, low]
+                    prof = score.mean(axis=1)
                     step = max(3, int(round(bw * 0.85)))
                     peaks = []
                     for idx in range(len(prof)):
@@ -358,10 +366,8 @@ def read_lamp_row_robust(
                         out.append((x + bw / 2.0, float(y + p), float(bw)))
             return out
 
-        pink_score = np.minimum(r - g, b - g)
-        cyan_score = np.minimum(g - r, b - r)
-        starts = anchors(pink, pink_score)
-        ends = anchors(cyan, cyan_score)
+        starts = anchors(pink, 2, 1)
+        ends = anchors(cyan, 1, 2)
         if _cache is not None:
             _cache["robust"] = starts, ends
     if not starts or not ends:
@@ -455,6 +461,7 @@ V3_MAGIC = 0xA5
 V3_DATA_CELLS = 65
 V3_TOTAL_COLS = V3_DATA_CELLS + 4  # 69 cells: [Mag, Guard, 65 data, Black, Cyan]
 V3_SPAN_STEPS = V3_TOTAL_COLS - 1  # 68 steps from cell 0 (magenta) to cell 68 (cyan)
+_V3_FRACTIONS = np.arange(2, 2 + V3_DATA_CELLS, dtype=np.float64) / V3_SPAN_STEPS
 V3_ROW_WIDTHS: tuple[int, ...] = (29, 40, 19, 36, 12, 16, 16, 46, 24, 32, 24, 16, 32, 32)
 V3_PAYLOAD_BITS = sum(V3_ROW_WIDTHS)  # 374 bits
 
@@ -528,10 +535,7 @@ def read_compact_v3_strip(frame: np.ndarray | None, *, robust: bool = True) -> t
     region = frame[:rh, :]
 
     if robust:
-        bgr = region.astype(np.int16)
-        b, g, r = bgr[:, :, 0], bgr[:, :, 1], bgr[:, :, 2]
-        pink = (((r - g) > 55) & ((b - g) > 55) & (r > 95) & (b > 95)).astype(np.uint8) * 255
-        cyan = (((g - r) > 55) & ((b - r) > 55) & (g > 95) & (b > 95)).astype(np.uint8) * 255
+        pink, cyan = _cap_masks(region)
     else:
         pink = cv2.inRange(region, (170, 0, 170), (255, 85, 255))
         cyan = cv2.inRange(region, (170, 170, 0), (255, 255, 85))
@@ -674,21 +678,23 @@ def read_compact_v3_strip(frame: np.ndarray | None, *, robust: bool = True) -> t
 
             rad = max(0, int(pa * 0.16))
             bits: list[bool] = []
-            ok_read = True
             for x0, y0, x1, y1 in ((xa0, ya0, xa1, ya1), (xb0, yb0, xb1, yb1)):
-                dx, dy = x1 - x0, y1 - y0
-                for ci in range(2, 2 + V3_DATA_CELLS):
-                    frac = ci / float(V3_SPAN_STEPS)
-                    samp = _sample_bgr_patch(region, x0 + dx * frac, y0 + dy * frac, rad)
-                    if samp is None:
-                        ok_read = False
+                xs = np.rint(x0 + (x1 - x0) * _V3_FRACTIONS).astype(np.intp)
+                ys = np.rint(y0 + (y1 - y0) * _V3_FRACTIONS).astype(np.intp)
+                if xs.min() < rad or xs.max()+rad >= w or ys.min() < rad or ys.max()+rad >= rh:
+                    # Preserve clipped patch sizes at the top edge of a capture.
+                    samples = [_sample_bgr_patch(region, x, y, rad) for x, y in zip(xs, ys)]
+                    if any(p is None for p in samples):
                         break
-                    bits.append(bool(float(samp[2]) > mid_r))
-                    bits.append(bool(float(samp[1]) > mid_g))
-                    bits.append(bool(float(samp[0]) > mid_b))
-                if not ok_read:
-                    break
-            if not ok_read or len(bits) != V3_DATA_CELLS * 2 * 3:
+                    pixels = np.asarray(samples)
+                elif rad:
+                    offsets = np.arange(-rad, rad+1)
+                    patches = region[ys[:, None, None]+offsets[:, None], xs[:, None, None]+offsets]
+                    pixels = patches.mean(axis=(1, 2))
+                else:
+                    pixels = region[ys, xs]
+                bits.extend((pixels[:, ::-1] > (mid_r, mid_g, mid_b)).ravel().tolist())
+            if len(bits) != V3_DATA_CELLS * 2 * 3:
                 continue
 
             # Verify magic byte (0xA5) + 8-bit XOR checksum across all 48 bytes

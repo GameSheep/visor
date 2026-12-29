@@ -18,7 +18,7 @@ import logging
 import random
 import threading
 
-from .base import BaseExecutor, _jitter, build_abs_mouse_report, build_keyboard_report
+from .base import BaseExecutor, _InputCancelled, _jitter, build_abs_mouse_report, build_keyboard_report
 from .pca9685 import Pca9685Executor  # noqa: F401 (build_executor 按需构造)
 from ..config import ExecutorConfig
 from ..protocol import Command
@@ -53,6 +53,10 @@ class RP2040Executor(BaseExecutor):
     """
 
     backend_name = "rp2040"
+    # Opt in only on single-writer paths without streaming mouse trajectories.
+    synchronous_ack = False
+    _ack_uncertain = False
+    last_ack_error: str | None = None
 
     def __init__(self, cfg: ExecutorConfig) -> None:
         super().__init__(cfg)
@@ -70,7 +74,7 @@ class RP2040Executor(BaseExecutor):
             ) from e
 
         try:
-            self._ser = serial.Serial(cfg.serial_port, cfg.serial_baud, timeout=0.5)
+            self._ser = serial.Serial(cfg.serial_port, cfg.serial_baud, timeout=0.5, write_timeout=0.25)
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(
                 f"打不开串口 {cfg.serial_port!r}：{type(e).__name__}: {e}。"
@@ -78,10 +82,11 @@ class RP2040Executor(BaseExecutor):
                 "② 有没有被串口助手/Arduino IDE/另一个服务占用；"
                 "③ 驱动装没装（RP2040 应出现「USB 串行设备」）。"
             ) from e
-        #: 固件回过 {"ok":false} 的次数。**必须能被看见**：
+        #: 最近 20 条固件拒绝或通信异常。
         #: 其中 `watchdog_release` 的意思是"主机卡了 5 秒，按键是固件自己松的" ——
         #: 这种事故如果只进 debug 日志，表现就是"偶尔莫名其妙少走一步"。
         self.ack_errors: list[dict] = []
+        self._ack_reader = threading.Lock()
         log.info("RP2040 串口已连接: %s @%d", cfg.serial_port, cfg.serial_baud)
 
     def _drain(self) -> None:
@@ -116,7 +121,15 @@ class RP2040Executor(BaseExecutor):
         ay = max(0, min(32767, int(y * 32767 / max(1, h - 1))))
         return ax, ay
 
-    def _write(self, payload: dict, ack: bool = True) -> None:
+    def _ack_failure(self, op: str, error: str, raw: str = "", *, uncertain: bool = True) -> str:
+        if uncertain:
+            self._ack_uncertain = True
+        self.ack_errors.append({"op": op, "ack": raw[:256] or error})
+        del self.ack_errors[:-20]
+        log.warning("RP2040 %s %s", op, error)
+        return error
+
+    def _write(self, payload: dict, ack: bool = True) -> str | None:
         # 唯一的出口：坐标换算放这里，轨迹中间点、落点、无轨迹的直点全都能覆盖到。
         # 放在各个 _emit 分支里做的话，总有一条路径会被漏掉（这里就漏过一次）。
         if payload.get("op") in ("mouse_move", "mouse_click") and payload.get("x") is not None:
@@ -124,24 +137,89 @@ class RP2040Executor(BaseExecutor):
             payload = {**payload, "x": ax, "y": ay}
 
         line_out = (json.dumps(payload, separators=(",", ":")) + "\n").encode("utf-8")
-        if payload["op"] == "stop_all":
-            self._ser.write(line_out)
-        else:
-            self._write_input(self._ser.write, line_out)
-        if not ack:
-            self._drain()
-            return
+        stop = payload["op"] == "stop_all"
+        if not self.synchronous_ack:
+            error = self._transmit(payload, line_out, stop)
+            if error:
+                return error
+            if not ack:
+                self._drain()
+                return None
+            return self._read_ack(payload)
+
+        # Reserve replies in write order. A stop must reach the device BEFORE
+        # waiting for the interrupted press's reply. The reader never needs
+        # the output lock, even when a stop is waiting for its turn to read.
+        with self._output_lock:
+            try:
+                if not self._ack_reader.locked() and getattr(self._ser, "in_waiting", 0):
+                    self._ack_uncertain = True
+            except OSError:
+                self._ack_uncertain = True
+            if self._ack_uncertain and payload["op"] not in ("key_up", "stop_all"):
+                return self._ack_failure(payload["op"], "rp2040_unsolicited_ack")
+            error = self._transmit(payload, line_out, stop)
+            if error:
+                return error
+            self._ack_reader.acquire()
         try:
-            line = self._ser.readline()
-            if line:
-                txt = line.decode(errors="replace").strip()
-                log.debug("rp2040 ack: %s", txt)
-                if '"ok":false' in txt.replace(" ", ""):
-                    self.ack_errors = (self.ack_errors +
-                                       [{"op": payload.get("op", ""), "ack": txt}])[-20:]
-                    log.warning("RP2040 拒了这条命令（%s）：%s", payload.get("op", ""), txt)
-        except Exception:  # noqa: BLE001
-            pass
+            return self._read_ack(payload)
+        except BaseException:
+            self._ack_uncertain = True
+            raise
+        finally:
+            self._ack_reader.release()
+
+    def _transmit(self, payload, line_out, stop):
+        try:
+            if stop:
+                written = self._ser.write(line_out)
+            else:
+                written = self._write_input(self._ser.write, line_out)
+        except OSError as exc:
+            return self._ack_failure(payload["op"], f"rp2040_write_error:{type(exc).__name__}")
+        if written != len(line_out):
+            return self._ack_failure(payload["op"], "rp2040_short_write")
+
+    def _read_ack(self, payload):
+        # Firmware replies *after* the press delay. With a fixed 500 ms
+        # timeout a long turn's late reply could acknowledge the next click.
+        previous = getattr(self._ser, "timeout", .5)
+        hold = min(2000, max(0, payload.get("hold_ms", 0)))
+        txt = ""
+        uncertain = True
+        try:
+            try:
+                if hold:
+                    self._ser.timeout = .5 + hold / 1000
+                line = self._ser.readline()
+            finally:
+                if hold:
+                    self._ser.timeout = previous
+            txt = line.decode(errors="replace").strip()
+            response = json.loads(txt) if line.endswith(b"\n") else None
+            if isinstance(response, dict) and len(response) == 1 and response.get("ok") is True:
+                if not self.synchronous_ack or not self._ack_uncertain:
+                    return None
+                error = "rp2040_unverified_release"
+            elif isinstance(response, dict) and response.get("ok") is False:
+                error = "rp2040_rejected:" + str(response.get("error", "unknown"))
+                uncertain = response.get("error") == "watchdog_release"
+            else:
+                error = "rp2040_bad_ack" if line else "rp2040_ack_timeout"
+        except ValueError:
+            error = "rp2040_bad_ack"
+        except Exception as exc:
+            error = f"rp2040_read_error:{type(exc).__name__}"
+        # A timed-out or unsolicited response cannot safely be matched to a
+        # subsequent command on the unnumbered protocol. Never resend an input.
+        return self._ack_failure(payload["op"], error, txt, uncertain=uncertain)
+
+    def _send(self, payload, *, ack):
+        error = self._write(payload, ack=ack)
+        self.last_ack_error = error
+        if error:
+            raise _InputCancelled(error)
 
     def _emit(self, cmd: Command, bypass: bool = False) -> None:
         payload = cmd.model_dump(exclude_none=True)
@@ -159,18 +237,18 @@ class RP2040Executor(BaseExecutor):
             for p in self.last_path[:-1]:
                 if p.dt > 0:
                     self._wait_input(p.dt)
-                self._write({"op": "mouse_move", "x": p.x, "y": p.y}, ack=False)
+                self._send({"op": "mouse_move", "x": p.x, "y": p.y}, ack=False)
             last = self.last_path[-1]
             if last.dt > 0:
                 self._wait_input(last.dt)
             if cmd.op == "mouse_move":
-                self._write({"op": "mouse_move", "x": last.x, "y": last.y},
+                self._send({"op": "mouse_move", "x": last.x, "y": last.y},
                             ack=not bypass)
             else:
                 # 点击 = 悬停(主机侧) → 按下 → 保持(固件 delay) → 抬起
                 if self.click_hover_ms > 0:
                     self._wait_input(self.click_hover_ms / 1000.0)
-                self._write({"op": "mouse_click", "button": cmd.button,
+                self._send({"op": "mouse_click", "button": cmd.button,
                              "x": last.x, "y": last.y, "hold_ms": self.click_press_ms},
                             ack=not bypass)
             return
@@ -178,7 +256,7 @@ class RP2040Executor(BaseExecutor):
         if cmd.op == "mouse_click":
             payload["hold_ms"] = self.click_press_ms
 
-        self._write(payload, ack=not bypass)
+        self._send(payload, ack=not bypass)
 
     def close(self) -> None:
         try:
@@ -189,8 +267,7 @@ class RP2040Executor(BaseExecutor):
     def _ask(self, payload: dict, timeout_s: float = 1.5) -> str:
         """发一行、等一行，把回显原样返回（空串 = 对面没吭声）。
 
-        和 `_write` 分开是因为探活要**看见**回显内容：`_write` 只关心
-        `ok:false`，而探活要区分"回了 unknown op"和"一个字都没回"。
+        探活需要读取固件版本等附加字段，普通指令仅接受独立的成功回执。
         """
         try:
             self._ser.timeout = timeout_s

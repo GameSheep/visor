@@ -37,11 +37,12 @@ class QuestTrace:
         self.prev = self.window = self.bypass = self.last_advice = None
         self.repeats = 0
 
-    def observe(self, bot, snap, frame, now, step_id, logger):
+    def observe(self, bot, snap, frame, now, step_id, logger, *, heading=...):
         pos = (snap.x, snap.y) if snap.has_coords else None
         if self.prev and self.prev["zone"] != snap.zone_hash:
             self.gap()
-        heading = read_minimap_facing(frame)
+        if heading is ...:
+            heading = read_minimap_facing(frame)
         route = bot.quest_route
         travel = bot.quest_travel
         points = [(n.tag, n.x, n.y) for n in route]

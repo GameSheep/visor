@@ -520,7 +520,11 @@ def east_passage(pos, gate=None):
     points = []
     if y < 65.98 and x < 33.12:
         if x < 32.65 and y < 65.25:
-            points.extend([(32.14,64.98), (32.90,65.12)] if x < 32.14 else [(32.90,65.12)])
+            # The old diagonal went through the north wall of the bookcase
+            # house. Clear the whole roof before turning south to the gate.
+            if x < 32.30 or y >= 64.82:
+                points.append((32.14, 64.63))
+            points.append((32.95, 64.63))
         elif x < 32.65:
             points.append((32.16,66.20))
         # Do not cut the corner when a four-yard waypoint tolerance fires.

@@ -49,10 +49,12 @@ class MsseCapture(BaseCapture):
         log.info("采集后端 mss 区域: %s", self._bbox)
 
     def grab(self) -> np.ndarray | None:
+        import cv2
+
         img = self._sct.grab(self._bbox)
-        # mss 返回 BGRA → 转 BGR
-        frame = np.asarray(img)[:, :, :3]
-        return np.ascontiguousarray(frame)
+        # Strip alpha in a single SIMD pass. Keep an owned BGR buffer because
+        # callers may retain the frame while MSS fills the next screenshot.
+        return cv2.cvtColor(np.asarray(img), cv2.COLOR_BGRA2BGR)
 
 
     def close(self) -> None:

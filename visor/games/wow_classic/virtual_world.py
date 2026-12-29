@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
+import random
 from typing import Callable
 
 import cv2
@@ -62,6 +63,7 @@ class VirtualMob:
     respawn_at: float = 0.0
     in_combat: bool = False
     facing_errs_left: int = 0
+    quest_key: int = 0
 
 
 @dataclass
@@ -297,6 +299,12 @@ class HistoricalTirisfalWorld:
                 return False, True, None
         return False, False, None
 
+    def _quest_target(self, mob: VirtualMob) -> bool:
+        return self.mission_code in (1, 2, 11)
+
+    def _paint_tracking(self, frame: np.ndarray, target: VirtualMob | None) -> None:
+        """Legacy leveling scenarios have no extended quest rows."""
+
     def render_frame(self, now: float) -> np.ndarray:
         self.beat = not self.beat
         vis_npcs, vis_mobs = self._screen_entities()
@@ -341,7 +349,7 @@ class HistoricalTirisfalWorld:
             err_range=self.err_range,
             err_los=self.err_los,
             quest_complete=self.any_quest_complete,
-            target_is_quest=(tgt is not None and tgt_suitable and self.mission_code in (1, 2, 11)),
+            target_is_quest=(tgt is not None and tgt_suitable and self._quest_target(tgt)),
             target_suitable=tgt_suitable,
             beat=self.beat,
         )
@@ -364,13 +372,14 @@ class HistoricalTirisfalWorld:
             + [self.has_grey_trash, self.low_durability, vendor_needed],
         )
 
-        npc_codes = {"Sarvis": 1, "Saltain": 2, "Arren": 3}
+        npc_codes = {"Sarvis": 1, "Saltain": 2, "Arren": 3, "Rand": 5}
         hover_code = npc_codes.get(hover_npc.name, 0) if hover_npc else 0
+        wide = hover_code > 3
         _paint_row(frame, 5 + 7 * 16,
-                   _encode_bits(211, 8) + _encode_bits(self.ready_quest_code, 3)
+                   _encode_bits(212 if wide else 211, 8) + _encode_bits(self.ready_quest_code, 3 + wide)
                    + _encode_bits(self.report.quests_turned_in % 256, 8)
-                   + _encode_bits(self.reward_code, 3) + _encode_bits(self.reward_npc, 2)
-                   + _encode_bits(self.report.kills % 65536, 16) + _encode_bits(hover_code, 2))
+                   + _encode_bits(self.reward_code, 3 + wide) + _encode_bits(self.reward_npc, 2 + wide)
+                   + _encode_bits(self.report.kills % 65536, 16) + _encode_bits(hover_code, 2 + wide))
 
         # Subtle world texture that shifts with player position (so frame-diff sees real motion!)
         shift_x = int(round(self.x * 120)) % 80
@@ -444,6 +453,7 @@ class HistoricalTirisfalWorld:
                     cv2.rectangle(frame, (sx - w_m // 2, top), (sx + w_m // 2, top + stem_h), gold, -1)
                     cv2.circle(frame, (sx, top + bh - dot_r), dot_r, gold, -1)
 
+        self._paint_tracking(frame, tgt)
         if self.camera_degrade:
             # Realistic capture card / webcam compression
             frame = cv2.LUT(frame, (np.arange(256, dtype=np.float32) * .90).astype(np.uint8))
@@ -531,11 +541,12 @@ class HistoricalTirisfalWorld:
             if tgt.hp <= 0:
                 self._on_mob_killed(tgt, now)
             return
-        if cell_idx == 1 and self.dialog_mode == 1:
+        if cell_idx in (1, CommandCell.LOOT_OR_DIALOG) and self.dialog_mode == 1:
             self.dialog_mode = 0
+            if not self.loot_corpse_xy or not self._can_loot():
+                return
+            self._credit_loot()
             self.loot_corpse_xy = None
-            self.free_bag_slots = max(0, self.free_bag_slots - 1)
-            self.has_grey_trash = True
             return
         if cell_idx == 2 and self.dialog_mode == 2 and self.active_npc is not None:
             if self.active_npc.turnin_ready and self.any_quest_complete:
@@ -547,16 +558,13 @@ class HistoricalTirisfalWorld:
                 self.quest_kills = 0
                 self.quests = max(0, self.quests - 1)
                 self.report.quests_turned_in += 1
+                self._after_delivery(self.active_npc)
                 self._award_xp(65)
             elif self.active_npc.available_quests > 0:
                 self.active_npc.available_quests -= 1
                 self.quests += 1
                 self.report.quests_accepted += 1
-                if self.mission_code == 0:
-                    # The addon reports the KIND of open work now (11 = slay), not a per-quest
-                    # route number; the simulator follows the same wire format so the controller is
-                    # exercised against what the real addon sends.
-                    self.mission_code = 11
+                self._after_accept()
             self.dialog_mode = 0
             self.active_npc = None
             return
@@ -572,6 +580,21 @@ class HistoricalTirisfalWorld:
             self.service_panel = False
             self.report.vendor_trips_completed += 1
             return
+
+    def _after_accept(self) -> None:
+        if not self.mission_code:
+            self.mission_code = 11
+
+    def _after_delivery(self, npc: VirtualNPC) -> None:
+        """Legacy quest givers have no dependent offers."""
+
+    def _can_loot(self) -> bool:
+        return self.free_bag_slots > 0
+
+    def _credit_loot(self) -> None:
+        """Legacy kill quests need no drops."""
+        self.free_bag_slots -= 1
+        self.has_grey_trash = True
 
     def _award_xp(self, amount: int) -> None:
         self.xp_pct += amount
@@ -591,15 +614,7 @@ class HistoricalTirisfalWorld:
         self.report.kills += 1
         self._award_xp(self.xp_per_kill)
 
-        if self.quests > 0 and not self.any_quest_complete:
-            self.quest_kills += 1
-            if self.quest_kills >= 2:
-                self.any_quest_complete = True
-                # Exercise a different receiver after the first delivery.
-                receiver, self.ready_quest_code = (
-                    ("Sarvis", 2) if self.report.quests_turned_in % 2 == 0 else ("Saltain", 4)
-                )
-                next(npc for npc in self.npcs if npc.name == receiver).turnin_ready = True
+        self._credit_kill(mob)
 
         # Inject historical death (S01/S02) & bag-full/red-durability vendor event (H20)
         if (
@@ -621,6 +636,16 @@ class HistoricalTirisfalWorld:
             self.free_bag_slots = 1
             self.has_grey_trash = True
             self.low_durability = True
+
+    def _credit_kill(self, mob: VirtualMob) -> None:
+        if self.quests > 0 and not self.any_quest_complete:
+            self.quest_kills += 1
+            if self.quest_kills >= 2:
+                self.any_quest_complete = True
+                receiver, self.ready_quest_code = (
+                    ("Sarvis", 2) if self.report.quests_turned_in % 2 == 0 else ("Saltain", 4)
+                )
+                next(npc for npc in self.npcs if npc.name == receiver).turnin_ready = True
 
     def apply_commands(self, cmds: list, snap, now: float) -> None:
         vis_npcs, vis_mobs = self._screen_entities()
@@ -713,7 +738,7 @@ class HistoricalTirisfalWorld:
                         self.ctm_target = (hit_mob.x, hit_mob.y, "mob", hit_mob)
                         continue
                     # 3. Check corpse loot right-click
-                    if self.loot_corpse_xy is not None and dist_yards(self.x, self.y, *self.loot_corpse_xy) <= 8.0:
+                    if self._hover_status(vis_npcs)[1]:
                         self.dialog_mode = 1
 
     def tick_physics(self, dt: float, now: float) -> None:
@@ -804,3 +829,171 @@ class HistoricalTirisfalWorld:
         self.report.end_level = self.level
         self.report.final_turn_rate_dps = round(bot.turn_rate_dps, 1)
         return self.report
+
+
+class ArrenQuestWorld(HistoricalTirisfalWorld):
+    """Two item quests. Only the simulator knows which corpse contains a drop."""
+
+    def __init__(self, *, armbands=12, misses=0, seed=0, drop_rate=.8,
+                 contest_after=None, full_after=None, **options):
+        if not 1 <= armbands <= 63 or misses < 0 or not 0 <= drop_rate <= 1:
+            raise ValueError("invalid drop scenario")
+        config = dict(start_xy=(32.06, 66.05), start_heading=90, start_level=5,
+                      force_death_at_kills=None, force_vendor_at_kills=None, xp_per_kill=8)
+        super().__init__(**(config | options))
+        self.npcs = [n for n in self.npcs if n.name in ("Arren", "GuardPlain")]
+        self.npcs.append(VirtualNPC("Rand", 32.40, 66.40, "vendor"))
+        self.giver = next(n for n in self.npcs if n.name == "Arren")
+        self.mobs = [
+            VirtualMob(1, 35.85, 68.25, 4, quest_key=9),
+            VirtualMob(2, 35.78, 68.80, 4, quest_key=9),
+            VirtualMob(3, 35.72, 67.76, 4, quest_key=9),
+            VirtualMob(4, 36.47, 68.50, 5, quest_key=57),
+        ]
+        self.offers = [(9, armbands, 6), (57, 1, 7)]
+        self.spawn_xy = {m.mob_id: (m.x, m.y) for m in self.mobs}
+        self.rng = random.Random(seed)
+        self.drop_rate = drop_rate
+        self.rolls = []
+        self.quest_stack = self.grey_slots = self.loots = 0
+        self.full_after = full_after
+        self.contest_after = contest_after
+        self.contested = None
+        self.tapped_hits = 0
+        self.incidents = []
+        self.key = self.remaining = self.delivery = self.drop = 0
+        self.misses = misses
+        self.history = []
+        self.sample = self.target_seq = self.attack_pulse = 0
+        self.previous_target = None
+        self.page = "list"
+
+    def _exec_visor_cell(self, cell_idx, now):
+        if cell_idx == CommandCell.STRIKE:
+            if self.contested is not None and self.target is self.contested:
+                self.tapped_hits += 1
+                return
+            self.attack_pulse = (self.attack_pulse + 1) % 8
+        if cell_idx == CommandCell.LOOT_OR_DIALOG and self.service_panel:
+            self.free_bag_slots += self.grey_slots
+            self.grey_slots = 0
+            self.has_grey_trash = self.service_panel = False
+            self.report.vendor_trips_completed += 1
+            self.incidents.append(("sold", self.key, self.remaining))
+            return
+        if cell_idx == 2 and self.dialog_mode == 2 and self.active_npc is self.giver:
+            if self.page == "list":
+                self.page = "progress" if self.giver.turnin_ready else "accept"
+                return
+            if self.page == "progress":
+                self.page = "reward"
+                return
+        super()._exec_visor_cell(cell_idx, now)
+        if self.dialog_mode != 2:
+            self.page = "list"
+
+    def _after_accept(self):
+        self.key, self.remaining, self.delivery = self.offers.pop(0)
+        self.mission_code = 12
+        self.history.append(("accept", self.key, self.remaining))
+
+    def _quest_target(self, mob):
+        # Drops.lua lists Meven as a source of both items. The recruits
+        # only carry armbands, so they stop qualifying for the second quest.
+        return self.remaining > 0 and (mob.quest_key == self.key or
+                                       self.key == 9 and mob.quest_key == 57)
+
+    def _credit_kill(self, mob):
+        self.history.append(("kill", mob.quest_key, self.remaining))
+        self.drop = 0
+        if self._quest_target(mob):
+            if self.misses:
+                self.misses -= 1
+            elif self.key == 57:
+                self.drop = self.key
+            else:
+                roll = self.rng.random()
+                self.rolls.append(roll)
+                if roll < self.drop_rate:
+                    self.drop = self.key
+
+    def tick_physics(self, dt, now):
+        for mob in self.mobs:
+            if not mob.alive and now >= mob.respawn_at:
+                mob.x, mob.y = self.spawn_xy[mob.mob_id]
+        super().tick_physics(dt, now)
+        # A competitor tags the selected target on approach and kills it.
+        # No XP, corpse, or item is ever awarded to the player for that mob.
+        if self.contested is not None:
+            if now >= self.contest_ends:
+                mob = self.contested
+                mob.alive = mob.in_combat = False
+                mob.respawn_at = now + 22
+                if self.target is mob:
+                    self.target = None
+                self.contested = None
+        elif (self.contest_after is not None and self.loots >= self.contest_after
+              and self.target and self._quest_target(self.target) and not self.target.in_combat
+              and dist_yards(self.x, self.y, self.target.x, self.target.y) <= 8):
+            self.contested, self.contest_after = self.target, None
+            self.contest_ends = now + 2
+            self.incidents.append(("tagged", self.key, self.remaining))
+
+    def _can_loot(self):
+        return super()._can_loot() or (self.drop == self.key == 9 and self.quest_stack % 20 != 0)
+
+    def _credit_loot(self):
+        self.loots += 1
+        if self.drop and self.drop == self.key:
+            if self.quest_stack % 20 == 0:
+                self.free_bag_slots -= 1
+            self.quest_stack += 1
+            self.remaining -= 1
+            if self.remaining == 0:
+                self.mission_code = 13
+                self.ready_quest_code = self.delivery
+                self.any_quest_complete = self.giver.turnin_ready = True
+        else:
+            self.grey_slots += 1
+            self.free_bag_slots -= 1
+        if self.full_after == self.loots:
+            self.grey_slots += self.free_bag_slots
+            self.free_bag_slots = 0
+            self.incidents.append(("full", self.key, self.remaining))
+        self.has_grey_trash = self.grey_slots > 0
+        self.history.append(("loot", self.drop, self.remaining))
+        self.drop = 0
+
+    def _after_delivery(self, npc):
+        self.history.append(("deliver", self.key, self.reward_code))
+        self.free_bag_slots += (self.quest_stack + 19) // 20
+        self.quest_stack = 0
+        self.key = self.delivery = self.mission_code = 0
+        npc.available_quests = int(bool(self.offers))
+
+    def _paint_tracking(self, frame, target):
+        self.sample = (self.sample + 1) % 256
+        if target is not self.previous_target:
+            self.target_seq = (self.target_seq + 1) % 256
+            self.previous_target = target
+        if target and target.in_combat:
+            frame[5:15, 135:145] = 255  # Row 0, target_on_me
+        if self.dialog_mode == 2:
+            offset = ("list", "accept", "progress", "reward").index(self.page)
+            frame[5:15, 215 + 10 * offset:225 + 10 * offset] = 255
+            frame[5:15, 255:265] = 255  # dialog_open
+        # VisorField.readObjective stops reporting the title on the final drop.
+        active = self.remaining > 0
+        bits = _encode_bits
+        rows = [
+            bits(176, 8) + bits(5 if active else 0, 6) + bits(int(active), 4)
+            + [False, True] + bits(self.attack_pulse, 3) + [False],
+            bits(178, 32),
+            bits(179, 8) + bits(self.remaining, 6) + bits(self.key if active else 0, 7)
+            + [False, active, False],
+            bits(181, 16),
+            bits(182, 8) + bits(self.sample, 8) + bits(self.target_seq, 8) + bits(0, 8),
+            bits(183, 15) + [target is not None and target is self.contested] + bits(0, 16),
+        ]
+        for i, row in enumerate(rows, 8):
+            _paint_row(frame, 5 + 16 * i, row)

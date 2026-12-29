@@ -5,7 +5,10 @@ Works identically on local Windows captures and J1900 USB camera / capture-card 
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
+from functools import wraps
 from enum import IntEnum
 import math
 
@@ -19,6 +22,13 @@ from visor.games.status_lamps import (
     read_lamp_row_robust,
     strip_lattice,
 )
+
+
+def reward_advanced(previous: int | None, current: int | None) -> bool:
+    """VisorField sends an 8-bit serial. ReloadUI also resets it to zero."""
+    return (previous is not None and current is not None
+            and (current != 0 or previous == 255)
+            and 0 < (current - previous) % 256 < 128)
 
 
 class CommandCell(IntEnum):
@@ -168,6 +178,8 @@ class LampSnapshot:
     target_range_tier: int | None = None
     need_buff: bool = False
     need_combat_buff: bool = False
+    # Mode 2 used to conflate opening a title, accepting, completing and claiming.
+    dialog_stage: str | None = None
 
     def cell(self, index: int) -> tuple[int, int]:
         return self.row0.cell(index)
@@ -228,6 +240,7 @@ class LampSnapshot:
             "auto_attack": self.auto_attack,
             "q_rem": self.quest_remaining,
             "q_key": self.quest_key,
+            "dialog_stage": self.dialog_stage,
             "q_objective_kill": self.objective_kill,
             "q_stage2": self.objective_stage2,
             "object_needed": self.object_needed,
@@ -623,6 +636,10 @@ def _snapshot_from_rows(
         target_suitable = flags[26] and not flags[10]
 
     feedback = quest_kill_pending is not None and quest_row.bits[19]
+    pages = flags[21:25]
+    dialog_stage = None
+    if mode == 2 and sum(pages) == 1:
+        dialog_stage = ("list", "accept", "progress", "reward")[pages.index(True)]
     return LampSnapshot(
         row0=r0,
         strike_seq=quest_row.number(20, 23) if feedback else None,
@@ -689,6 +706,7 @@ def _snapshot_from_rows(
         need_water=flags[15],
         beat=flags[16],
         mode=mode,
+        dialog_stage=dialog_stage,
         dialog_open=flags[25],
         target_attackable=flags[26],
         service_panel=flags[27],
@@ -990,6 +1008,33 @@ def _locate_dark_square_minimap(frame: np.ndarray) -> tuple[float, float, float]
     return best
 
 
+_measurements = ContextVar("wow_frame_measurements", default=None)
+
+
+@contextmanager
+def frame_measurements(frame):
+    """Only share raw, parameter-free measurements during a single decision."""
+    token = _measurements.set((frame, {}))
+    try:
+        yield
+    finally:
+        _measurements.reset(token)
+
+
+def _once_per_frame(read):
+    @wraps(read)
+    def measured(frame):
+        scope = _measurements.get()
+        if scope is None or frame is not scope[0]:
+            return read(frame)
+        cache = scope[1]
+        if read not in cache:
+            cache[read] = read(frame)
+        return cache[read]
+    return measured
+
+
+@_once_per_frame
 def locate_minimap_circle(frame: np.ndarray | None) -> tuple[float, float, float] | None:
     """Auto-locate the WoW minimap `(cx, cy, radius)` in the top-right quadrant.
 
@@ -1413,6 +1458,7 @@ def _read_minimap_facing_at(
     return _read_indoor_minimap_arrow(patch)
 
 
+@_once_per_frame
 def read_minimap_facing(frame: np.ndarray) -> float | None:
     """Read player compass heading (0=North, clockwise) from the Vanilla/Classic minimap arrow.
 
@@ -1600,16 +1646,23 @@ def dim_hostile_bars(frame: np.ndarray, bright: list) -> list[tuple[int,int,int,
     roi = frame[top:int(.79*h)]
     if not roi.size:
         return []
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-    rh = gray.shape[0]
-    mask_std = cv2.inRange(roi, (0,0,85), (62,62,150))
-    mask_std = cv2.morphologyEx(mask_std, cv2.MORPH_CLOSE, np.ones((2,5),np.uint8))
-    # Classic Era 1.14 CinderPlates Slate unselected hostile bar (~60% alpha * XPerl_StatusBar4 -> R~68..96)
-    mask_cp = cv2.inRange(roi, (0,0,66), (44,50,150))
-    mask_cp = cv2.morphologyEx(mask_cp, cv2.MORPH_OPEN, np.ones((2,7),np.uint8))
-    mask_cp = cv2.morphologyEx(mask_cp, cv2.MORPH_CLOSE, np.ones((2,7),np.uint8))
+    gray = None
+    rh = roi.shape[0]
     bars = []
-    for is_cp, mask in ((False, mask_std), (True, mask_cp)):
+    for is_cp in (False, True):
+        # Only run morphology for colours actually present in the frame.
+        if is_cp:
+            mask = cv2.inRange(roi, (0, 0, 66), (44, 50, 150))
+            if not cv2.countNonZero(mask):
+                continue
+            kernel = np.ones((2, 7), np.uint8)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+        else:
+            mask = cv2.inRange(roi, (0, 0, 85), (62, 62, 150))
+            if not cv2.countNonZero(mask):
+                continue
+            kernel = np.ones((2, 5), np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
         if cv2.countNonZero(mask) < 60:
             continue
         contours,_ = cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
@@ -1631,6 +1684,8 @@ def dim_hostile_bars(frame: np.ndarray, bright: list) -> list[tuple[int,int,int,
             if r-max(b,g) <= (46 if is_cp else 58):
                 continue
             if is_cp:
+                if gray is None:
+                    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
                 above = gray[max(0, y - 3) : max(1, y), x : x + bw]
                 below = gray[min(rh - 1, y + bh) : min(rh, y + bh + 3), x : x + bw]
                 border_min = min(
@@ -1729,42 +1784,45 @@ def detect_enemy_nameplates(frame: np.ndarray) -> list[tuple[int, int, int, int]
     # Classic hostile (bright red) + Classic Era / CinderPlates Slate textured hostile red
     # (`colorHostile={0.7,0.2,0.1}` * `XPerl_StatusBar4` -> R~108..150, G~30..45, B~15..25)
     # and neutral yellow-gold (`colorNeutral={1.0,0.8,0.0}` * texture -> R~145..255, G~115..220, B<65).
+    red = cv2.inRange(roi, (0, 0, 146), (79, 79, 255))
+    shaded = cv2.inRange(roi, (0, 0, 92), (52, 62, 255))
+    yellow = cv2.inRange(roi, (0, 108, 136), (64, 255, 255))
+    has_red = cv2.countNonZero(red)
+    has_shaded = cv2.countNonZero(shaded)
+    has_yellow = cv2.countNonZero(yellow)
+    if not (has_red or has_shaded or has_yellow):
+        return []
     b, g, r = cv2.split(roi)
-    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    gray = None
     r_sub_g = cv2.subtract(r, g)
-    r_sub_b = cv2.subtract(r, b)
-    g_sub_r = cv2.subtract(g, r)
-    rg_min_sub_b = cv2.subtract(cv2.min(r, g), b)
-
-    red_rng = cv2.inRange(roi, (0, 0, 146), (79, 79, 255))
-    red_mask = ((red_rng > 0) & (r_sub_g > 80) & (r_sub_b > 80)).astype(np.uint8) * 255
-
-    sred_rng = cv2.inRange(roi, (0, 0, 92), (52, 62, 255))
-    shaded_red_mask = ((sred_rng > 0) & (r_sub_g >= 56) & (r_sub_b >= 68)).astype(np.uint8) * 255
-
-    yel_rng = cv2.inRange(roi, (0, 108, 136), (64, 255, 255))
-    yellow_mask = (
-        (yel_rng > 0) & (g_sub_r <= 14) & (r_sub_g <= 70) & (rg_min_sub_b >= 94)
-    ).astype(np.uint8) * 255
+    passes = []
+    if has_red or has_shaded:
+        r_sub_b = cv2.subtract(r, b)
+        for mode, mask, enabled, min_g, min_b, kernel in (
+            ("bright_red", red, has_red, 81, 81, 5),
+            ("shaded_red", shaded, has_shaded, 56, 68, 9),
+        ):
+            if enabled:
+                mask &= cv2.compare(r_sub_g, min_g, cv2.CMP_GE)
+                mask &= cv2.compare(r_sub_b, min_b, cv2.CMP_GE)
+                closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((2, kernel), np.uint8))
+                passes.append((mode, closed, cv2.RETR_EXTERNAL))
 
     scale = w / 1280.0
     min_w, max_w = max(18, int(35 * scale)), int(180 * scale)
     min_h, max_h = max(3, int(4 * scale)), max(12, int(20 * scale))
     results: list[tuple[int, int, int, int]] = []
-    rh = gray.shape[0]
-
-    # - "yellow_open" uses MORPH_OPEN + RETR_CCOMP without MORPH_CLOSE so sunny yellow grass
-    #   (Mulgore/Eversong) both drops 99% of grass speckles (<10ms at 1080p!) and never bridges across
-    #   the 2-3px dark border of a neutral nameplate bar!
-    # - "yellow_close" keeps the 5px close fallback (after noise opening) for noisy USB camera captures.
-    open_w = max(5, int(round(9 * min(1.0, scale))))
-    yellow_bars = cv2.morphologyEx(yellow_mask, cv2.MORPH_OPEN, np.ones((2, open_w), np.uint8))
-    passes = (
-        ("bright_red", cv2.morphologyEx(red_mask, cv2.MORPH_CLOSE, np.ones((2, 5), np.uint8)), cv2.RETR_EXTERNAL),
-        ("shaded_red", cv2.morphologyEx(shaded_red_mask, cv2.MORPH_CLOSE, np.ones((2, 9), np.uint8)), cv2.RETR_EXTERNAL),
-        ("yellow", yellow_bars, cv2.RETR_CCOMP),
-        ("yellow", cv2.morphologyEx(yellow_bars, cv2.MORPH_CLOSE, np.ones((2, 5), np.uint8)), cv2.RETR_EXTERNAL),
-    )
+    rh = roi.shape[0]
+    if has_yellow:
+        yellow &= cv2.compare(cv2.subtract(g, r), 14, cv2.CMP_LE)
+        yellow &= cv2.compare(r_sub_g, 70, cv2.CMP_LE)
+        yellow &= cv2.compare(cv2.subtract(cv2.min(r, g), b), 94, cv2.CMP_GE)
+        # Inspect unbridged bars first, then close small USB capture gaps.
+        open_w = max(5, int(round(9 * min(1.0, scale))))
+        opened = cv2.morphologyEx(yellow, cv2.MORPH_OPEN, np.ones((2, open_w), np.uint8))
+        passes.append(("yellow", opened, cv2.RETR_CCOMP))
+        closed = cv2.morphologyEx(opened, cv2.MORPH_CLOSE, np.ones((2, 5), np.uint8))
+        passes.append(("yellow", closed, cv2.RETR_EXTERNAL))
     for mode, mask, retr in passes:
         if cv2.countNonZero(mask) < min_w * min_h // 2:
             continue
@@ -1785,6 +1843,8 @@ def detect_enemy_nameplates(frame: np.ndarray) -> list[tuple[int, int, int, int]
             if fill < (0.62 if mode == "yellow" else (0.58 if mode == "shaded_red" else 0.55)):
                 continue
             if mode in ("yellow", "shaded_red"):
+                if gray is None:
+                    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
                 # Must have either a dark 1-3px nameplate border directly above/below the bar
                 # OR CinderPlates' Slate Ember orange highlight border on the selected target
                 # (paired with a smooth flat bar interior so sunlit grass never false-triggers).

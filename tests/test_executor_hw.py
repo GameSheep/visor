@@ -3,6 +3,7 @@
 import json
 import sys
 import types
+from unittest.mock import Mock
 
 import pytest
 
@@ -133,6 +134,142 @@ def fake_serial_module(monkeypatch):
     mod.Serial = _FakeSerial
     monkeypatch.setitem(sys.modules, "serial", mod)
     return mod
+
+
+@pytest.fixture
+def sync_bridge(fake_serial_module):
+    from visor.executor import RP2040Executor
+
+    cfg = ExecutorConfig(backend="rp2040", serial_port="FAKE")
+    cfg.mouse_path.enabled = cfg.mash.enabled = False
+    ex = RP2040Executor(cfg)
+    ex.synchronous_ack = True
+    return ex
+
+
+@pytest.mark.parametrize("reply,error", [
+    (b'{"ok":false,"error":"unknown key"}\n', "rejected:unknown key"),
+    (b'{"ok":false,"error":"watchdog_release"}\n', "rejected:watchdog_release"),
+    (b"", "ack_timeout"),
+    (b"bad\n", "bad_ack"),
+    (b'{"ok":true}', "bad_ack"),
+    (b'{"ok":1}\n', "bad_ack"),
+    (b'{"ok":true,"fw":"1.1.0"}\n', "bad_ack"),
+    (OSError(), "read_error:OSError"),
+])
+def test_rp2040_requires_matching_complete_ack(sync_bridge, reply, error):
+    ex = sync_bridge
+    ex._ser.readline = Mock(side_effect=[reply, b'{"ok":true}\n'])
+    assert ex.execute_with_reason(Command(op="key_tap", key="W")) == "rp2040_" + error
+    assert ex.sent == 0 and ex.dropped == 1 and ex.journal == []
+    synced = error == "rejected:unknown key"
+    if not synced:
+        assert not ex.execute(Command(op="key_down", key="A"))
+    # Even on an uncertain channel we still attempt the physical release.
+    assert ex.execute(Command(op="stop_all")) is synced
+    assert [json.loads(line)["op"] for line in ex._ser.lines] == ["key_tap", "stop_all"]
+
+
+@pytest.mark.parametrize("fault", ["short_write", "write_error", "stale_ack"])
+def test_rp2040_cannot_turn_transport_failure_into_success(sync_bridge, fault):
+    ex = sync_bridge
+    write = ex._ser.write
+    if fault == "stale_ack":
+        ex._ser.in_waiting = 12
+    else:
+        ex._ser.write = Mock(return_value=2, side_effect=OSError() if fault == "write_error" else None)
+    assert not ex.execute(Command(op="key_down", key="W"))
+    assert ex.sent == 0 and not ex.journal and not ex._ser.lines
+    ex._ser.write = write
+    assert not ex.execute(Command(op="stop_all"))
+    assert json.loads(ex._ser.lines[0]) == {"op": "stop_all"}
+
+
+def test_rp2040_extends_timeout_only_during_hold(sync_bridge):
+    ex = sync_bridge
+    ex._ser.timeout = .5
+    seen = []
+
+    def reply():
+        seen.append(ex._ser.timeout)
+        return b'{"ok":true}\r\n'
+
+    ex._ser.readline = reply
+    assert ex.execute(Command(op="key_tap", key="W", hold_ms=1200))
+    assert ex._ser.timeout == .5
+    assert ex.execute(Command(op="stop_all"))
+    assert seen == pytest.approx([1.7, .5])
+
+
+def test_rp2040_limiter_cannot_push_stale_action_onto_wire(sync_bridge, monkeypatch):
+    from visor import protocol
+
+    ex = sync_bridge
+    clock = Mock()
+    clock.monotonic.return_value = 1.
+    monkeypatch.setattr(protocol, "time", clock)
+    cmd = Command(op="key_down", key="W")
+    timed = cmd.with_deadline(1.45)
+    assert not timed.expired() and timed.model_dump_json() == cmd.model_dump_json()
+
+    def wait(_):
+        clock.monotonic.return_value = 1.45
+        return True
+
+    ex._limiter = Mock(acquire=wait)
+    assert ex.execute_with_reason(timed) == "frame_expired" and not ex._ser.lines
+    assert not cmd.expired()
+    assert ex.execute(Command(op="key_up", key="W").with_deadline(1.45))
+    assert [json.loads(line)["op"] for line in ex._ser.lines] == ["key_up"]
+
+
+@pytest.mark.parametrize("op", ["key_up", "stop_all"])
+def test_unsolicited_ack_never_blocks_release_or_confirms_it(sync_bridge, op):
+    ex = sync_bridge
+    ex._ser.in_waiting = 12
+    assert not ex.execute(Command(op=op, key="W"))
+    assert ex.last_ack_error == "rp2040_unverified_release"
+    assert [json.loads(line)["op"] for line in ex._ser.lines] == [op]
+    assert not ex.journal
+
+
+@pytest.mark.parametrize("release_ack,expected", [
+    (b'{"ok":true}\n', True), (b'{"ok":false,"error":"release_failed"}\n', False)])
+def test_stop_is_written_before_tap_ack_but_read_in_order(sync_bridge, release_ack, expected):
+    import threading
+
+    ex = sync_bridge
+    reading, stopped = threading.Event(), threading.Event()
+    ops, readers, outcome = [], [], []
+
+    def write(data):
+        ops.append(json.loads(data)["op"])
+        if ops[-1] == "stop_all":
+            stopped.set()
+        return len(data)
+
+    def reply():
+        readers.append(threading.current_thread().name)
+        if len(readers) == 1:
+            reading.set()
+            assert stopped.wait(2), "stop_all was blocked behind the active tap"
+            return b'{"ok":false,"error":"interrupted"}\n'
+        return release_ack
+
+    ex._ser.write, ex._ser.readline = write, reply
+    def hold():
+        outcome.append(ex.execute_with_reason(Command(op="key_tap", key="LEFT", hold_ms=2000)))
+
+    worker = threading.Thread(target=hold, name="turn", daemon=True)
+    worker.start()
+    assert reading.wait(2)
+    assert ex.panic() is expected
+    worker.join(2)
+    assert not worker.is_alive()
+    assert readers == ["turn", threading.current_thread().name]
+    assert outcome == ["rp2040_rejected:interrupted"] and not ex.journal
+    assert not ex.execute(Command(op="key_down", key="W"))
+    assert ops == ["key_tap", "stop_all"]
 
 
 def test_rp2040_json_framing(fake_serial_module):

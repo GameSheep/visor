@@ -60,6 +60,8 @@
 
 ## P1　统一观测、执行回执和任务结果
 
+**已接入双后端的任务模式。** [逐项日志、结算规则和离线对照](p0/action-feedback.md)包含延迟提交、部分执行和断流核验。实机任务链、硬件释放时延与完整场景验收仍待采集。
+
 **重构模块**
 
 - [scripts/wow_bot.py](../scripts/wow_bot.py) 的 PC 和 RP2040 循环、[quest_trace.py](../visor/games/wow_classic/quest_trace.py) 的单次连接追踪，统一会话、帧、任务、动作和后端关联。保留后端各自时间戳精度。
@@ -76,6 +78,8 @@
 
 ## P2　让每个会话只有一条输入路径
 
+**当前进度**　[任务模式的输入核验](p0/action-feedback.md) 已覆盖长按续期、过期取消、战斗抢占、PC 急停退出和 RP2040 按压中断。模拟窗口、串口与固件已验证超时和松键顺序。设备实际松键时刻、实机全路径抢占延迟仍待单独验收。
+
 **重构模块**　从 [WoW 运行器](../scripts/wow_bot.py) 清点普通动作批次、弹窗恢复、相机移动、丢失灯条和急停分支。参考 [Core 执行器](../visor/core/actuator.py)、[FastLoop 的时钟与释放](../visor/fastloop/loop.py)、[Core 异步建议检查](../visor/core/tiers.py) 和 [WoW 教练](../visor/games/wow_classic/experience_coach.py) 的已有实现。保留物理后端差异。
 
 1. 为每条输入声明提出者、任务阶段、场景代次、前置条件、最晚执行时间和最长按住时间。急停与松键不依赖识别线程或模型返回。
@@ -88,6 +92,8 @@
 **交付与退回**　输入清单、控制权转移表、异常注入报告。出现安全违规立即松键并暂停，确认没有残留输入后才允许恢复旧路径。复用 [观测边界](../tests/test_wow_observation_boundary.py)、[异步中断](../tests/test_wow_interruptions.py)、[快环](../tests/test_fastloop.py)。
 
 ## P3　分离任务状态与短期技能
+
+**已接入视觉优先任务循环**　[任务状态与恢复条件](p0/quest-resume.md) 说明战斗、死亡、跑尸和重启后的核验规则。[逐帧回归](../tests/test_wow_quest_state.py) 检查任务身份、切换回执、旧动作清理和奖励确认。
 
 **重构模块**　从 [CleanBot](../visor/games/wow_classic/clean_bot.py) 的 `step`、`_step_inner` 和 `_handle_vision_first` 分离任务身份、阶段切换与中断记录。沿用 [quest_strategy.py](../visor/games/wow_classic/quest_strategy.py)、[quest_navigation.py](../visor/games/wow_classic/quest_navigation.py)、[order_book.py](../visor/games/wow_classic/order_book.py) 的判断与持久化经验。任务簿和用户委派订单保留各自语义。
 
@@ -103,6 +109,8 @@
 **交付与退回**　任务状态图、检查点格式、允许和禁止的切换表、重放对照。发现阶段漂移时退回只记录模式，冻结新检查点写入。复用 [任务计划](../tests/test_wow_quest_plan.py)、[策略判断](../tests/test_wow_strategy_decisions.py)、[委派订单](../tests/test_wow_field_assignments.py)。
 
 ## P4　把视觉和控制开销压到参考机预算内
+
+**首轮离线对照**　[采集、识别和动作下发性能](p0/latency.md) 记录了同线程对照、分段延迟和复测命令。[回放基准](../tools/wow_latency_bench.py) 可复核指令序列，真实采集卡、硬件和游戏渲染仍需分别测量。
 
 **重构模块**
 
@@ -122,6 +130,8 @@
 **交付与退回**　分阶段性能表、推荐配置和过载降级表。若某项加速引入漏检，单独关闭该优化。复用 [灯条几何](../tests/test_wow_strip_geometry.py)、[视觉泛化](../tests/test_wow_visual_generalization.py)、[多模态视觉](../tests/test_wow_multimodal_vision.py) 和 [视频评估](../tools/wow_eval_all_benchmarks.py)。
 
 ## P5　跑通首条无需模型服务的独立任务链
+
+**离线进展**　[阿伦双任务回放](p0/quest-chain.md) 默认从空任务簿收集 12 件臂章和 1 份文件，按种子抽取臂章掉落，核对两次交付。支持抢怪、跑尸、满包和同局组合干扰。真实客户端连续运行和 S0–S3 配对验收仍待验证。
 
 **范围**　固定一条本地可验证的提瑞斯法任务链，包含至少一个收集目标、一次交付和下一个任务的接续。P0 选定具体任务、职业、起点、补给、时限和允许操作，基线与候选保持一致。先用现有策略拆出四组技能，再组合运行。
 

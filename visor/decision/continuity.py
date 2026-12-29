@@ -102,16 +102,18 @@ class Continuity:
             return 0.
         return 3 * (2*wins-total) / (total+2)
 
-    def save(self, path):
+    def save(self, path, *, intent=None):
         data = dict(version=1, saved=time.time(), active=self.active,
                     tasks={k: asdict(t) for k, t in self.tasks.items()},
                     trials=[[*k, *v] for k, v in self.trials.items()])
+        if intent is not None:
+            data["intent"] = intent
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(path)
 
-    def load(self, path):
+    def load(self, path, *, restore_intent=None):
         if not path.is_file():
             return
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -136,5 +138,7 @@ class Continuity:
             if (all(isinstance(k, str) for k in (context, action, site))
                     and type(success) is bool and 0 <= now-at < 7*86400):
                 restored.trials[context, action, site] = success, at
+        if restore_intent is not None and 0 <= now-data["saved"] <= 86400:
+            restore_intent(data.get("intent"))
         self.tasks, self.trials = restored.tasks, restored.trials
         self.active, self.paused = restored.active, restored.paused

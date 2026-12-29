@@ -148,7 +148,7 @@ class FieldYield:
         if self.last:
             self.last = self.last[0], self.active_leg[3] if self.active_leg else None
 
-    def observe(self, snap, field, index, state, now, events):
+    def observe(self, snap, field, index, state, now, events, *, task_live=True):
         alive = snap.v2_ready and not (snap.player_dead or snap.player_ghost)
         key = self.key(snap,field,index) if field and index is not None and alive else None
         if self.active_leg:
@@ -187,7 +187,9 @@ class FieldYield:
             self.totals["bars"] += gain
             if sample and not reward:
                 sample.xp += gain
-        reduced = self._settle_objective(snap,key,events)
+        # Combat still contributes XP and cost. Only a verified task frame
+        # can settle the objective of the interrupted leg.
+        reduced = task_live and self._settle_objective(snap,key,events)
         self.longest = max(self.longest,self.clock-self.progress_at)
         if reduced or reward or 0 < gain <= 100:
             self.progress_at = self.clock

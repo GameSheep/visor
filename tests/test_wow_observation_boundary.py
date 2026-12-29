@@ -53,6 +53,27 @@ def test_pre_gap_background_jobs_cannot_reappear_after_recovery():
     assert coach.poll_ready() is None and coach.poll_scout_result()==(None,None)
 
 
+def test_cancelled_recipe_cannot_resurface_or_erase_independent_scout():
+    _, _, frame = camp()
+    gate = Event()
+
+    def reply(*_):
+        gate.wait(2)
+        return {"plan_type": "macro_keys", "plan_args": {"keys": [["W", 400]]}}
+
+    coach = WoWLLMCoach(llm_fn=reply, api_key="", backlog_path=None)
+    anomaly = ProgressAnomaly("SMALL_AREA_STUCK", 32560, 35, 68, 4, 0, 2, 0, [], "", 1)
+    scout = coach._pending_objective = object()
+    assert coach.request_async(anomaly, frame)
+    coach.cancel_recipe()
+    gate.set()
+    deadline = monotonic() + 3
+    while coach.is_busy() and monotonic() < deadline:
+        sleep(.01)
+    assert not coach.is_busy() and coach.poll_ready() is None
+    assert coach.poll_scout_result()[0] is scout
+
+
 def test_lost_strip_rejects_old_recipe_and_changed_click_target():
     bot,_,frame=camp()
     bot.coach=Mock()

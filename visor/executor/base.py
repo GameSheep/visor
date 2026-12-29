@@ -158,10 +158,11 @@ class BaseExecutor(abc.ABC):
     def panicked(self) -> bool:
         return self._panic.is_set()
 
-    def panic(self) -> None:
+    def panic(self) -> bool:
         """急停：立刻置位并输出 stop_all。"""
-        self._release_all(panic=True)
-        log.warning("执行器已急停")
+        released = self._release_all(panic=True)
+        log.warning("执行器已急停，释放结果 %s", released)
+        return released
 
     def reset(self) -> None:
         with self._output_lock:
@@ -247,6 +248,8 @@ class BaseExecutor(abc.ABC):
             self.dropped += 1
             return "rate_limited"
         self._check_cancelled()
+        if cmd.expired():
+            raise _InputCancelled("frame_expired")
         # 鼠标类命令先规划人类化轨迹（WindMouse），后端按点输出
         self.last_path = self._plan_mouse_path(cmd)
         # 点击手势参数（悬停/按压）在这里定，后端只管执行 —— 日志才能如实记录

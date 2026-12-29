@@ -58,6 +58,21 @@ def test_panic_interrupts_long_press():
     assert not out.execute(Command(op="key_down", key="W"))
 
 
+def test_click_expires_during_hover_without_pressing(monkeypatch):
+    from types import SimpleNamespace
+    from visor import protocol
+
+    out, desktop = executor()
+    out.cfg.mouse_path.enabled = False
+    clock = SimpleNamespace(now=1.)
+    monkeypatch.setattr(protocol, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(out, "_wait_input", lambda delay: setattr(clock, "now", 1.5))
+    click = Command(op="mouse_click", x=20, y=30).with_deadline(1.45)
+    assert out.execute_with_reason(click) == "frame_expired"
+    assert desktop.position == (120, 150)
+    assert not desktop.events and not out.held and not out.journal
+
+
 def test_click_maps_client_pixels_and_focus_loss_blocks_next_action():
     out, desktop = executor()
     assert out.execute(Command(op="mouse_click", x=20, y=30))
