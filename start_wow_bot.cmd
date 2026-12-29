@@ -6,12 +6,12 @@ set "PY=%~dp0.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=python"
 
 echo ============================================================
-echo   WoW 纯画面模式（无插件 / 不用灯条 / 直接读界面）
-echo   Profile: profiles\wow-capybara  （Capybara Classic Era 1920x1080 Cinder UI）
-echo   - 保持游戏窗口在前台；F12 或失焦停止
-echo   - 日志：logs\wow-vision.jsonl
-echo   - 默认职业 hunter；其他职业加 --class-name warrior 等
-echo   - 需要旧版灯条模式请用 start_wow_addon.cmd
+echo   WoW pure-vision mode (no addon / no lamp strip / reads screen)
+echo   Profile: profiles\wow-capybara  (Classic Era 1920x1080 Cinder UI)
+echo   - Keep the game window focused; F12 or focus loss stops
+echo   - Log: logs\wow-vision.jsonl; debug frames: logs\vision-frames
+echo   - Default class hunter; add --class-name warrior etc.
+echo   - Old lamp-strip version: start_wow_addon.cmd
 echo ============================================================
 echo.
 

@@ -3058,8 +3058,11 @@ def test_h53_vision_first_dual_eye_zero_grid_navigation(tmp_path):
     # 4. CLI & start_wow_bot.cmd default pure-vision check
     args = build_parser().parse_args(["--vision-first", "--no-graph"])
     assert args.vision_first is True and args.no_graph is True
-    cmd_text = (REPO_ROOT / "start_wow_bot.cmd").read_text(encoding="utf-8")
-    assert "--vision-first" in cmd_text and "--no-graph" in cmd_text
+    # 默认入口改为纯画面 runner；灯条旧版保留在 start_wow_addon.cmd
+    bot_text = (REPO_ROOT / "start_wow_bot.cmd").read_text(encoding="utf-8")
+    assert "screen_runner" in bot_text and "--auto-ui" in bot_text
+    addon_text = (REPO_ROOT / "start_wow_addon.cmd").read_text(encoding="utf-8")
+    assert "--vision-first" in addon_text and "--no-graph" in addon_text
 
 
 def test_h54_opencv_episodic_visual_memory_reuse_and_self_correction(tmp_path):

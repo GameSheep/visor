@@ -497,6 +497,7 @@ def run(args: argparse.Namespace) -> None:
     legacy_next_read = 0.0
     status: str | None = None
     prev_image: Any = None
+    last_frame_saved = -1e9
 
     with ExitStack() as stack:
         session = FieldSession(Path(args.profile), field_cfg.get("session", {}), time.monotonic())
@@ -695,20 +696,27 @@ def run(args: argparse.Namespace) -> None:
                 print(label, flush=True)
                 status = label
                 if use_agent and not recording:
+                    reason = getattr(dec, "reason", "") if dec is not None else ""
+                    screen_mode = getattr(getattr(snap, "ui", None), "screen_mode", None)
                     _append_vision_log(
                         {
                             "ts": round(time.time(), 3),
                             "label": label,
-                            "reason": getattr(dec, "reason", "") if dec is not None else "",
+                            "reason": reason,
                             "phase": getattr(dec, "phase", "") if dec is not None else "",
                             "command": (
                                 cmd.model_dump(exclude_none=True) if cmd is not None else None
                             ),
-                            "screen_mode": getattr(getattr(snap, "ui", None), "screen_mode", None),
+                            "screen_mode": screen_mode,
                             "hp": getattr(getattr(snap, "self_state", None), "hp_pct", None),
                             "facing": (snap.client_meta or {}).get("facing_deg") if snap is not None else None,
+                            "hits": sorted(k for k in (hits or {}) if isinstance(k, str))[:24],
+                            "target": getattr(getattr(snap, "target", None), "name", None),
                         }
                     )
+                    if now - last_frame_saved >= 1.0:
+                        last_frame_saved = now
+                        _save_debug_frame(frame, f"{screen_mode}_{reason}")
             if not use_agent and label.endswith("停止"):
                 break
 
@@ -762,6 +770,34 @@ def run(args: argparse.Namespace) -> None:
                 session.observe(snap, dec.reason, image, sent)
             prev_image = image
             time.sleep(session.delay(_TICK_SLEEP_S))
+
+
+def _save_debug_frame(
+    frame: Any, tag: str, *, directory: Path | None = None, keep: int = 160
+) -> Path | None:
+    """保存一张调试截图（<毫秒>_<标签>.png），方便离线复现感知/决策判断。"""
+    try:
+        if frame is None or getattr(frame, "size", 0) == 0:
+            return None
+        import re as _re
+
+        safe = _re.sub(r"[^A-Za-z0-9_.-]+", "_", str(tag)).strip("_")[:48] or "frame"
+        root = directory or (Path(__file__).resolve().parents[3] / "logs" / "vision-frames")
+        root.mkdir(parents=True, exist_ok=True)
+        dest = root / f"{int(time.time() * 1000)}_{safe}.png"
+        ok, buf = cv2.imencode(".png", frame)
+        if not ok:
+            return None
+        buf.tofile(str(dest))
+        oldest = sorted(root.glob("*.png"), key=lambda p: p.stat().st_mtime)
+        for old in oldest[:-keep]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        return dest
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _append_vision_log(line: dict[str, Any]) -> None:

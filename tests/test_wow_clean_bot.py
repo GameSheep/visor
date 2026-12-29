@@ -163,7 +163,8 @@ def test_cmd_launchers_help_cleanly():
         timeout=10,
     )
     assert r.returncode == 0
-    assert "--record-graph" in r.stdout
+    # 默认入口已切到纯画面 runner（旧灯条版为 start_wow_addon.cmd）
+    assert "--auto-ui" in r.stdout and "--profile" in r.stdout
     assert r.stderr.strip() == ""
 
 

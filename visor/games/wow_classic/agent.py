@@ -190,6 +190,7 @@ class WoWFieldAgent:
         self._skipped_corpses: dict[str, float] = {}
         self._last_clicked_candidate: tuple[int, int] | None = None
         self._last_clicked_at = -float("inf")
+        self._modal_exhausted: list[float] = []
         self._giver_hover: tuple[tuple[int,int],float] | None=None
         self._fb = _CombatFeedbackState()
         self.trace: list[dict[str, Any]] = []
@@ -272,6 +273,13 @@ class WoWFieldAgent:
             )
         if decision.reason.startswith("field/") and now is not None:
             self.ops.sent(decision.reason[6:], now)
+        elif (
+            decision.reason in self._MODAL_OPS
+            and decision.command is not None
+            and now is not None
+        ):
+            # 弹窗按钮同样纳入重复计数，否则误判成弹窗时会无限点同一点。
+            self.ops.sent(decision.reason, now)
         if decision.reason == "tab_scan":
             self._tab_verify_until = t + 0.8
         if decision.reason == "camera_scan":
@@ -1116,9 +1124,12 @@ class WoWFieldAgent:
                 if btn == "finish":
                     self._reward_selected_for = None
                 self.state_tracker.capture_baseline(snap, btn, "quest_or_bag_change")
+                label, limited = self.ops.limit(
+                    btn, Command(op="mouse_click", x=x, y=y), now
+                )
                 return AgentDecision(
-                    f"任务对话交互：{btn}",
-                    Command(op="mouse_click", x=x, y=y),
+                    f"任务对话交互：{btn}" if limited is not None else label,
+                    limited,
                     "ui",
                     btn,
                     {**health.to_dict(), "quest_title": cur_title},
@@ -1599,6 +1610,9 @@ class WoWFieldAgent:
 
         return AgentDecision(qplan.reason, None, "quest", qplan.action, health.to_dict())
 
+    _MODAL_OPS = frozenset(
+        {"accept", "continue", "finish", "reward_choice", "loot", "loot_window", "npc_dialog"}
+    )
     _COMPASS_WORDS = {
         "north": 0.0, "northeast": 45.0, "east": 90.0, "southeast": 135.0,
         "south": 180.0, "southwest": 225.0, "west": 270.0, "northwest": 315.0,
@@ -1894,6 +1908,27 @@ class WoWFieldAgent:
                             "travel",
                             "field/" + reroute[0],
                             {"recovered_from": exhausted},
+                        ),
+                    )
+            elif exhausted in self._MODAL_OPS or exhausted.startswith(("dialog:", "retry:")):
+                # 真实弹窗点一次就会消失；反复点同一个按钮毫无反馈，多半是把场景误判成了弹窗。
+                # 连续几次仍如此就按 ESC 退出并交还地面控制，避免原地死点。
+                self._modal_exhausted = [
+                    t for t in self._modal_exhausted if float(now) - t <= 25.0
+                ]
+                self._modal_exhausted.append(float(now))
+                if len(self._modal_exhausted) >= 2:
+                    count = len(self._modal_exhausted)
+                    self._modal_exhausted.clear()
+                    self.ops.reset_transient_locks()
+                    return self._emit(
+                        snap,
+                        AgentDecision(
+                            "弹窗/拾取动作多次无反馈，判定识别异常并按 ESC 退出",
+                            Command(op="key_tap", key="ESC"),
+                            "recovery",
+                            "modal_exhausted",
+                            {"recovered_from": exhausted, "attempts": count},
                         ),
                     )
 
