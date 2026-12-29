@@ -39,6 +39,33 @@ class NullOCR(BaseOCR):
         return ""
 
 
+def _locate_tesseract(pytesseract) -> str | None:  # noqa: ANN001
+    """Find tesseract binary: TESSERACT_CMD, PATH, repo-local portable runtime, default Windows dirs."""
+    import os
+    import shutil
+    from pathlib import Path
+
+    candidates: list[str] = []
+    env_cmd = (os.getenv("TESSERACT_CMD") or "").strip()
+    if env_cmd:
+        candidates.append(env_cmd)
+    which = shutil.which("tesseract")
+    if which:
+        candidates.append(which)
+    repo = Path(__file__).resolve().parents[2]
+    candidates.append(str(repo / ".scratch" / "wow-archive-audit" / "ocr" / "runtime" / "tesseract.exe"))
+    candidates.append(r"C://Program Files//Tesseract-OCR//tesseract.exe")
+    candidates.append(r"C://Program Files (x86)//Tesseract-OCR//tesseract.exe")
+    for cand in candidates:
+        if cand and Path(cand).is_file():
+            pytesseract.pytesseract.tesseract_cmd = cand
+            tessdata = Path(cand).parent / "tessdata"
+            if tessdata.is_dir() and not os.getenv("TESSDATA_PREFIX"):
+                os.environ["TESSDATA_PREFIX"] = str(tessdata)
+            return cand
+    return None
+
+
 class TesseractOCR(BaseOCR):
     """Tesseract OCR（需要 pip install pytesseract + 系统安装 tesseract-ocr）。"""
 
@@ -49,12 +76,13 @@ class TesseractOCR(BaseOCR):
 
         self._t = pytesseract
         self._lang = lang
+        _locate_tesseract(pytesseract)
         try:
             pytesseract.get_tesseract_version()
         except Exception as e:  # noqa: BLE001
             raise RuntimeError(
                 "tesseract 未安装或不在 PATH：Linux 执行 `sudo apt install "
-                "tesseract-ocr tesseract-ocr-chi-sim`"
+                "tesseract-ocr tesseract-ocr-chi-sim`；Windows 安装后设置 TESSERACT_CMD 指向 tesseract.exe"
             ) from e
 
     def read_text(self, frame_bgr, x, y, w, h) -> str:  # noqa: ANN001

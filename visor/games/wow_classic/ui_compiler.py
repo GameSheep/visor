@@ -496,7 +496,7 @@ def compile_ui_from_frame(
     model: str | None = None,
     api_url: str | None = None,
     post_fn: Callable[..., Any] = httpx.post,
-    timeout: float = 30.0,
+    timeout: float = 90.0,
 ) -> CompiledUILayout:
     """Call Vision LLM (default: OpenCode Go `deepseek-v4.1-flash`) once to compile current UI layout."""
     if not api_key:
@@ -504,7 +504,7 @@ def compile_ui_from_frame(
     h, w = frame_bgr.shape[:2]
     target_size = ref_size or (800, max(1, round(800 * h / max(1, w))))
     default_url, default_model = default_vlm_endpoint()
-    use_url = api_url or os.getenv("WOW_VLM_URL") or default_url
+    use_url = chat_completions_url(api_url or os.getenv("WOW_VLM_URL") or default_url)
     if is_deepseek_url(use_url):
         url_default_model = DEEPSEEK_VLM_MODEL
     elif is_opencode_url(use_url):

@@ -173,40 +173,6 @@ def test_default_vlm_endpoint_follows_saved_config_key(monkeypatch):
     assert default_vlm_endpoint(cfg) == (DEEPSEEK_VLM_URL, DEEPSEEK_VLM_MODEL)
 
 
-def test_default_vlm_endpoint_follows_saved_config_key(monkeypatch):
-    from types import SimpleNamespace
-
-    from visor.games.wow_classic.ui_compiler import (
-        DEEPSEEK_VLM_MODEL,
-        DEEPSEEK_VLM_URL,
-        DEFAULT_VLM_MODEL,
-        DEFAULT_VLM_URL,
-        default_vlm_endpoint,
-    )
-
-    _clear_env(monkeypatch)
-    cfg = SimpleNamespace(
-        decision=SimpleNamespace(
-            vlm=SimpleNamespace(base_url="http://127.0.0.1:11434", api_key=None, model="qwen2.5vl:7b"),
-            arbiter=SimpleNamespace(planner=SimpleNamespace(
-                base_url="https://api.deepseek.com/v1", api_key="sk-ds", model="deepseek-flash")),
-        ),
-        assistant=SimpleNamespace(base_url=OPENCODE_GO_BASE_URL, api_key=None, model=OPENCODE_GO_MODEL),
-    )
-    # 没环境变量时跟随 config.yaml 里真正持有密钥的 section，Key 与端点不串台
-    assert default_vlm_endpoint(cfg) == (DEEPSEEK_VLM_URL, DEEPSEEK_VLM_MODEL)
-    cfg.decision.arbiter.planner.api_key = None
-    cfg.assistant.api_key = "sk-oc"
-    assert default_vlm_endpoint(cfg) == (OPENCODE_GO_CHAT_URL, OPENCODE_GO_MODEL)
-    # 环境变量优先
-    monkeypatch.setenv("OPENCODE_API_KEY", "sk-oc-env")
-    cfg.decision.arbiter.planner.api_key = "sk-ds"
-    assert default_vlm_endpoint(cfg) == (DEFAULT_VLM_URL, DEFAULT_VLM_MODEL)
-    monkeypatch.delenv("OPENCODE_API_KEY")
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-env")
-    assert default_vlm_endpoint(cfg) == (DEEPSEEK_VLM_URL, DEEPSEEK_VLM_MODEL)
-
-
 def test_tiers_vlm_explicit_endpoint_picks_matching_key_and_model(monkeypatch, tmp_path):
     from visor.core.contracts import CoreConfig
     from visor.core.tiers import Tier2VisionBrain
@@ -254,3 +220,61 @@ def test_vlm_api_key_for_matches_endpoint(monkeypatch):
     assert vlm_api_key_for("https://api.deepseek.com/chat/completions") == "sk-ds-test"
     monkeypatch.setenv("WOW_VLM_URL", "https://api.deepseek.com/v1/chat/completions")
     assert vlm_api_key_for(None) == "sk-ds-test"
+
+
+def test_compile_ui_normalizes_explicit_base_url_and_timeout(monkeypatch):
+    import numpy as np
+    from types import SimpleNamespace
+
+    from visor.games.wow_classic.ui_compiler import compile_ui_from_frame
+
+    _clear_env(monkeypatch)
+    calls = []
+
+    def _post(url, headers=None, json=None, timeout=None):
+        calls.append({"url": url, "timeout": timeout, "headers": headers})
+        body = {
+            "choices": [
+                {
+                    "message": {
+                        "content": '{"screen_mode": "world", "ui_style": "custom", "regions": {}}'
+                    }
+                }
+            ]
+        }
+        return SimpleNamespace(
+            status_code=200,
+            headers={"content-type": "application/json"},
+            json=lambda: body,
+            text="{}",
+            raise_for_status=lambda: None,
+        )
+
+    frame = np.zeros((90, 160, 3), dtype=np.uint8)
+    compile_ui_from_frame(
+        frame, "sk-test", api_url=OPENCODE_GO_BASE_URL, post_fn=_post
+    )
+    assert calls and calls[0]["url"] == OPENCODE_GO_CHAT_URL
+    assert calls[0]["timeout"] >= 60.0
+
+
+def test_tesseract_ocr_locates_configured_binary(monkeypatch, tmp_path):
+    from visor.vision.ocr import _locate_tesseract
+
+    fake = tmp_path / "tesseract.exe"
+    fake.write_bytes(b"")
+    (tmp_path / "tessdata").mkdir()
+    monkeypatch.setenv("TESSERACT_CMD", str(fake))
+    monkeypatch.delenv("TESSDATA_PREFIX", raising=False)
+
+    class _FakePy:
+        class pytesseract:
+            tesseract_cmd = ""
+
+    found = _locate_tesseract(_FakePy)
+    assert found == str(fake)
+    assert _FakePy.pytesseract.tesseract_cmd == str(fake)
+    import os
+
+    assert os.environ.get("TESSDATA_PREFIX") == str(tmp_path / "tessdata")
+

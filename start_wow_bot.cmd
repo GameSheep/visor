@@ -6,23 +6,19 @@ set "PY=%~dp0.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=python"
 
 echo ============================================================
-echo   WoW 1.12 CleanBot (Dual-Eye Vision: DeepSeek-Flash + OpenCV, Zero Grid)
-echo   Usage:
-echo     start_wow_bot.cmd                          (default: Dual-Eye Vision grind to Lv10)
-echo     start_wow_bot.cmd --mode quest             (Dual-Eye Vision + !/? quest pickup/turn-in)
-echo     start_wow_bot.cmd --mode walk              (Dual-Eye Vision pure walking test)
-echo     start_wow_bot.cmd --mode walk --goto 30.84,66.20  (direct coordinate navigation)
-echo   Alt+Tab pauses safely / F12 exits / Log: logs\wow-bot.jsonl
+echo   WoW 纯画面模式（无插件 / 不用灯条 / 直接读界面）
+echo   Profile: profiles\wow-capybara  （Capybara Classic Era 1920x1080 Cinder UI）
+echo   - 保持游戏窗口在前台；F12 或失焦停止
+echo   - 日志：logs\wow-vision.jsonl
+echo   - 默认职业 hunter；其他职业加 --class-name warrior 等
+echo   - 需要旧版灯条模式请用 start_wow_addon.cmd
 echo ============================================================
 echo.
 
-if "%~1"=="" goto :default_run
-"%PY%" scripts\wow_bot.py --vision-first --no-graph %*
-goto :done
-
-:default_run
-"%PY%" scripts\wow_bot.py --vision-first --no-graph --mode grind --target-level 10
-
-:done
+if "%~1"=="" (
+  "%PY%" -m visor.games.wow_classic.screen_runner --profile profiles\wow-capybara --class-name hunter --auto-ui --mode agent
+) else (
+  "%PY%" -m visor.games.wow_classic.screen_runner --profile profiles\wow-capybara --class-name hunter --auto-ui %*
+)
 echo.
 pause

@@ -474,7 +474,7 @@ def run(args: argparse.Namespace) -> None:
     ):
         raise ValueError("任务联网查询需要 DEEPSEEK_API_KEY 或 VISOR_ASSISTANT_KEY")
 
-    use_agent = getattr(args, "mode", "agent") == "agent"
+    use_agent = getattr(args, "mode", "agent") != "legacy"
     class_name = getattr(args, "class_name", "unknown")
     strategy = getattr(args, "strategy", "default")
     policy = PixelPolicy()
@@ -694,6 +694,21 @@ def run(args: argparse.Namespace) -> None:
             if label != status:
                 print(label, flush=True)
                 status = label
+                if use_agent and not recording:
+                    _append_vision_log(
+                        {
+                            "ts": round(time.time(), 3),
+                            "label": label,
+                            "reason": getattr(dec, "reason", "") if dec is not None else "",
+                            "phase": getattr(dec, "phase", "") if dec is not None else "",
+                            "command": (
+                                cmd.model_dump(exclude_none=True) if cmd is not None else None
+                            ),
+                            "screen_mode": getattr(getattr(snap, "ui", None), "screen_mode", None),
+                            "hp": getattr(getattr(snap, "self_state", None), "hp_pct", None),
+                            "facing": (snap.client_meta or {}).get("facing_deg") if snap is not None else None,
+                        }
+                    )
             if not use_agent and label.endswith("停止"):
                 break
 
@@ -749,10 +764,40 @@ def run(args: argparse.Namespace) -> None:
             time.sleep(session.delay(_TICK_SLEEP_S))
 
 
+def _append_vision_log(line: dict[str, Any]) -> None:
+    """把纯画面代理每一步的决策追加到 logs/wow-vision.jsonl，方便排查“卡在哪一步”。"""
+    try:
+        import json as _json
+
+        path = Path(__file__).resolve().parents[3] / "logs" / "wow-vision.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(_json.dumps(line, ensure_ascii=False) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    try:
+        from visor.core.tiers import load_dotenv_simple
+
+        for _k, _v in load_dotenv_simple(Path(__file__).resolve().parents[3] / ".env").items():
+            if _v:
+                os.environ.setdefault(_k, _v)
+    except Exception:  # noqa: BLE001
+        pass
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--backend", choices=["pc", "rp2040"], default="pc")
-    p.add_argument("--mode", choices=["agent", "legacy"], default="agent")
+    p.add_argument(
+        "--mode",
+        choices=["agent", "legacy", "grind", "quest", "walk"],
+        default="agent",
+        help="agent=纯画面代理；legacy=旧像素策略；grind/quest/walk 兼容旧入口并走纯画面",
+    )
+    # 兼容旧 start_wow_bot.cmd 的常用参数（纯画面模式不使用）
+    p.add_argument("--target-level", type=int, default=None, help=argparse.SUPPRESS)
+    p.add_argument("--vision-first", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--no-graph", action="store_true", help=argparse.SUPPRESS)
     p.add_argument(
         "--class-name",
         default="unknown",
@@ -805,7 +850,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.status:
             print(render_status(json.loads((args.profile / "status.json").read_text(encoding="utf-8"))))
             return 0
-        if args.orders and (args.mode != "agent" or args.navigate_to):
+        if args.orders and (args.mode == "legacy" or args.navigate_to):
             p.error("--orders 需要独立的 agent 模式")
         if args.export_macros:
             print(
@@ -857,7 +902,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.record_commands and args.backend != "pc":
             p.error("--record-commands 需要 PC 采集模式")
-        if args.navigate_to and args.mode != "agent":
+        if args.navigate_to and args.mode == "legacy":
             p.error("--navigate-to 需要 agent 模式")
         if args.backend == "rp2040" and not args.port:
             p.error("RP2040 模式需要 --port")

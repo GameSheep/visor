@@ -10,6 +10,7 @@ states never cause permanent deadlocks.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -188,6 +189,7 @@ class WoWFieldAgent:
         self._corpse_verify_count: int = 0
         self._skipped_corpses: dict[str, float] = {}
         self._last_clicked_candidate: tuple[int, int] | None = None
+        self._last_clicked_at = -float("inf")
         self._giver_hover: tuple[tuple[int,int],float] | None=None
         self._fb = _CombatFeedbackState()
         self.trace: list[dict[str, Any]] = []
@@ -291,6 +293,7 @@ class WoWFieldAgent:
             and decision.command.y is not None
         ):
             self._last_clicked_candidate = (decision.command.x, decision.command.y)
+            self._last_clicked_at = t
         if decision.phase in ("combat", "pull") and decision.evidence.get("spell"):
             self._fb.last_cast_spell_name = str(decision.evidence["spell"])
             self._fb.last_cast_school = str(decision.evidence.get("spell_school") or "")
@@ -312,6 +315,14 @@ class WoWFieldAgent:
     ) -> AgentDecision:
         ui_hits = hits or {}
         now = float(snap.now)
+        # 点了候选单位但目标框始终没出现（装饰物/动态噪点）：短时拉黑该位置，避免原地无限点击
+        if (
+            self._last_clicked_candidate is not None
+            and now - self._last_clicked_at >= 0.8
+            and not snap.target.name
+        ):
+            self.candidate_blacklist.reject(self._last_clicked_candidate, now)
+            self._last_clicked_candidate = None
         triggers = self.state_tracker.update(snap)
         if snap.ui.screen_mode in ("loading", "disconnected"):
             self._observed_quest_titles.clear()
@@ -1588,6 +1599,41 @@ class WoWFieldAgent:
 
         return AgentDecision(qplan.reason, None, "quest", qplan.action, health.to_dict())
 
+    _COMPASS_WORDS = {
+        "north": 0.0, "northeast": 45.0, "east": 90.0, "southeast": 135.0,
+        "south": 180.0, "southwest": 225.0, "west": 270.0, "northwest": 315.0,
+        "北": 0.0, "东北": 45.0, "东": 90.0, "东南": 135.0,
+        "南": 180.0, "西南": 225.0, "西": 270.0, "西北": 315.0,
+    }
+    _COMPASS_RES = (
+        re.compile(
+            r"(\d{1,3})\s*(?:码|yd|yards?)\s*[- ]?\s*"
+            r"(north[\s-]?east|north[\s-]?west|south[\s-]?east|south[\s-]?west|north|south|east|west)",
+            re.IGNORECASE,
+        ),
+        re.compile(r"(\d{1,3})\s*码?\s*[- ]?\s*(东北|东南|西北|西南|东|南|西|北)"),
+        re.compile(r"(东北|东南|西北|西南|东|南|西|北)\s*[- ]?\s*(\d{1,3})\s*码"),
+    )
+
+    @classmethod
+    def _tracker_compass(cls, quest: QuestEntry | None) -> tuple[float, int] | None:
+        """Parse "31 yd south-east" / "东南 31码" style distance + bearing from quest tracker text."""
+        if quest is None:
+            return None
+        texts = [quest.text or ""] + [getattr(o, "text", "") or "" for o in quest.objectives]
+        for text in texts:
+            for idx, pattern in enumerate(cls._COMPASS_RES):
+                for m in pattern.finditer(text):
+                    if idx == 2:
+                        word, dist = m.group(1), m.group(2)
+                    else:
+                        dist, word = m.group(1), m.group(2)
+                    word = re.sub(r"[\s-]", "", word).lower()
+                    bearing = cls._COMPASS_WORDS.get(word)
+                    if bearing is not None:
+                        return bearing, int(dist)
+        return None
+
     def _handle_hunt_or_pull(
         self,
         snap: WorldSnapshot,
@@ -1738,21 +1784,45 @@ class WoWFieldAgent:
 
         scene_p = (snap.client_meta or {}).get("scene_profile") or {}
         red_trust = float(scene_p.get("red_visual_trust", 1.0))
-        allowed_kinds = (
-            ("enemy", "motion_unit")
-            if red_trust < 0.5
-            else ("enemy", "floating_enemy", "motion_unit")
-        )
+        confirmed_kinds = ("enemy",) if red_trust < 0.5 else ("enemy", "floating_enemy")
         enemies = [
             u
             for u in snap.surroundings.nearby_units
-            if u.kind in allowed_kinds and not self.candidate_blacklist.is_rejected(u.screen_xy, now)
+            if u.kind in confirmed_kinds and not self.candidate_blacklist.is_rejected(u.screen_xy, now)
         ]
         # Strictly prefer verified nameplates > floating red names > raw motion blobs
         _kind_rank = {"enemy": 0, "floating_enemy": 1, "motion_unit": 2}
         enemies.sort(key=lambda u: (
             _kind_rank.get(u.kind, 9), {"near": 0, "mid": 1, "far": 2}.get(u.distance_hint, 3),
         ))
+        if not enemies:
+            compass = self._tracker_compass(quest)
+            facing = (snap.client_meta or {}).get("facing_deg")
+            if compass is not None and facing is not None and compass[1] > 4:
+                bearing, _dist = compass
+                error = (bearing - float(facing) + 540.0) % 360.0 - 180.0
+                if abs(error) > 18.0:
+                    hold = int(max(40, min(420, abs(error) * 5.5)))
+                    return AgentDecision(
+                        "按任务追踪方位" + ("向右转" if error > 0 else "向左转"),
+                        Command(op="key_tap", key="RIGHT" if error > 0 else "LEFT", hold_ms=hold),
+                        "travel",
+                        "compass_turn",
+                        health.to_dict(),
+                    )
+                return AgentDecision(
+                    "按任务追踪方位前进",
+                    Command(op="key_tap", key="W", hold_ms=420),
+                    "travel",
+                    "compass_walk",
+                    health.to_dict(),
+                )
+            enemies = [
+                u for u in snap.surroundings.nearby_units
+                if u.kind == "motion_unit"
+                and not self.candidate_blacklist.is_rejected(u.screen_xy, now)
+            ]
+            enemies.sort(key=lambda u: {"near": 0, "mid": 1, "far": 2}.get(u.distance_hint, 3))
         if enemies:
             self._tab_scan_count = 0
             self._unconfirmed_turns = 0

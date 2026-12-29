@@ -1210,6 +1210,15 @@ class ScreenPerceptionExtractor:
             ),
             client_meta=action_bar_meta,
         )
+        if screen_mode == "world":
+            try:
+                from .lamp_state import read_minimap_facing
+
+                _facing = read_minimap_facing(frame_bgr)
+                if _facing is not None:
+                    snap.client_meta["facing_deg"] = round(float(_facing), 1)
+            except Exception:  # noqa: BLE001
+                pass
         for name in merged_hits:
             if name.startswith("buff:"):
                 self_st.buffs.add(name[5:])
