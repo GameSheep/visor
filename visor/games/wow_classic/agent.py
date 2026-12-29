@@ -190,7 +190,10 @@ class WoWFieldAgent:
         self._skipped_corpses: dict[str, float] = {}
         self._last_clicked_candidate: tuple[int, int] | None = None
         self._last_clicked_at = -float("inf")
+        self._candidate_since = -float("inf")
         self._modal_exhausted: list[float] = []
+        self._candidate_fails: int = 0
+        self._candidates_untrusted_until: float = -float("inf")
         self._giver_hover: tuple[tuple[int,int],float] | None=None
         self._fb = _CombatFeedbackState()
         self.trace: list[dict[str, Any]] = []
@@ -300,7 +303,11 @@ class WoWFieldAgent:
             and decision.command.x is not None
             and decision.command.y is not None
         ):
-            self._last_clicked_candidate = (decision.command.x, decision.command.y)
+            xy = (decision.command.x, decision.command.y)
+            if xy != self._last_clicked_candidate:
+                # 只在换了候选点时重新计时；同一处连点不刷新，0.8s 无目标框即判否
+                self._candidate_since = t
+            self._last_clicked_candidate = xy
             self._last_clicked_at = t
         if decision.phase in ("combat", "pull") and decision.evidence.get("spell"):
             self._fb.last_cast_spell_name = str(decision.evidence["spell"])
@@ -324,13 +331,21 @@ class WoWFieldAgent:
         ui_hits = hits or {}
         now = float(snap.now)
         # 点了候选单位但目标框始终没出现（装饰物/动态噪点）：短时拉黑该位置，避免原地无限点击
+        if snap.target.name:
+            self._candidate_fails = 0
         if (
             self._last_clicked_candidate is not None
-            and now - self._last_clicked_at >= 0.8
+            and now - self._candidate_since >= 0.8
             and not snap.target.name
         ):
             self.candidate_blacklist.reject(self._last_clicked_candidate, now)
             self._last_clicked_candidate = None
+            # 连点几个候选都没换来目标框：这一片“敌人”多半是家具/装饰误检，先别再点，
+            # 退回任务方位导航继续赶路。
+            self._candidate_fails += 1
+            if self._candidate_fails >= 3:
+                self._candidate_fails = 0
+                self._candidates_untrusted_until = float(now) + 20.0
         triggers = self.state_tracker.update(snap)
         if snap.ui.screen_mode in ("loading", "disconnected"):
             self._observed_quest_titles.clear()
@@ -1798,7 +1813,10 @@ class WoWFieldAgent:
 
         scene_p = (snap.client_meta or {}).get("scene_profile") or {}
         red_trust = float(scene_p.get("red_visual_trust", 1.0))
-        confirmed_kinds = ("enemy",) if red_trust < 0.5 else ("enemy", "floating_enemy")
+        candidates_untrusted = float(now) < self._candidates_untrusted_until
+        confirmed_kinds = (
+            ("enemy",) if red_trust < 0.5 or candidates_untrusted else ("enemy", "floating_enemy")
+        )
         enemies = [
             u
             for u in snap.surroundings.nearby_units
@@ -1831,16 +1849,31 @@ class WoWFieldAgent:
                     "compass_walk",
                     health.to_dict(),
                 )
-            enemies = [
-                u for u in snap.surroundings.nearby_units
-                if u.kind == "motion_unit"
-                and not self.candidate_blacklist.is_rejected(u.screen_xy, now)
-            ]
+            enemies = (
+                []
+                if candidates_untrusted
+                else [
+                    u for u in snap.surroundings.nearby_units
+                    if u.kind == "motion_unit"
+                    and not self.candidate_blacklist.is_rejected(u.screen_xy, now)
+                ]
+            )
             enemies.sort(key=lambda u: {"near": 0, "mid": 1, "far": 2}.get(u.distance_hint, 3))
         if enemies:
+            ex, ey = enemies[0].screen_xy
+            if (
+                self._last_clicked_candidate == (ex, ey)
+                and now - self._last_clicked_at < 0.8
+            ):
+                return AgentDecision(
+                    "等待目标框确认刚才点选的候选",
+                    None,
+                    "quest",
+                    "candidate_wait",
+                    health.to_dict(),
+                )
             self._tab_scan_count = 0
             self._unconfirmed_turns = 0
-            ex, ey = enemies[0].screen_xy
             return AgentDecision(
                 "点选候选单位以核对目标框",
                 Command(op="mouse_click", x=ex, y=ey),

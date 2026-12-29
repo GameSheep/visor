@@ -72,3 +72,28 @@ def test_tracker_compass_parses_chinese_direction_text():
     assert WoWFieldAgent._tracker_compass(quest) == (135.0, 31)
     quest_en = tracker_entries({"title:1": "Refugee", "objective:1:1": "31 yd north-west"})[0]
     assert WoWFieldAgent._tracker_compass(quest_en) == (315.0, 31)
+
+
+def test_false_floating_enemies_do_not_block_compass_navigation():
+    agent = WoWFieldAgent()
+    snap = _world()
+    _add_tracker_quest(snap)
+    snap.surroundings.nearby_units = [
+        NearbyUnit("shelf", "floating_enemy", (1259, 739)),
+        NearbyUnit("shelf", "floating_enemy", (1370, 520)),
+        NearbyUnit("shelf", "floating_enemy", (1360, 755)),
+    ]
+    now = 10.0
+    reasons = []
+    for _ in range(40):
+        snap.now = now
+        dec = agent.step(snap)
+        reasons.append(dec.reason)
+        if dec.command is not None:
+            agent.action_sent(dec, now)
+        if dec.reason in ("compass_turn", "compass_walk"):
+            break
+        now += 0.4
+    # 每个假目标最多点一次；连续 3 次点空后不再把它们当敌人，改按任务方位赶路
+    assert reasons.count("select_candidate") <= 3, reasons
+    assert reasons[-1] in ("compass_turn", "compass_walk"), reasons
